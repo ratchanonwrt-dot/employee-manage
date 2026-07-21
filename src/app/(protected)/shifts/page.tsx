@@ -52,10 +52,19 @@ function cellValue(a: Assignment | undefined): string {
 
 function cellClass(a: Assignment | undefined): string {
   if (!a || a.status === "NOT_SCHEDULED") return "bg-gray-50 text-gray-400";
-  if (a.status === "OFF") return "bg-gray-200 text-gray-600";
-  if (a.status === "AVAILABLE") return "bg-yellow-50 text-yellow-700";
-  return "bg-green-50 text-green-800";
+  if (a.status === "OFF") return "bg-gray-300 font-bold text-gray-700";
+  if (a.status === "AVAILABLE") return "bg-yellow-100 font-bold text-yellow-800";
+  return "bg-green-100 font-bold text-green-800";
 }
+
+const LEGEND = [
+  { label: "มีงาน (ชื่อสาขา)", cls: "bg-green-100 text-green-800" },
+  { label: "หยุด", cls: "bg-gray-300 text-gray-700" },
+  { label: "ว่าง เรียกได้", cls: "bg-yellow-100 text-yellow-800" },
+  { label: "ไม่เข้ากะ", cls: "bg-gray-50 text-gray-400 border border-gray-200" },
+  { label: "ขาดคน", cls: "bg-orange-500 text-white" },
+  { label: "คนเกิน", cls: "bg-blue-100 text-blue-700" },
+];
 
 export default function ShiftsPage() {
   const [staff, setStaff] = useState<StaffItem[]>([]);
@@ -140,29 +149,39 @@ export default function ShiftsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold text-gray-800">ตารางเวรประจำสัปดาห์</h1>
-      <p className="mb-4 text-sm text-gray-500">
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">ตารางเวรประจำสัปดาห์</h1>
+      <p className="mb-3 text-sm text-gray-500">
         เลือกสาขา/หยุด/ว่าง/ไม่เข้ากะ ในแต่ละช่อง — ตารางสถานะด้านล่างคำนวณสดทันที
       </p>
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600">{error}</p>}
+      <div className="mb-4 flex flex-wrap gap-2">
+        {LEGEND.map((l) => (
+          <span key={l.label} className={`rounded-full px-3 py-1 text-xs font-bold ${l.cls}`}>{l.label}</span>
+        ))}
+      </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
+
+      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-gray-500">
+          <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-3 py-2">ชื่อ</th>
-              <th className="px-2 py-2">ประเภท</th>
+              <th className="px-3 py-3">ชื่อ</th>
+              <th className="px-2 py-3">ประเภท</th>
               {WEEKDAYS.map((d) => (
-                <th key={d} className="px-2 py-2">{dayLabel[d]}</th>
+                <th key={d} className={`px-2 py-3 ${d === "SAT" || d === "SUN" ? "bg-amber-50 text-amber-700" : ""}`}>{dayLabel[d]}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {staff.map((s) => (
               <tr key={s.id} className="border-t border-gray-100">
-                <td className="whitespace-nowrap px-3 py-1 font-medium">{s.name}</td>
-                <td className="px-2 py-1 text-center text-xs text-gray-500">{typeShort[s.employeeType]}</td>
+                <td className="whitespace-nowrap px-3 py-1 font-bold text-gray-800">{s.name}</td>
+                <td className="px-2 py-1 text-center">
+                  <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${s.employeeType === "ROTATING" ? "bg-blue-100 text-blue-700" : s.employeeType === "PART_TIME" ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+                    {typeShort[s.employeeType]}
+                  </span>
+                </td>
                 {WEEKDAYS.map((d) => {
                   const a = byStaffDay.get(`${s.id}:${d}`);
                   const key = `${s.id}:${d}`;
@@ -194,18 +213,20 @@ export default function ShiftsPage() {
 
       {coverage && (
         <>
-          <h2 className="mb-1 mt-8 text-lg font-semibold text-gray-800">สถานะประจำสัปดาห์ (คำนวณสด)</h2>
-          <p className="mb-3 text-sm text-gray-500">
+          <h2 className="mb-1 mt-8 text-lg font-bold text-gray-800">สถานะประจำสัปดาห์ (คำนวณสด)</h2>
+          <p className="mb-3 text-sm text-gray-600">
             จำนวนช่องที่ขาดคนทั้งสัปดาห์:{" "}
-            <span className={totalShortage > 0 ? "font-bold text-red-600" : "font-bold text-green-600"}>{totalShortage}</span>
+            <span className={`rounded-full px-3 py-0.5 text-sm font-extrabold ${totalShortage > 0 ? "bg-orange-500 text-white" : "bg-green-500 text-white"}`}>
+              {totalShortage}
+            </span>
           </p>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-left text-gray-500">
+              <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-3 py-2">สาขา</th>
+                  <th className="px-3 py-3">สาขา</th>
                   {WEEKDAYS.map((d) => (
-                    <th key={d} className="px-2 py-2 text-center">{dayLabel[d]}</th>
+                    <th key={d} className={`px-2 py-3 text-center ${d === "SAT" || d === "SUN" ? "bg-amber-50 text-amber-700" : ""}`}>{dayLabel[d]}</th>
                   ))}
                 </tr>
               </thead>
@@ -214,21 +235,24 @@ export default function ShiftsPage() {
                   const branchName = coverage.MON[idx].branchName;
                   return (
                     <tr key={branchName} className="border-t border-gray-100">
-                      <td className="whitespace-nowrap px-3 py-1">{branchName}</td>
+                      <td className="whitespace-nowrap px-3 py-1 font-bold text-gray-800">{branchName}</td>
                       {WEEKDAYS.map((d) => {
                         const c = coverage[d][idx];
+                        const zeroRequired = c.required === 0 && c.actual === 0;
                         return (
                           <td
                             key={d}
-                            className={`px-2 py-1 text-center text-xs font-medium ${
-                              c.shortage > 0
-                                ? "bg-orange-100 text-orange-700"
-                                : c.actual > c.required
-                                  ? "bg-yellow-50 text-yellow-700"
-                                  : "text-green-700"
+                            className={`px-2 py-1 text-center text-xs font-bold ${
+                              zeroRequired
+                                ? "text-gray-300"
+                                : c.shortage > 0
+                                  ? "bg-orange-500 text-white"
+                                  : c.actual > c.required
+                                    ? "bg-blue-100 text-blue-700"
+                                    : "bg-green-50 text-green-700"
                             }`}
                           >
-                            {c.actual}/{c.required} {c.status}
+                            {zeroRequired ? "-" : `${c.actual}/${c.required} ${c.status}`}
                           </td>
                         );
                       })}

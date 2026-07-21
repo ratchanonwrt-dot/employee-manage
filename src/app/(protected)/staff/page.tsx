@@ -26,10 +26,13 @@ export default async function StaffPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold text-gray-800">จัดการพนักงาน</h1>
-      <p className="mb-6 text-sm text-gray-500">
-        ทั้งหมด {staffList.length} คน — หอ/สลับได้ {counts.rotating} · ตายตัว {counts.fixed} · Part-time {counts.partTime}
-      </p>
+      <h1 className="mb-2 text-2xl font-extrabold text-gray-800">จัดการพนักงาน</h1>
+      <div className="mb-6 flex flex-wrap gap-2">
+        <span className="rounded-full bg-brand-100 px-3 py-1 text-sm font-bold text-brand-700">ทั้งหมด {staffList.length} คน</span>
+        <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-bold text-blue-700">1 หอ/สลับได้ {counts.rotating}</span>
+        <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-bold text-gray-600">2 ตายตัว {counts.fixed}</span>
+        <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-700">PT {counts.partTime}</span>
+      </div>
 
       <AddStaffForm
         branches={branches}
@@ -37,19 +40,19 @@ export default async function StaffPage() {
         fixedBranchId={role === "BRANCH_MANAGER" ? myBranchId ?? undefined : undefined}
       />
 
-      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-gray-500">
+          <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-4 py-2">ชื่อ</th>
-              <th className="px-4 py-2">อีเมล</th>
-              <th className="px-4 py-2">บทบาท</th>
-              <th className="px-4 py-2">สาขาประจำ</th>
-              <th className="px-4 py-2">ประเภท</th>
-              <th className="px-4 py-2">เงินเดือน</th>
-              <th className="px-4 py-2">ค่ารถ/เที่ยว</th>
-              <th className="px-4 py-2">สถานะ</th>
-              <th className="px-4 py-2"></th>
+              <th className="px-4 py-3">ชื่อ</th>
+              <th className="px-4 py-3">อีเมล</th>
+              <th className="px-4 py-3">บทบาท</th>
+              <th className="px-4 py-3">สาขาประจำ</th>
+              <th className="px-4 py-3">ประเภท</th>
+              <th className="px-4 py-3">เงินเดือน</th>
+              <th className="px-4 py-3">ค่ารถ/เที่ยว</th>
+              <th className="px-4 py-3">สถานะ</th>
+              <th className="px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>

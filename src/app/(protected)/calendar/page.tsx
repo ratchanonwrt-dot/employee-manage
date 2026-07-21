@@ -39,10 +39,10 @@ const typeShort: Record<Row["employeeType"], string> = { ROTATING: "1", FIXED: "
 function cellDisplay(c: Cell): { text: string; cls: string } {
   if (c.status === "WORKING") {
     // Compact: first 3 chars of branch name
-    return { text: (c.branchName ?? "?").slice(0, 3), cls: "bg-green-50 text-green-800" };
+    return { text: (c.branchName ?? "?").slice(0, 3), cls: "bg-green-100 font-bold text-green-800" };
   }
-  if (c.status === "OFF") return { text: "หยุด", cls: "bg-gray-200 text-gray-600" };
-  if (c.status === "AVAILABLE") return { text: "ว่าง", cls: "bg-yellow-50 text-yellow-700" };
+  if (c.status === "OFF") return { text: "หยุด", cls: "bg-gray-300 font-bold text-gray-600" };
+  if (c.status === "AVAILABLE") return { text: "ว่าง", cls: "bg-yellow-100 font-bold text-yellow-800" };
   return { text: "-", cls: "text-gray-300" };
 }
 
@@ -73,16 +73,16 @@ export default function CalendarPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold text-gray-800">ปฏิทินรายเดือน</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">ปฏิทินรายเดือน</h1>
       <p className="mb-4 text-sm text-gray-500">
         ขยายตารางเวรประจำสัปดาห์เป็นทั้งเดือน — ค่ารถรวม วันทำงาน/วันหยุดจริง และเช็ควันหยุดขั้นต่ำตามกฎหมายแรงงาน
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label className="text-sm text-gray-600">เดือน</label>
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-        <span className={`rounded-full px-3 py-1 text-sm font-medium ${totalShort > 0 ? "bg-orange-100 text-orange-700" : "bg-green-100 text-green-700"}`}>
-          รวมช่องขาดทั้งเดือน: {totalShort}
+        <label className="text-sm font-bold text-gray-700">เดือน</label>
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        <span className={`rounded-full px-4 py-1 text-sm font-extrabold text-white ${totalShort > 0 ? "bg-orange-500" : "bg-green-500"}`}>
+          {totalShort > 0 ? `⚠ รวมช่องขาดทั้งเดือน: ${totalShort}` : "✓ ครบทั้งเดือน"}
         </span>
       </div>
 
@@ -90,37 +90,37 @@ export default function CalendarPage() {
         <p className="text-gray-400">กำลังโหลด...</p>
       ) : (
         <>
-          <h2 className="mb-2 text-lg font-semibold text-gray-800">ภาพรวมรายวัน</h2>
+          <h2 className="mb-2 text-lg font-bold text-gray-800">ภาพรวมรายวัน</h2>
           <div className="mb-6 grid grid-cols-7 gap-1 sm:gap-2">
             {daySummaries.map((d) => (
               <div
                 key={d.date}
                 title={d.shortBranches.join(", ")}
-                className={`rounded-lg border p-1 text-center text-xs sm:p-2 ${
+                className={`rounded-xl border-2 p-1 text-center text-xs sm:p-2 ${
                   d.shortCount >= 3
-                    ? "border-red-200 bg-red-50 text-red-700"
+                    ? "border-red-300 bg-red-100 text-red-700"
                     : d.shortCount > 0
-                      ? "border-orange-200 bg-orange-50 text-orange-700"
-                      : "border-green-100 bg-green-50 text-green-700"
+                      ? "border-orange-300 bg-orange-100 text-orange-700"
+                      : "border-green-200 bg-green-50 text-green-700"
                 }`}
               >
-                <div className="font-bold">{Number(d.date.slice(8, 10))}</div>
-                <div>{d.shortCount === 0 ? "ครบ" : `ขาด ${d.shortCount}`}</div>
+                <div className="text-base font-extrabold">{Number(d.date.slice(8, 10))}</div>
+                <div className="font-bold">{d.shortCount === 0 ? "ครบ" : `ขาด ${d.shortCount}`}</div>
               </div>
             ))}
           </div>
 
-          <h2 className="mb-2 text-lg font-semibold text-gray-800">รายละเอียดรายคน</h2>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <h2 className="mb-2 text-lg font-bold text-gray-800">รายละเอียดรายคน</h2>
+          <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
             <table className="text-xs">
-              <thead className="bg-gray-50 text-left text-gray-500">
+              <thead className="bg-gray-50 text-left font-bold uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="sticky left-0 bg-gray-50 px-2 py-2">ชื่อ</th>
                   <th className="px-1 py-2">ปท.</th>
                   {dates.map((d) => (
                     <th key={d} className="px-1 py-2 text-center">{Number(d.slice(8, 10))}</th>
                   ))}
-                  <th className="px-2 py-2 text-right">ค่ารถรวม</th>
+                  <th className="bg-brand-50 px-2 py-2 text-right text-brand-700">ค่ารถรวม</th>
                   <th className="px-2 py-2 text-center">ทำงาน</th>
                   <th className="px-2 py-2 text-center">หยุด</th>
                   <th className="px-2 py-2 text-center">หยุดขาด</th>
@@ -129,20 +129,24 @@ export default function CalendarPage() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-t border-gray-100">
-                    <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium">{r.name}</td>
-                    <td className="px-1 py-1 text-center text-gray-400">{typeShort[r.employeeType]}</td>
+                    <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-bold text-gray-800">{r.name}</td>
+                    <td className="px-1 py-1 text-center">
+                      <span className={`rounded px-1 font-bold ${r.employeeType === "ROTATING" ? "bg-blue-100 text-blue-700" : r.employeeType === "PART_TIME" ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+                        {typeShort[r.employeeType]}
+                      </span>
+                    </td>
                     {r.cells.map((c) => {
                       const d = cellDisplay(c);
                       return (
-                        <td key={c.date} title={c.branchName ?? undefined} className={`px-1 py-1 text-center ${d.cls} ${c.fromOverride ? "ring-1 ring-purple-400" : ""}`}>
+                        <td key={c.date} title={c.branchName ?? undefined} className={`px-1 py-1 text-center ${d.cls} ${c.fromOverride ? "ring-2 ring-purple-400" : ""}`}>
                           {d.text}
                         </td>
                       );
                     })}
-                    <td className="whitespace-nowrap px-2 py-1 text-right text-gray-600">{r.transportTotal.toLocaleString()} ฿</td>
-                    <td className="px-2 py-1 text-center text-gray-600">{r.workDays}</td>
-                    <td className="px-2 py-1 text-center text-gray-600">{r.offDays}</td>
-                    <td className={`px-2 py-1 text-center font-medium ${r.offDeficit > 0 ? "bg-red-50 text-red-600" : "text-green-600"}`}>
+                    <td className="whitespace-nowrap bg-brand-50 px-2 py-1 text-right font-extrabold text-brand-700">{r.transportTotal.toLocaleString()} ฿</td>
+                    <td className="px-2 py-1 text-center font-bold text-gray-700">{r.workDays}</td>
+                    <td className="px-2 py-1 text-center font-bold text-gray-700">{r.offDays}</td>
+                    <td className={`px-2 py-1 text-center font-extrabold ${r.offDeficit > 0 ? "bg-red-500 text-white" : "text-green-600"}`}>
                       {r.offDeficit > 0 ? `ขาด ${r.offDeficit} วัน` : "ครบ"}
                     </td>
                   </tr>

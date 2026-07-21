@@ -105,98 +105,109 @@ export default function TodayPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold text-gray-800">เช็คสถานะรายวัน</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เช็คสถานะรายวัน</h1>
       <p className="mb-4 text-sm text-gray-500">
         เลือกวันที่แล้วดูได้เลยว่าสาขาไหนขาดคน ใครว่าง ใครหยุด — กด &quot;แก้เฉพาะวันนี้&quot; ถ้าเกิดเหตุจริง เช่น ลาป่วย/สลับ
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label className="text-sm text-gray-600">วันที่</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-        {weekday && <span className="text-sm text-gray-500">({weekdayLabel[weekday]})</span>}
-        <span className={`rounded-full px-3 py-1 text-sm font-medium ${shortBranches.length > 0 ? "bg-orange-100 text-orange-700" : "bg-green-100 text-green-700"}`}>
-          {shortBranches.length > 0 ? `ขาดคน ${shortBranches.length} สาขา` : "ครบทุกสาขา"}
+        <label className="text-sm font-bold text-gray-700">วันที่</label>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        {weekday && <span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">{weekdayLabel[weekday]}</span>}
+        <span className={`rounded-full px-4 py-1 text-sm font-extrabold text-white ${shortBranches.length > 0 ? "bg-orange-500" : "bg-green-500"}`}>
+          {shortBranches.length > 0 ? `⚠ ขาดคน ${shortBranches.length} สาขา` : "✓ ครบทุกสาขา"}
         </span>
       </div>
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
       {loading ? (
         <p className="text-gray-400">กำลังโหลด...</p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <div>
-            <h2 className="mb-2 text-lg font-semibold text-gray-800">สถานะสาขา</h2>
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <h2 className="mb-2 text-lg font-bold text-gray-800">สถานะสาขา</h2>
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-left text-gray-500">
+                <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
                   <tr>
-                    <th className="px-4 py-2">สาขา</th>
-                    <th className="px-4 py-2 text-center">ต้องการ</th>
-                    <th className="px-4 py-2 text-center">มี</th>
-                    <th className="px-4 py-2">สถานะ</th>
+                    <th className="px-4 py-3">สาขา</th>
+                    <th className="px-4 py-3 text-center">ต้องการ</th>
+                    <th className="px-4 py-3 text-center">มี</th>
+                    <th className="px-4 py-3">สถานะ</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {coverage.map((c) => (
-                    <tr key={c.branchId} className="border-t border-gray-100">
-                      <td className="px-4 py-2">{c.branchName}</td>
-                      <td className="px-4 py-2 text-center text-gray-500">{c.required}</td>
-                      <td className="px-4 py-2 text-center text-gray-500">{c.actual}</td>
-                      <td className="px-4 py-2">
-                        <span
-                          className={`rounded-full px-2 py-1 text-xs font-medium ${
-                            c.shortage > 0
-                              ? "bg-orange-100 text-orange-700"
-                              : c.actual > c.required
-                                ? "bg-yellow-100 text-yellow-700"
-                                : "bg-green-100 text-green-700"
-                          }`}
-                        >
-                          {c.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {coverage.map((c) => {
+                    const zeroRequired = c.required === 0 && c.actual === 0;
+                    return (
+                      <tr key={c.branchId} className={`border-t border-gray-100 ${c.shortage > 0 ? "bg-orange-50" : ""}`}>
+                        <td className="px-4 py-2 font-bold text-gray-800">{c.branchName}</td>
+                        <td className="px-4 py-2 text-center font-bold text-gray-600">{c.required}</td>
+                        <td className="px-4 py-2 text-center font-bold text-gray-600">{c.actual}</td>
+                        <td className="px-4 py-2">
+                          {zeroRequired ? (
+                            <span className="text-xs text-gray-300">-</span>
+                          ) : (
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                                c.shortage > 0
+                                  ? "bg-orange-500 text-white"
+                                  : c.actual > c.required
+                                    ? "bg-blue-100 text-blue-700"
+                                    : "bg-green-100 text-green-700"
+                              }`}
+                            >
+                              {c.status}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
-            <div className="mt-4 space-y-2 text-sm">
-              <p>
-                <span className="font-medium text-yellow-700">ว่าง (เรียกไปแทนได้):</span>{" "}
-                <span className="text-gray-600">{available.length > 0 ? available.join(", ") : "-"}</span>
-              </p>
-              <p>
-                <span className="font-medium text-gray-700">หยุดวันนี้:</span>{" "}
-                <span className="text-gray-600">{off.length > 0 ? off.join(", ") : "-"}</span>
-              </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-4">
+                <p className="mb-1 text-sm font-extrabold text-yellow-800">🟡 ว่าง (เรียกไปแทนได้)</p>
+                <p className="text-sm font-medium text-gray-700">{available.length > 0 ? available.join(", ") : "— ไม่มี —"}</p>
+              </div>
+              <div className="rounded-2xl border border-gray-200 bg-gray-100 p-4">
+                <p className="mb-1 text-sm font-extrabold text-gray-600">⚪ หยุดวันนี้</p>
+                <p className="text-sm font-medium text-gray-700">{off.length > 0 ? off.join(", ") : "— ไม่มี —"}</p>
+              </div>
             </div>
           </div>
 
           <div>
-            <h2 className="mb-2 text-lg font-semibold text-gray-800">รายคน</h2>
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <h2 className="mb-2 text-lg font-bold text-gray-800">รายคน</h2>
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-left text-gray-500">
+                <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
                   <tr>
-                    <th className="px-4 py-2">ชื่อ</th>
-                    <th className="px-4 py-2">วันนี้</th>
-                    <th className="px-4 py-2"></th>
+                    <th className="px-4 py-3">ชื่อ</th>
+                    <th className="px-4 py-3">วันนี้</th>
+                    <th className="px-4 py-3"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {staff.map((s) => (
                     <tr key={s.id} className="border-t border-gray-100">
-                      <td className="px-4 py-2">{s.name}</td>
+                      <td className="px-4 py-2 font-bold text-gray-800">{s.name}</td>
                       <td className="px-4 py-2">
                         {s.status === "WORKING" ? (
-                          <span className="text-green-700">{s.branchName}</span>
+                          <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">{s.branchName}</span>
+                        ) : s.status === "OFF" ? (
+                          <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">{statusLabel[s.status]}</span>
+                        ) : s.status === "AVAILABLE" ? (
+                          <span className="rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-bold text-yellow-800">{statusLabel[s.status]}</span>
                         ) : (
-                          <span className="text-gray-500">{statusLabel[s.status]}</span>
+                          <span className="text-xs text-gray-400">{statusLabel[s.status]}</span>
                         )}
                         {s.fromOverride && (
-                          <span className="ml-1 rounded bg-purple-100 px-1 text-xs text-purple-700" title="แก้เฉพาะวันนี้">
+                          <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700" title="แก้เฉพาะวันนี้">
                             แก้แล้ว
                           </span>
                         )}

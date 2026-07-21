@@ -61,14 +61,17 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
-      <div className="text-center">
-        <h1 className="text-xl font-bold text-brand-700">เข้าสู่ระบบ</h1>
-        <p className="text-sm text-gray-500">Employee Manage — สำหรับ HR และผู้จัดการสาขา</p>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-white to-blue-50 px-6">
+      <div className="w-full max-w-sm rounded-3xl border border-gray-100 bg-white p-8 shadow-xl">
+        <div className="mb-6 text-center">
+          <div className="mb-2 text-3xl">🗂️</div>
+          <h1 className="text-2xl font-extrabold text-brand-700">เข้าสู่ระบบ</h1>
+          <p className="text-sm text-gray-500">Employee Manage — สำหรับ HR และผู้จัดการสาขา</p>
+        </div>
+        <Suspense>
+          <LoginForm />
+        </Suspense>
       </div>
-      <Suspense>
-        <LoginForm />
-      </Suspense>
     </main>
   );
 }

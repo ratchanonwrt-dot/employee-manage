@@ -7,30 +7,30 @@ export default async function BranchesPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold text-gray-800">จัดการสาขา ({branches.length} สาขา)</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">จัดการสาขา ({branches.length} สาขา)</h1>
       <p className="mb-6 text-sm text-gray-500">
         กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย
       </p>
 
       <AddBranchForm />
 
-      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-gray-500">
+          <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-3 py-2">รหัส</th>
-              <th className="px-3 py-2">ชื่อสาขา</th>
-              <th className="px-3 py-2 text-center">จ</th>
-              <th className="px-3 py-2 text-center">อ</th>
-              <th className="px-3 py-2 text-center">พ</th>
-              <th className="px-3 py-2 text-center">พฤ</th>
-              <th className="px-3 py-2 text-center">ศ</th>
-              <th className="px-3 py-2 text-center">ส</th>
-              <th className="px-3 py-2 text-center">อา</th>
-              <th className="px-3 py-2 text-center">สลับได้</th>
-              <th className="px-3 py-2 text-center">ค่ารถ/เที่ยว</th>
-              <th className="px-3 py-2">สถานะ</th>
-              <th className="px-3 py-2"></th>
+              <th className="px-3 py-3">รหัส</th>
+              <th className="px-3 py-3">ชื่อสาขา</th>
+              <th className="px-3 py-3 text-center">จ</th>
+              <th className="px-3 py-3 text-center">อ</th>
+              <th className="px-3 py-3 text-center">พ</th>
+              <th className="px-3 py-3 text-center">พฤ</th>
+              <th className="px-3 py-3 text-center">ศ</th>
+              <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">ส</th>
+              <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
+              <th className="px-3 py-3 text-center">สลับได้</th>
+              <th className="px-3 py-3 text-center">ค่ารถ/เที่ยว</th>
+              <th className="px-3 py-3">สถานะ</th>
+              <th className="px-3 py-3"></th>
             </tr>
           </thead>
           <tbody>

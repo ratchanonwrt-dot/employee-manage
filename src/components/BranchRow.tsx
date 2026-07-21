@@ -70,9 +70,9 @@ export default function BranchRow({ branch }: { branch: Branch }) {
   }
 
   return (
-    <tr className="border-t border-gray-100">
-      <td className="px-3 py-2 font-mono">{branch.code}</td>
-      <td className="px-3 py-2">{branch.name}</td>
+    <tr className="border-t border-gray-100 hover:bg-gray-50">
+      <td className="px-3 py-2 font-mono font-bold text-brand-700">{branch.code}</td>
+      <td className="px-3 py-2 font-bold text-gray-800">{branch.name}</td>
       {DAY_FIELDS.map(([field]) =>
         editing ? (
           <td key={field} className="px-1 py-2">
@@ -86,16 +86,20 @@ export default function BranchRow({ branch }: { branch: Branch }) {
             />
           </td>
         ) : (
-          <td key={field} className="px-3 py-2 text-center text-gray-600">{branch[field]}</td>
+          <td key={field} className="px-3 py-2 text-center">
+            <span className={`font-extrabold ${branch[field] === 0 ? "text-gray-300" : branch[field] >= 2 ? "text-brand-700" : "text-gray-600"}`}>
+              {branch[field]}
+            </span>
+          </td>
         )
       )}
       <td className="px-3 py-2 text-center">
         {editing ? (
           <input type="checkbox" checked={canRotate} onChange={(e) => setCanRotate(e.target.checked)} />
         ) : branch.canRotate ? (
-          <span className="text-xs text-green-600">ได้</span>
+          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">ได้</span>
         ) : (
-          <span className="text-xs text-gray-400">ตายตัว</span>
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ตายตัว</span>
         )}
       </td>
       <td className="px-3 py-2 text-center">

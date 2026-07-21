@@ -22,41 +22,45 @@ export default async function DashboardPage() {
   ]);
 
   const stats = [
-    { label: "พนักงานทั้งหมด", value: totalStaff },
-    { label: "หอ (สลับสาขาได้)", value: rotatingStaff },
-    { label: "Part-time", value: partTimeStaff },
-    { label: "สาขาที่เปิดใช้งาน", value: totalBranches },
+    { label: "พนักงานทั้งหมด", value: totalStaff, cls: "border-brand-200 bg-brand-50 text-brand-700" },
+    { label: "หอ (สลับสาขาได้)", value: rotatingStaff, cls: "border-blue-200 bg-blue-50 text-blue-700" },
+    { label: "Part-time", value: partTimeStaff, cls: "border-amber-200 bg-amber-50 text-amber-700" },
+    { label: "สาขาที่เปิดใช้งาน", value: totalBranches, cls: "border-green-200 bg-green-50 text-green-700" },
   ];
 
   return (
     <div>
-      <h1 className="mb-6 text-xl font-bold text-gray-800">ภาพรวมระบบ</h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-gray-800">ภาพรวมระบบ</h1>
 
       <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p className="text-sm text-gray-500">{s.label}</p>
-            <p className="mt-1 text-2xl font-bold text-brand-700">{s.value.toLocaleString()}</p>
+          <div key={s.label} className={`rounded-2xl border p-4 shadow-sm ${s.cls}`}>
+            <p className="text-sm font-semibold opacity-80">{s.label}</p>
+            <p className="mt-1 text-3xl font-extrabold">{s.value.toLocaleString()}</p>
           </div>
         ))}
       </div>
 
-      <h2 className="mb-3 text-lg font-semibold text-gray-800">จำนวนพนักงานตามสาขา</h2>
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <h2 className="mb-3 text-lg font-bold text-gray-800">พนักงานประจำตามสาขา (สาขาประจำ)</h2>
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-gray-500">
+          <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-4 py-2">รหัสสาขา</th>
-              <th className="px-4 py-2">ชื่อสาขา</th>
-              <th className="px-4 py-2">จำนวนพนักงาน</th>
+              <th className="px-4 py-3">รหัสสาขา</th>
+              <th className="px-4 py-3">ชื่อสาขา</th>
+              <th className="px-4 py-3">จำนวนพนักงาน</th>
             </tr>
           </thead>
           <tbody>
             {byBranch.map((b) => (
-              <tr key={b.id} className="border-t border-gray-100">
-                <td className="px-4 py-2 font-mono">{b.code}</td>
-                <td className="px-4 py-2">{b.name}</td>
-                <td className="px-4 py-2">{b._count.staff.toLocaleString()} คน</td>
+              <tr key={b.id} className="border-t border-gray-100 hover:bg-gray-50">
+                <td className="px-4 py-2 font-mono font-bold text-brand-700">{b.code}</td>
+                <td className="px-4 py-2 font-medium">{b.name}</td>
+                <td className="px-4 py-2">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${b._count.staff > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-400"}`}>
+                    {b._count.staff.toLocaleString()} คน
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>

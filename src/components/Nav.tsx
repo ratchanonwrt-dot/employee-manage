@@ -11,12 +11,12 @@ const roleLabel: Record<string, string> = {
 };
 
 const allLinks = [
-  { href: "/dashboard", label: "ภาพรวม", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/branches", label: "สาขา", roles: ["SUPER_ADMIN"] },
-  { href: "/staff", label: "พนักงาน", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/shifts", label: "ตารางเวร", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/today", label: "วันนี้", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/calendar", label: "ปฏิทิน", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/dashboard", label: "ภาพรวม", icon: "📊", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/branches", label: "สาขา", icon: "🏬", roles: ["SUPER_ADMIN"] },
+  { href: "/staff", label: "พนักงาน", icon: "👥", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/shifts", label: "ตารางเวร", icon: "🗂️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/today", label: "วันนี้", icon: "☀️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/calendar", label: "ปฏิทิน", icon: "📅", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
 ];
 
 export default function Nav({ role, name }: { role: string; name: string }) {
@@ -24,30 +24,39 @@ export default function Nav({ role, name }: { role: string; name: string }) {
   const links = allLinks.filter((l) => l.roles.includes(role));
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-gray-200 bg-white px-4 py-6">
-      <div className="mb-6">
-        <p className="font-semibold text-gray-800">{name}</p>
-        <p className="text-xs text-gray-400">{roleLabel[role] ?? role}</p>
+    <aside className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-white px-4 py-6">
+      <div className="mb-2 px-2">
+        <p className="text-lg font-extrabold tracking-tight text-brand-700">Employee Manage</p>
+        <p className="text-xs text-gray-400">ระบบตารางเวร 21 สาขา</p>
       </div>
+
+      <div className="mb-6 rounded-xl bg-brand-50 px-3 py-2">
+        <p className="text-sm font-bold text-gray-800">{name}</p>
+        <p className="text-xs font-medium text-brand-700">{roleLabel[role] ?? role}</p>
+      </div>
+
       <nav className="flex flex-1 flex-col gap-1">
         {links.map((link) => (
           <Link
             key={link.href}
             href={link.href}
             className={clsx(
-              "rounded-lg px-3 py-2 text-sm font-medium",
-              pathname === link.href ? "bg-brand-50 text-brand-700" : "text-gray-600 hover:bg-gray-100"
+              "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+              pathname === link.href
+                ? "bg-brand-600 font-bold text-white shadow-sm"
+                : "font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
             )}
           >
+            <span>{link.icon}</span>
             {link.label}
           </Link>
         ))}
       </nav>
       <button
         onClick={() => signOut({ callbackUrl: "/login" })}
-        className="rounded-lg px-3 py-2 text-left text-sm text-gray-400 hover:bg-gray-100"
+        className="rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-400 hover:bg-red-50 hover:text-red-600"
       >
-        ออกจากระบบ
+        ⎋ ออกจากระบบ
       </button>
     </aside>
   );
