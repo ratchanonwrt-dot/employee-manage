@@ -11,8 +11,13 @@ const schema = z.object({
   password: z.string().min(8).optional(),
   role: z.enum(["SUPER_ADMIN", "BRANCH_MANAGER"]).optional(),
   branchId: z.string().optional(),
-  employmentType: z.enum(["FULL_TIME", "PART_TIME"]).optional(),
-  transportAllowance: z.number().min(0).nullable().optional(),
+  employeeType: z.enum(["ROTATING", "FIXED", "PART_TIME"]).optional(),
+  canWorkAlone: z.boolean().optional(),
+  hasOwnVehicle: z.boolean().optional(),
+  salary: z.number().min(0).nullable().optional(),
+  transportPerTrip: z.number().min(0).nullable().optional(),
+  minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
+  notes: z.string().nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -49,8 +54,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.name !== undefined) data.name = parsed.data.name;
   if (parsed.data.email !== undefined) data.email = parsed.data.email;
   if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 10);
-  if (parsed.data.employmentType !== undefined) data.employmentType = parsed.data.employmentType;
-  if (parsed.data.transportAllowance !== undefined) data.transportAllowance = parsed.data.transportAllowance;
+  if (parsed.data.employeeType !== undefined) data.employeeType = parsed.data.employeeType;
+  if (parsed.data.canWorkAlone !== undefined) data.canWorkAlone = parsed.data.canWorkAlone;
+  if (parsed.data.hasOwnVehicle !== undefined) data.hasOwnVehicle = parsed.data.hasOwnVehicle;
+  if (parsed.data.salary !== undefined) data.salary = parsed.data.salary;
+  if (parsed.data.transportPerTrip !== undefined) data.transportPerTrip = parsed.data.transportPerTrip;
+  if (parsed.data.minDaysOffPerMonth !== undefined) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;
+  if (parsed.data.notes !== undefined) data.notes = parsed.data.notes;
   if (parsed.data.role !== undefined) {
     data.role = parsed.data.role;
     data.branchId = parsed.data.role === "SUPER_ADMIN" ? null : (parsed.data.branchId ?? target.branchId);

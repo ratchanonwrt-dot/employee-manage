@@ -14,7 +14,9 @@ const allLinks = [
   { href: "/dashboard", label: "ภาพรวม", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/branches", label: "สาขา", roles: ["SUPER_ADMIN"] },
   { href: "/staff", label: "พนักงาน", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/attendance", label: "เช็คชื่อ/ลา", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/shifts", label: "ตารางเวร", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/today", label: "วันนี้", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/calendar", label: "ปฏิทิน", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
 ];
 
 export default function Nav({ role, name }: { role: string; name: string }) {

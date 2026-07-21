@@ -18,8 +18,13 @@ interface Staff {
   branchId: string | null;
   branch: { code: string; name: string } | null;
   isActive: boolean;
-  employmentType: "FULL_TIME" | "PART_TIME";
-  transportAllowance: number | null;
+  employeeType: "ROTATING" | "FIXED" | "PART_TIME";
+  canWorkAlone: boolean;
+  hasOwnVehicle: boolean;
+  salary: number | null;
+  transportPerTrip: number | null;
+  minDaysOffPerMonth: number;
+  notes: string | null;
 }
 
 interface TransferLogEntry {
@@ -33,6 +38,18 @@ interface TransferLogEntry {
 const roleLabel: Record<string, string> = {
   SUPER_ADMIN: "HR (ทุกสาขา)",
   BRANCH_MANAGER: "ผู้จัดการสาขา",
+};
+
+const typeLabel: Record<Staff["employeeType"], string> = {
+  ROTATING: "1 — หอ (สลับได้)",
+  FIXED: "2 — ตายตัว",
+  PART_TIME: "PT",
+};
+
+const typeBadgeClass: Record<Staff["employeeType"], string> = {
+  ROTATING: "bg-blue-100 text-blue-700",
+  FIXED: "bg-gray-100 text-gray-600",
+  PART_TIME: "bg-amber-100 text-amber-700",
 };
 
 export default function StaffRow({
@@ -51,8 +68,13 @@ export default function StaffRow({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(staff.role);
   const [branchId, setBranchId] = useState(staff.branchId ?? branches[0]?.id ?? "");
-  const [employmentType, setEmploymentType] = useState(staff.employmentType);
-  const [transportAllowance, setTransportAllowance] = useState(staff.transportAllowance != null ? String(staff.transportAllowance) : "");
+  const [employeeType, setEmployeeType] = useState(staff.employeeType);
+  const [canWorkAlone, setCanWorkAlone] = useState(staff.canWorkAlone);
+  const [hasOwnVehicle, setHasOwnVehicle] = useState(staff.hasOwnVehicle);
+  const [salary, setSalary] = useState(staff.salary != null ? String(staff.salary) : "");
+  const [transportPerTrip, setTransportPerTrip] = useState(staff.transportPerTrip != null ? String(staff.transportPerTrip) : "");
+  const [minDaysOff, setMinDaysOff] = useState(String(staff.minDaysOffPerMonth));
+  const [notes, setNotes] = useState(staff.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -73,8 +95,13 @@ export default function StaffRow({
         password: password || undefined,
         role,
         branchId: role === "SUPER_ADMIN" ? undefined : branchId,
-        employmentType,
-        transportAllowance: transportAllowance ? Number(transportAllowance) : null,
+        employeeType,
+        canWorkAlone,
+        hasOwnVehicle,
+        salary: salary ? Number(salary) : null,
+        transportPerTrip: transportPerTrip ? Number(transportPerTrip) : null,
+        minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
+        notes: notes || null,
       }),
     });
     const data = await res.json();
@@ -103,37 +130,37 @@ export default function StaffRow({
   return (
     <>
       <tr className="border-t border-gray-100">
-        <td className="px-4 py-2">{staff.name}</td>
+        <td className="px-4 py-2">
+          {staff.name}
+          {staff.canWorkAlone && <span className="ml-1 text-xs text-green-600" title="ยืนคนเดียวได้">●</span>}
+        </td>
         <td className="px-4 py-2 text-gray-500">{staff.email}</td>
         <td className="px-4 py-2">{roleLabel[staff.role]}</td>
         <td className="px-4 py-2 text-gray-500">{staff.branch ? `${staff.branch.code} — ${staff.branch.name}` : "ทุกสาขา"}</td>
         <td className="px-4 py-2">
-          {staff.employmentType === "PART_TIME" ? (
-            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-700">Part-time (เรียกได้)</span>
-          ) : (
-            <span className="text-xs text-gray-400">ประจำ</span>
-          )}
+          <span className={`rounded-full px-2 py-1 text-xs font-medium ${typeBadgeClass[staff.employeeType]}`}>{typeLabel[staff.employeeType]}</span>
         </td>
-        <td className="px-4 py-2 text-gray-500">{staff.transportAllowance != null ? `${Number(staff.transportAllowance).toLocaleString()} บาท` : "-"}</td>
+        <td className="px-4 py-2 text-gray-500">{staff.salary != null ? `${Number(staff.salary).toLocaleString()}` : "-"}</td>
+        <td className="px-4 py-2 text-gray-500">{staff.transportPerTrip != null ? `${Number(staff.transportPerTrip).toLocaleString()}` : "-"}</td>
         <td className="px-4 py-2">
           <ToggleActiveButton endpoint={`/api/staff/${staff.id}`} isActive={staff.isActive} />
         </td>
-        <td className="px-4 py-2 whitespace-nowrap">
+        <td className="whitespace-nowrap px-4 py-2">
           <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
             {editing ? "ยกเลิก" : "แก้ไข"}
           </button>
           <button onClick={toggleHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-            {showHistory ? "ซ่อนประวัติ" : "ประวัติการโยกย้าย"}
+            {showHistory ? "ซ่อนประวัติ" : "ประวัติย้ายสาขา"}
           </button>
         </td>
       </tr>
       {showHistory && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={8} className="px-4 py-3 text-xs text-gray-600">
+          <td colSpan={9} className="px-4 py-3 text-xs text-gray-600">
             {historyLoading ? (
               "กำลังโหลด..."
             ) : !history || history.length === 0 ? (
-              "ยังไม่มีประวัติการโยกย้าย"
+              "ยังไม่มีประวัติการย้ายสาขาประจำ"
             ) : (
               <ul className="space-y-1">
                 {history.map((h) => (
@@ -148,8 +175,8 @@ export default function StaffRow({
       )}
       {editing && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={8} className="px-4 py-3">
-            <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-6">
+          <td colSpan={9} className="px-4 py-3">
+            <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               <input required type="email" placeholder="อีเมล" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               <input type="password" minLength={8} placeholder="รหัสผ่านใหม่ (เว้นว่าง = ไม่เปลี่ยน)" value={password} onChange={(e) => setPassword(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
@@ -170,19 +197,23 @@ export default function StaffRow({
                   ))}
                 </select>
               )}
-              <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value as typeof employmentType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                <option value="FULL_TIME">พนักงานประจำ</option>
-                <option value="PART_TIME">พนักงาน Part-time (เรียกได้)</option>
+              <select value={employeeType} onChange={(e) => setEmployeeType(e.target.value as typeof employeeType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                <option value="ROTATING">1 — หอ (สลับสาขาได้)</option>
+                <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
+                <option value="PART_TIME">PT — พาร์ทไทม์</option>
               </select>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder="ค่ารถ (บาท)"
-                value={transportAllowance}
-                onChange={(e) => setTransportAllowance(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-              />
+              <input type="number" min={0} step="0.01" placeholder="เงินเดือน (บาท)" value={salary} onChange={(e) => setSalary(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <label className="flex items-center gap-2 text-sm text-gray-600">
+                <input type="checkbox" checked={canWorkAlone} onChange={(e) => setCanWorkAlone(e.target.checked)} />
+                ยืนคนเดียวได้
+              </label>
+              <label className="flex items-center gap-2 text-sm text-gray-600">
+                <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
+                มีรถส่วนตัว
+              </label>
+              <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
                 {loading ? "กำลังบันทึก..." : "บันทึก"}
               </button>

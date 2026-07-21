@@ -10,8 +10,13 @@ const schema = z.object({
   password: z.string().min(8),
   role: z.enum(["SUPER_ADMIN", "BRANCH_MANAGER"]),
   branchId: z.string().optional(),
-  employmentType: z.enum(["FULL_TIME", "PART_TIME"]).optional(),
-  transportAllowance: z.number().min(0).nullable().optional(),
+  employeeType: z.enum(["ROTATING", "FIXED", "PART_TIME"]).optional(),
+  canWorkAlone: z.boolean().optional(),
+  hasOwnVehicle: z.boolean().optional(),
+  salary: z.number().min(0).nullable().optional(),
+  transportPerTrip: z.number().min(0).nullable().optional(),
+  minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
+  notes: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -36,8 +41,13 @@ export async function POST(req: NextRequest) {
         passwordHash,
         role: parsed.data.role,
         branchId: parsed.data.role === "SUPER_ADMIN" ? null : parsed.data.branchId,
-        employmentType: parsed.data.employmentType ?? "FULL_TIME",
-        transportAllowance: parsed.data.transportAllowance ?? undefined,
+        employeeType: parsed.data.employeeType ?? "ROTATING",
+        canWorkAlone: parsed.data.canWorkAlone ?? false,
+        hasOwnVehicle: parsed.data.hasOwnVehicle ?? false,
+        salary: parsed.data.salary ?? undefined,
+        transportPerTrip: parsed.data.transportPerTrip ?? undefined,
+        minDaysOffPerMonth: parsed.data.minDaysOffPerMonth ?? 4,
+        notes: parsed.data.notes,
       },
     });
     return NextResponse.json({ ok: true, staffId: created.id });

@@ -9,9 +9,10 @@ export default async function DashboardPage() {
 
   const staffFilter = role === "SUPER_ADMIN" ? {} : { branchId: branchId ?? undefined };
 
-  const [totalStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
+  const [totalStaff, rotatingStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
     prisma.staffUser.count({ where: staffFilter }),
-    prisma.staffUser.count({ where: { ...staffFilter, employmentType: "PART_TIME" } }),
+    prisma.staffUser.count({ where: { ...staffFilter, employeeType: "ROTATING" } }),
+    prisma.staffUser.count({ where: { ...staffFilter, employeeType: "PART_TIME" } }),
     prisma.branch.count({ where: { isActive: true } }),
     prisma.branch.findMany({
       where: role === "SUPER_ADMIN" ? { isActive: true } : { id: branchId ?? undefined },
@@ -22,7 +23,8 @@ export default async function DashboardPage() {
 
   const stats = [
     { label: "พนักงานทั้งหมด", value: totalStaff },
-    { label: "Part-time (เรียกได้)", value: partTimeStaff },
+    { label: "หอ (สลับสาขาได้)", value: rotatingStaff },
+    { label: "Part-time", value: partTimeStaff },
     { label: "สาขาที่เปิดใช้งาน", value: totalBranches },
   ];
 
@@ -30,7 +32,7 @@ export default async function DashboardPage() {
     <div>
       <h1 className="mb-6 text-xl font-bold text-gray-800">ภาพรวมระบบ</h1>
 
-      <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
             <p className="text-sm text-gray-500">{s.label}</p>

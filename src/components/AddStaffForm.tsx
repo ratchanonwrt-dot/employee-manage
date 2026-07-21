@@ -24,8 +24,13 @@ export default function AddStaffForm({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"SUPER_ADMIN" | "BRANCH_MANAGER">("BRANCH_MANAGER");
   const [branchId, setBranchId] = useState(fixedBranchId ?? branches[0]?.id ?? "");
-  const [employmentType, setEmploymentType] = useState<"FULL_TIME" | "PART_TIME">("FULL_TIME");
-  const [transportAllowance, setTransportAllowance] = useState("");
+  const [employeeType, setEmployeeType] = useState<"ROTATING" | "FIXED" | "PART_TIME">("ROTATING");
+  const [canWorkAlone, setCanWorkAlone] = useState(false);
+  const [hasOwnVehicle, setHasOwnVehicle] = useState(false);
+  const [salary, setSalary] = useState("");
+  const [transportPerTrip, setTransportPerTrip] = useState("");
+  const [minDaysOff, setMinDaysOff] = useState("4");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -42,8 +47,13 @@ export default function AddStaffForm({
         password,
         role,
         branchId: role === "SUPER_ADMIN" ? undefined : branchId,
-        employmentType,
-        transportAllowance: transportAllowance ? Number(transportAllowance) : undefined,
+        employeeType,
+        canWorkAlone,
+        hasOwnVehicle,
+        salary: salary ? Number(salary) : undefined,
+        transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
+        minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
+        notes: notes || undefined,
       }),
     });
     const data = await res.json();
@@ -55,7 +65,9 @@ export default function AddStaffForm({
     setName("");
     setEmail("");
     setPassword("");
-    setTransportAllowance("");
+    setSalary("");
+    setTransportPerTrip("");
+    setNotes("");
     router.refresh();
   }
 
@@ -81,19 +93,23 @@ export default function AddStaffForm({
           ))}
         </select>
       )}
-      <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value as typeof employmentType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-        <option value="FULL_TIME">พนักงานประจำ</option>
-        <option value="PART_TIME">พนักงาน Part-time (เรียกได้)</option>
+      <select value={employeeType} onChange={(e) => setEmployeeType(e.target.value as typeof employeeType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        <option value="ROTATING">1 — หอ (สลับสาขาได้)</option>
+        <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
+        <option value="PART_TIME">PT — พาร์ทไทม์</option>
       </select>
-      <input
-        type="number"
-        min={0}
-        step="0.01"
-        placeholder="ค่ารถ (บาท)"
-        value={transportAllowance}
-        onChange={(e) => setTransportAllowance(e.target.value)}
-        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-      />
+      <input type="number" min={0} step="0.01" placeholder="เงินเดือน (บาท)" value={salary} onChange={(e) => setSalary(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน (กฎหมายแรงงาน)" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={canWorkAlone} onChange={(e) => setCanWorkAlone(e.target.checked)} />
+        ยืนคนเดียวได้
+      </label>
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
+        มีรถส่วนตัว
+      </label>
+      <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-3" />
       <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
         {loading ? "กำลังเพิ่ม..." : "เพิ่มพนักงาน"}
       </button>

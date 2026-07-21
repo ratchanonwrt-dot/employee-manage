@@ -3,11 +3,22 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 
+const requirement = z.number().int().min(0).max(99);
+
 const schema = z.object({
   code: z.string().min(2).max(20),
   name: z.string().min(1),
   address: z.string().optional(),
   phone: z.string().optional(),
+  canRotate: z.boolean().optional(),
+  transportPerTrip: z.number().min(0).nullable().optional(),
+  monRequired: requirement.optional(),
+  tueRequired: requirement.optional(),
+  wedRequired: requirement.optional(),
+  thuRequired: requirement.optional(),
+  friRequired: requirement.optional(),
+  satRequired: requirement.optional(),
+  sunRequired: requirement.optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -20,7 +31,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const branch = await prisma.branch.create({
-      data: { ...parsed.data, code: parsed.data.code.toUpperCase() },
+      data: {
+        ...parsed.data,
+        code: parsed.data.code.toUpperCase(),
+        transportPerTrip: parsed.data.transportPerTrip ?? undefined,
+      },
     });
     return NextResponse.json({ ok: true, branch });
   } catch {

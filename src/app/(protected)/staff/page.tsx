@@ -18,13 +18,17 @@ export default async function StaffPage() {
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
   ]);
 
-  const partTimeCount = staffList.filter((s) => s.employmentType === "PART_TIME").length;
+  const counts = {
+    rotating: staffList.filter((s) => s.employeeType === "ROTATING").length,
+    fixed: staffList.filter((s) => s.employeeType === "FIXED").length,
+    partTime: staffList.filter((s) => s.employeeType === "PART_TIME").length,
+  };
 
   return (
     <div>
       <h1 className="mb-1 text-xl font-bold text-gray-800">จัดการพนักงาน</h1>
       <p className="mb-6 text-sm text-gray-500">
-        ทั้งหมด {staffList.length} คน — Part-time (เรียกได้) {partTimeCount} คน
+        ทั้งหมด {staffList.length} คน — หอ/สลับได้ {counts.rotating} · ตายตัว {counts.fixed} · Part-time {counts.partTime}
       </p>
 
       <AddStaffForm
@@ -33,16 +37,17 @@ export default async function StaffPage() {
         fixedBranchId={role === "BRANCH_MANAGER" ? myBranchId ?? undefined : undefined}
       />
 
-      <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-gray-500">
             <tr>
               <th className="px-4 py-2">ชื่อ</th>
               <th className="px-4 py-2">อีเมล</th>
               <th className="px-4 py-2">บทบาท</th>
-              <th className="px-4 py-2">สาขา</th>
+              <th className="px-4 py-2">สาขาประจำ</th>
               <th className="px-4 py-2">ประเภท</th>
-              <th className="px-4 py-2">ค่ารถ</th>
+              <th className="px-4 py-2">เงินเดือน</th>
+              <th className="px-4 py-2">ค่ารถ/เที่ยว</th>
               <th className="px-4 py-2">สถานะ</th>
               <th className="px-4 py-2"></th>
             </tr>
@@ -51,7 +56,11 @@ export default async function StaffPage() {
             {staffList.map((s) => (
               <StaffRow
                 key={s.id}
-                staff={{ ...s, transportAllowance: s.transportAllowance != null ? Number(s.transportAllowance) : null }}
+                staff={{
+                  ...s,
+                  salary: s.salary != null ? Number(s.salary) : null,
+                  transportPerTrip: s.transportPerTrip != null ? Number(s.transportPerTrip) : null,
+                }}
                 branches={branches}
                 canChooseRole={role === "SUPER_ADMIN"}
               />
