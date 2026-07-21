@@ -1,0 +1,112 @@
+// Prisma schema — Employee Manage (standalone HR/branch-transfer system)
+// Independent from the Lamunn CRM project: its own app, its own Supabase database.
+// Run `npm run db:migrate` after setting DATABASE_URL/DIRECT_URL in .env
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Pooled connection (port 6543, via Supabase's pgbouncer) — used at runtime.
+  url       = env("DATABASE_URL")
+  // Direct connection (port 5432) — required for `prisma migrate` to work against Supabase.
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- Enums ----------
+
+enum StaffRole {
+  SUPER_ADMIN // HR, sees/manages all branches
+  BRANCH_MANAGER // manages own branch only: staff, attendance
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME // shown as an on-call ("เรียกได้") tag in the staff list
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LEAVE
+  ABSENT
+}
+
+// ---------- Models ----------
+
+model Branch {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  address   String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff         StaffUser[]
+  transfersFrom StaffTransferLog[] @relation("TransferFromBranch")
+  transfersTo   StaffTransferLog[] @relation("TransferToBranch")
+
+  @@map("branches")
+}
+
+model StaffUser {
+  id                 String         @id @default(cuid())
+  name               String
+  email              String         @unique
+  phone              String?
+  passwordHash       String
+  role               StaffRole      @default(BRANCH_MANAGER)
+  branchId           String? // null when role = SUPER_ADMIN (HR sees all branches)
+  branch             Branch?        @relation(fields: [branchId], references: [id])
+  employmentType     EmploymentType @default(FULL_TIME)
+  transportAllowance Decimal?       @db.Decimal(10, 2) // per-staff, baht
+  isActive           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  transferLogs        StaffTransferLog[] @relation("TransferredStaff")
+  changedTransferLogs StaffTransferLog[] @relation("TransferChangedBy")
+  attendanceRecords   AttendanceRecord[] @relation("StaffAttendance")
+  recordedAttendance  AttendanceRecord[] @relation("AttendanceRecordedBy")
+
+  @@index([branchId])
+  @@map("staff_users")
+}
+
+// Append-only audit trail of every branch change for a staff member.
+model StaffTransferLog {
+  id               String    @id @default(cuid())
+  staffId          String
+  staff            StaffUser @relation("TransferredStaff", fields: [staffId], references: [id])
+  fromBranchId     String?
+  fromBranch       Branch?   @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranchId       String?
+  toBranch         Branch?   @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  changedByStaffId String
+  changedByStaff   StaffUser @relation("TransferChangedBy", fields: [changedByStaffId], references: [id])
+  note             String?
+  createdAt        DateTime  @default(now())
+
+  @@index([staffId])
+  @@map("staff_transfer_logs")
+}
+
+// Simple one-row-per-staff-per-day attendance/leave check.
+model AttendanceRecord {
+  id                String           @id @default(cuid())
+  staffId           String
+  staff             StaffUser        @relation("StaffAttendance", fields: [staffId], references: [id])
+  date              DateTime         @db.Date
+  status            AttendanceStatus @default(PRESENT)
+  note              String?
+  recordedByStaffId String
+  recordedByStaff   StaffUser        @relation("AttendanceRecordedBy", fields: [recordedByStaffId], references: [id])
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([staffId, date])
+  @@index([date])
+  @@map("attendance_records")
+}
