@@ -17,6 +17,7 @@ const schema = z.object({
   transportPerTrip: z.number().min(0).nullable().optional(),
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
   notes: z.string().optional(),
+  ptAllowedBranchIds: z.array(z.string()).optional(), // PART_TIME only: branches this person can work at
 });
 
 export async function POST(req: NextRequest) {
@@ -50,6 +51,12 @@ export async function POST(req: NextRequest) {
         notes: parsed.data.notes,
       },
     });
+    if (parsed.data.employeeType === "PART_TIME" && parsed.data.ptAllowedBranchIds?.length) {
+      await prisma.ptAllowedBranch.createMany({
+        data: parsed.data.ptAllowedBranchIds.map((branchId) => ({ staffId: created.id, branchId })),
+        skipDuplicates: true,
+      });
+    }
     return NextResponse.json({ ok: true, staffId: created.id });
   } catch {
     return NextResponse.json({ error: "อีเมลนี้ถูกใช้ไปแล้ว" }, { status: 409 });

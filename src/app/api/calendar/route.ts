@@ -50,8 +50,11 @@ export async function GET(req: NextRequest) {
       if (r.status === "WORKING") {
         workDays++;
         const branch = r.branchId ? branchById.get(r.branchId) : null;
-        // Round-trip = branch's one-way rate ×2 (destination branch's rate is authoritative)
-        if (branch?.transportPerTrip != null) transportTotal += Number(branch.transportPerTrip) * 2;
+        // Transport is paid only for dorm/rotating staff (type 1) — FIXED live near their
+        // branch and PT are paid per shift. Round-trip = destination branch's one-way rate ×2.
+        if (s.employeeType === "ROTATING" && branch?.transportPerTrip != null) {
+          transportTotal += Number(branch.transportPerTrip) * 2;
+        }
       } else if (r.status === "OFF") {
         offDays++;
       }

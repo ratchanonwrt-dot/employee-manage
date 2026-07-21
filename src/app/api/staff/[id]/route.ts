@@ -18,6 +18,7 @@ const schema = z.object({
   transportPerTrip: z.number().min(0).nullable().optional(),
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
   notes: z.string().nullable().optional(),
+  ptAllowedBranchIds: z.array(z.string()).optional(), // PART_TIME only: replaces the whole set
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -82,6 +83,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             changedByStaffId: staff.staffId,
           },
         });
+      }
+      if (parsed.data.ptAllowedBranchIds !== undefined) {
+        await tx.ptAllowedBranch.deleteMany({ where: { staffId: params.id } });
+        if (parsed.data.ptAllowedBranchIds.length) {
+          await tx.ptAllowedBranch.createMany({
+            data: parsed.data.ptAllowedBranchIds.map((branchId) => ({ staffId: params.id, branchId })),
+            skipDuplicates: true,
+          });
+        }
       }
       return result;
     });

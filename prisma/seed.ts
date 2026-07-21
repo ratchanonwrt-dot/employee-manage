@@ -3,17 +3,46 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+// [code, name, mon..sun required, canRotate, transportPerTrip (one-way baht; null = fill in later)]
+const all1 = (n: number) => [n, n, n, n, n, n, n] as const;
+const weekend2 = [1, 1, 1, 1, 1, 2, 2] as const; // 1 weekdays, 2 Sat-Sun
+type BranchSeed = readonly [string, string, number, number, number, number, number, number, number, boolean, number | null];
+const BRANCHES: BranchSeed[] = [
+  ["BR01", "บรรทัดทอง (BTT)", ...all1(1), true, null],
+  ["BR02", "อโศก (Asoke)", ...all1(1), true, 44],
+  ["BR03", "บางซื่อ (Taopoon)", ...all1(1), true, 0],
+  ["BR04", "โรงงาน", ...all1(0), false, null],
+  ["BR05", "Siam Paragon", 1, 1, 1, 1, 2, 2, 2, true, 72],
+  ["BR06", "Iconsiam", ...all1(1), false, null],
+  ["BR07", "EmQuartier", ...all1(1), true, 61],
+  ["BR08", "Emporium", ...all1(1), true, 61],
+  ["BR09", "The Mall Bangkae", ...all1(1), true, 44],
+  ["BR10", "The Mall Bangkapi", ...all1(1), true, null],
+  ["BR11", "The Mall Thapra", ...all1(1), false, 37],
+  ["BR12", "Central Embassy", ...all1(1), true, 67],
+  ["BR13", "Central Ladprao", ...all1(3), true, 27],
+  ["BR14", "Central Pinklao", ...weekend2, false, null],
+  ["BR15", "Central Westgate", ...weekend2, true, null],
+  ["BR16", "Central Rama III", ...all1(1), false, null],
+  ["BR17", "Central Northville", ...weekend2, true, null],
+  ["BR18", "Robinson Ratchapruek", ...weekend2, false, null],
+  ["BR19", "One Bangkok", ...all1(3), true, 44],
+  ["BR20", "The Mall Ramkamhaeng", ...all1(1), false, null],
+  ["BR21", "Design Village Bangna", ...all1(1), false, null],
+];
+
 async function main() {
-  const branchCount = await prisma.branch.count();
-  if (branchCount === 0) {
-    await prisma.branch.createMany({
-      data: Array.from({ length: 20 }, (_, i) => {
-        const n = String(i + 1).padStart(2, "0");
-        return { code: `BR${n}`, name: `สาขา ${n}` };
-      }),
-    });
-    console.log("Seeded 20 branches (BR01–BR20)");
+  for (const [code, name, mon, tue, wed, thu, fri, sat, sun, canRotate, transport] of BRANCHES) {
+    const data = {
+      name,
+      monRequired: mon, tueRequired: tue, wedRequired: wed, thuRequired: thu,
+      friRequired: fri, satRequired: sat, sunRequired: sun,
+      canRotate,
+      transportPerTrip: transport,
+    };
+    await prisma.branch.upsert({ where: { code }, create: { code, ...data }, update: data });
   }
+  console.log(`Seeded/updated ${BRANCHES.length} branches`);
 
   const email = process.env.SEED_SUPERADMIN_EMAIL;
   const password = process.env.SEED_SUPERADMIN_PASSWORD;

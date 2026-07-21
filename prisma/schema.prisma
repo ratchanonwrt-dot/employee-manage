@@ -77,6 +77,7 @@ model Branch {
   transfersTo       StaffTransferLog[]      @relation("TransferToBranch")
   weeklyAssignments WeeklyShiftAssignment[]
   dailyOverrides    DailyShiftOverride[]
+  ptAllowedFor      PtAllowedBranch[]
 
   @@map("branches")
 }
@@ -113,9 +114,22 @@ model StaffUser {
   weeklyAssignments   WeeklyShiftAssignment[]
   dailyOverrides      DailyShiftOverride[]    @relation("StaffOverride")
   recordedOverrides   DailyShiftOverride[]    @relation("OverrideRecordedBy")
+  ptAllowedBranches   PtAllowedBranch[]
 
   @@index([branchId])
   @@map("staff_users")
+}
+
+// For PART_TIME staff only: the set of branches this person can be scheduled at
+// ("พนักงาน Part time แต่ละคนจะไปได้บางสาขา"). Empty set = home branch only.
+model PtAllowedBranch {
+  staffId  String
+  staff    StaffUser @relation(fields: [staffId], references: [id])
+  branchId String
+  branch   Branch    @relation(fields: [branchId], references: [id])
+
+  @@id([staffId, branchId])
+  @@map("pt_allowed_branches")
 }
 
 // Append-only audit trail of home-branch changes (a real HR event — distinct from

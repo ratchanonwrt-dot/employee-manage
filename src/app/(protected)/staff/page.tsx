@@ -12,7 +12,7 @@ export default async function StaffPage() {
   const [staffList, branches] = await Promise.all([
     prisma.staffUser.findMany({
       where: role === "BRANCH_MANAGER" ? { branchId: myBranchId ?? undefined } : {},
-      include: { branch: true },
+      include: { branch: true, ptAllowedBranches: { select: { branchId: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
@@ -60,6 +60,7 @@ export default async function StaffPage() {
                   ...s,
                   salary: s.salary != null ? Number(s.salary) : null,
                   transportPerTrip: s.transportPerTrip != null ? Number(s.transportPerTrip) : null,
+                  ptAllowedBranchIds: s.ptAllowedBranches.map((p) => p.branchId),
                 }}
                 branches={branches}
                 canChooseRole={role === "SUPER_ADMIN"}

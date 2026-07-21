@@ -31,8 +31,13 @@ export default function AddStaffForm({
   const [transportPerTrip, setTransportPerTrip] = useState("");
   const [minDaysOff, setMinDaysOff] = useState("4");
   const [notes, setNotes] = useState("");
+  const [ptAllowed, setPtAllowed] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  function togglePtBranch(id: string) {
+    setPtAllowed((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,6 +59,7 @@ export default function AddStaffForm({
         transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
         notes: notes || undefined,
+        ptAllowedBranchIds: employeeType === "PART_TIME" ? ptAllowed : undefined,
       }),
     });
     const data = await res.json();
@@ -110,6 +116,19 @@ export default function AddStaffForm({
         มีรถส่วนตัว
       </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-3" />
+      {employeeType === "PART_TIME" && (
+        <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่ Part-time คนนี้ไปได้ (เลือกได้หลายสาขา — นอกจากสาขาประจำ)</p>
+          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
+            {branches.map((b) => (
+              <label key={b.id} className="flex items-center gap-1 text-xs text-gray-700">
+                <input type="checkbox" checked={ptAllowed.includes(b.id)} onChange={() => togglePtBranch(b.id)} />
+                {b.name}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
         {loading ? "กำลังเพิ่ม..." : "เพิ่มพนักงาน"}
       </button>

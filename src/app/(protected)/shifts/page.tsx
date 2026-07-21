@@ -16,6 +16,7 @@ interface StaffItem {
   employeeType: "ROTATING" | "FIXED" | "PART_TIME";
   branchId: string | null;
   canWorkAlone: boolean;
+  ptAllowedBranchIds: string[];
 }
 
 interface BranchItem {
@@ -123,6 +124,9 @@ export default function ShiftsPage() {
   function optionsFor(s: StaffItem): BranchItem[] {
     if (s.employeeType === "ROTATING") {
       return branches.filter((b) => b.canRotate || b.id === s.branchId);
+    }
+    if (s.employeeType === "PART_TIME") {
+      return branches.filter((b) => b.id === s.branchId || s.ptAllowedBranchIds.includes(b.id));
     }
     return branches.filter((b) => b.id === s.branchId);
   }
