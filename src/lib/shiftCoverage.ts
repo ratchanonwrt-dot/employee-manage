@@ -2,6 +2,11 @@ import type { Weekday, ShiftStatus } from "@prisma/client";
 
 export const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
+/** Flat OT bonus (baht/day) for permanent staff (ROTATING/FIXED) called in on a day
+ * their weekly pattern says should be OFF. Part-time staff are already paid per day
+ * worked, so they don't get this on top. */
+export const OT_RATE_PER_DAY = 500;
+
 export const weekdayLabel: Record<Weekday, string> = {
   MON: "จันทร์",
   TUE: "อังคาร",

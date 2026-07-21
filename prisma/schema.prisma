@@ -98,6 +98,8 @@ model StaffUser {
   employeeType       EmployeeType @default(ROTATING)
   canWorkAlone       Boolean      @default(false)
   hasOwnVehicle      Boolean      @default(false)
+  // Monthly salary for ROTATING/FIXED staff; day/shift rate for PART_TIME staff
+  // (see api/payroll — the two employee types are paid on different bases).
   salary             Decimal?     @db.Decimal(10, 2)
   // Informational reference only — the authoritative monthly transport cost always
   // uses the destination branch's transportPerTrip for whatever day they worked, not this.

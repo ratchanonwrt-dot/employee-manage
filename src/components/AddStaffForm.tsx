@@ -104,7 +104,15 @@ export default function AddStaffForm({
         <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
         <option value="PART_TIME">PT — พาร์ทไทม์</option>
       </select>
-      <input type="number" min={0} step="0.01" placeholder="เงินเดือน (บาท)" value={salary} onChange={(e) => setSalary(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder={employeeType === "PART_TIME" ? "ค่าแรง/วัน (บาท)" : "เงินเดือน/เดือน (บาท)"}
+        value={salary}
+        onChange={(e) => setSalary(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
       <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน (กฎหมายแรงงาน)" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <label className="flex items-center gap-2 text-sm text-gray-600">

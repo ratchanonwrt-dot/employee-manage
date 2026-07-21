@@ -17,6 +17,8 @@ const allLinks = [
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/today", label: "วันนี้", icon: "☀️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/calendar", label: "ปฏิทิน", icon: "📅", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/summary", label: "สรุปเดือน", icon: "📋", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
+  { href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰", roles: ["SUPER_ADMIN"] },
 ];
 
 export default function Nav({ role, name }: { role: string; name: string }) {
