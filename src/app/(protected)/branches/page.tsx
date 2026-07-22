@@ -1,18 +1,24 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AddBranchForm from "@/components/AddBranchForm";
 import BranchRow from "@/components/BranchRow";
 
 export default async function BranchesPage() {
+  const session = await getServerSession(authOptions);
+  const role = session!.user.role!;
   const branches = await prisma.branch.findMany({ orderBy: { code: "asc" } });
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">จัดการสาขา ({branches.length} สาขา)</h1>
       <p className="mb-6 text-sm text-gray-500">
-        กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย
+        {role === "BRANCH_MANAGER"
+          ? "แก้ไขจำนวนคนที่ต้องการต่อวัน (จ–อา) และสลับพนักงานได้ไหม — กด \"แก้ไข\" เพื่อแก้ตัวเลขในแถวได้เลย"
+          : "กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด \"แก้ไข\" เพื่อแก้ตัวเลขในแถวได้เลย"}
       </p>
 
-      <AddBranchForm />
+      {role === "SUPER_ADMIN" && <AddBranchForm />}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
@@ -41,6 +47,7 @@ export default async function BranchesPage() {
                   ...b,
                   transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null,
                 }}
+                role={role}
               />
             ))}
           </tbody>

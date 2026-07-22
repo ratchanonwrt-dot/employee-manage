@@ -30,8 +30,9 @@ const DAY_FIELDS = [
   ["sunRequired", "อา"],
 ] as const;
 
-export default function BranchRow({ branch }: { branch: Branch }) {
+export default function BranchRow({ branch, role }: { branch: Branch; role?: string }) {
   const router = useRouter();
+  const isManager = role === "BRANCH_MANAGER";
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState({
     monRequired: branch.monRequired,
@@ -53,11 +54,15 @@ export default function BranchRow({ branch }: { branch: Branch }) {
     const res = await fetch(`/api/branches/${branch.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...values,
-        canRotate,
-        transportPerTrip: transportPerTrip ? Number(transportPerTrip) : null,
-      }),
+      body: JSON.stringify(
+        isManager
+          ? { ...values, canRotate }
+          : {
+              ...values,
+              canRotate,
+              transportPerTrip: transportPerTrip ? Number(transportPerTrip) : null,
+            }
+      ),
     });
     const data = await res.json();
     setLoading(false);
@@ -103,7 +108,7 @@ export default function BranchRow({ branch }: { branch: Branch }) {
         )}
       </td>
       <td className="px-3 py-2 text-center">
-        {editing ? (
+        {editing && !isManager ? (
           <input
             type="number"
             min={0}
@@ -117,7 +122,15 @@ export default function BranchRow({ branch }: { branch: Branch }) {
         )}
       </td>
       <td className="px-3 py-2">
-        <ToggleActiveButton endpoint={`/api/branches/${branch.id}`} isActive={branch.isActive} />
+        {isManager ? (
+          branch.isActive ? (
+            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">เปิดใช้งาน</span>
+          ) : (
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ปิดใช้งาน</span>
+          )
+        ) : (
+          <ToggleActiveButton endpoint={`/api/branches/${branch.id}`} isActive={branch.isActive} />
+        )}
       </td>
       <td className="whitespace-nowrap px-3 py-2">
         {editing ? (

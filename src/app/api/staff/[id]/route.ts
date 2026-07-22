@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
+import { diffEmployeeFields, diffBranchIdList } from "@/lib/employeeAudit";
 
 const schema = z.object({
   isActive: z.boolean().optional(),
@@ -22,7 +24,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
-  const target = await prisma.employee.findUnique({ where: { id: params.id } });
+  const target = await prisma.employee.findUnique({
+    where: { id: params.id },
+    include: { allowedBranches: { select: { branchId: true } } },
+  });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
   if (staff.role === "BRANCH_MANAGER" && target.branchId !== staff.branchId) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
@@ -31,11 +36,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
-
-  // Branch managers can't move an employee to another branch.
-  if (staff.role === "BRANCH_MANAGER" && parsed.data.branchId && parsed.data.branchId !== staff.branchId) {
-    return NextResponse.json({ error: "ผู้จัดการสาขาย้ายสาขาให้พนักงานไม่ได้" }, { status: 403 });
-  }
 
   const data: Record<string, unknown> = {};
   if (parsed.data.isActive !== undefined) data.isActive = parsed.data.isActive;
@@ -51,6 +51,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.branchId !== undefined) data.branchId = parsed.data.branchId;
 
   const isBranchTransfer = "branchId" in data && data.branchId !== target.branchId;
+
+  const changes = diffEmployeeFields(target as unknown as Record<string, unknown>, data);
+  if (parsed.data.allowedBranchIds !== undefined) {
+    const branchListDiff = diffBranchIdList(
+      target.allowedBranches.map((b) => b.branchId),
+      parsed.data.allowedBranchIds,
+    );
+    if (branchListDiff) changes.allowedBranchIds = branchListDiff;
+  }
+
+  let action: "UPDATE" | "RESIGN" | "RESTORE" = "UPDATE";
+  if (changes.isActive?.to === false) action = "RESIGN";
+  else if (changes.isActive?.to === true) action = "RESTORE";
 
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.employee.update({ where: { id: params.id }, data });
@@ -72,6 +85,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           skipDuplicates: true,
         });
       }
+    }
+    if (Object.keys(changes).length) {
+      await tx.employeeChangeLog.create({
+        data: {
+          employeeId: params.id,
+          changedByUserId: staff.accountId,
+          action,
+          changes: changes as Prisma.InputJsonValue,
+        },
+      });
     }
     return result;
   });

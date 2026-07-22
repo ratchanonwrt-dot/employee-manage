@@ -17,7 +17,17 @@ export async function GET() {
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const accounts = await prisma.userAccount.findMany({
-    include: { branch: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      branchId: true,
+      branch: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+    },
     orderBy: { createdAt: "desc" },
   });
   return NextResponse.json({ accounts });

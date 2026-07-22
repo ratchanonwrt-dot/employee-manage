@@ -12,7 +12,7 @@ const roleLabel: Record<string, string> = {
 
 const allLinks = [
   { href: "/dashboard", label: "ภาพรวม", icon: "📊", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/branches", label: "สาขา", icon: "🏬", roles: ["SUPER_ADMIN"] },
+  { href: "/branches", label: "สาขา", icon: "🏬", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/staff", label: "พนักงาน", icon: "👥", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
   { href: "/today", label: "วันนี้", icon: "☀️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },

@@ -99,6 +99,7 @@ model UserAccount {
 
   transferLogsChanged StaffTransferLog[]   @relation("TransferChangedBy")
   recordedOverrides   DailyShiftOverride[] @relation("OverrideRecordedBy")
+  employeeChangesMade EmployeeChangeLog[]  @relation("EmployeeChangeRecordedBy")
 
   @@index([branchId])
   @@map("user_accounts")
@@ -136,9 +137,28 @@ model Employee {
   weeklyAssignments WeeklyShiftAssignment[]
   dailyOverrides    DailyShiftOverride[]    @relation("EmployeeOverride")
   allowedBranches   EmployeeAllowedBranch[]
+  changeLogs        EmployeeChangeLog[]
 
   @@index([branchId])
   @@map("employees")
+}
+
+// Field-level audit trail: every create/update/resign/restore on an Employee,
+// with who did it and exactly which fields changed (from -> to). This is the
+// general "who touched this record" log; StaffTransferLog above stays as the
+// more specific home-branch-change log used by the "ประวัติย้ายสาขา" view.
+model EmployeeChangeLog {
+  id              String      @id @default(cuid())
+  employeeId      String
+  employee        Employee    @relation(fields: [employeeId], references: [id])
+  changedByUserId String
+  changedByUser   UserAccount @relation("EmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
+  action          String // CREATE | UPDATE | RESIGN | RESTORE
+  changes         Json // { fieldName: { from, to } }
+  createdAt       DateTime    @default(now())
+
+  @@index([employeeId])
+  @@map("employee_change_logs")
 }
 
 // The set of branches this person can be scheduled at, beyond their home branch

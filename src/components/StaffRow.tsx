@@ -35,6 +35,36 @@ interface TransferLogEntry {
   changedByUser: { name: string };
 }
 
+interface ChangeLogEntry {
+  id: string;
+  createdAt: string;
+  action: "CREATE" | "UPDATE" | "RESIGN" | "RESTORE";
+  changes: Record<string, { from: unknown; to: unknown }>;
+  changedByUser: { name: string };
+}
+
+const changeFieldLabel: Record<string, string> = {
+  name: "ชื่อ",
+  phone: "เบอร์โทร",
+  branchId: "สาขาประจำ",
+  employeeType: "ประเภท",
+  canWorkAlone: "ยืนคนเดียวได้",
+  hasOwnVehicle: "มีรถส่วนตัว",
+  salary: "เงินเดือน/ค่าแรง",
+  transportPerTrip: "ค่ารถ/เที่ยว",
+  minDaysOffPerMonth: "วันหยุดขั้นต่ำ/เดือน",
+  notes: "หมายเหตุ",
+  isActive: "สถานะการทำงาน",
+  allowedBranchIds: "สาขาที่ไปได้เพิ่มเติม",
+};
+
+const actionLabel: Record<ChangeLogEntry["action"], string> = {
+  CREATE: "สร้างข้อมูล",
+  UPDATE: "แก้ไขข้อมูล",
+  RESIGN: "ลบออกจากรายชื่อ",
+  RESTORE: "กู้คืน",
+};
+
 const typeLabel: Record<Staff["employeeType"], string> = {
   ROTATING: "1 — หอ (สลับได้)",
   FIXED: "2 — ตายตัว",
@@ -83,6 +113,21 @@ export default function StaffRow({
   const [history, setHistory] = useState<TransferLogEntry[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  const [showEditHistory, setShowEditHistory] = useState(false);
+  const [editHistory, setEditHistory] = useState<ChangeLogEntry[] | null>(null);
+  const [editHistoryLoading, setEditHistoryLoading] = useState(false);
+
+  function formatChangeValue(field: string, value: unknown): string {
+    if (value === null || value === undefined) return "-";
+    if (field === "branchId") return branches.find((b) => b.id === value)?.name ?? String(value);
+    if (field === "employeeType") return typeLabel[value as Staff["employeeType"]] ?? String(value);
+    if (field === "allowedBranchIds" && Array.isArray(value)) {
+      return value.length ? value.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ") : "(ไม่มี)";
+    }
+    if (typeof value === "boolean") return value ? "ใช่" : "ไม่ใช่";
+    return String(value);
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -123,6 +168,18 @@ export default function StaffRow({
       const data = await res.json();
       setHistory(res.ok ? data.transfers : []);
       setHistoryLoading(false);
+    }
+  }
+
+  async function toggleEditHistory() {
+    const next = !showEditHistory;
+    setShowEditHistory(next);
+    if (next && editHistory === null) {
+      setEditHistoryLoading(true);
+      const res = await fetch(`/api/staff/${staff.id}/history`);
+      const data = await res.json();
+      setEditHistory(res.ok ? data.history : []);
+      setEditHistoryLoading(false);
     }
   }
 
@@ -183,6 +240,9 @@ export default function StaffRow({
               <button onClick={toggleHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
                 {showHistory ? "ซ่อนประวัติ" : "ประวัติย้ายสาขา"}
               </button>
+              <button onClick={toggleEditHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                {showEditHistory ? "ซ่อนประวัติแก้ไข" : "ประวัติแก้ไข"}
+              </button>
               <button onClick={handleResign} disabled={statusLoading} className="ml-2 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-600 disabled:opacity-50">
                 {statusLoading ? "..." : "ลบ"}
               </button>
@@ -202,6 +262,36 @@ export default function StaffRow({
                 {history.map((h) => (
                   <li key={h.id}>
                     {new Date(h.createdAt).toLocaleDateString("th-TH")} — {h.fromBranch ? h.fromBranch.name : "ยังไม่ระบุ"} → {h.toBranch ? h.toBranch.name : "ยังไม่ระบุ"} (โดย {h.changedByUser.name})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </td>
+        </tr>
+      )}
+      {showEditHistory && (
+        <tr className="border-t border-gray-100 bg-gray-50">
+          <td colSpan={6} className="px-4 py-3 text-xs text-gray-600">
+            {editHistoryLoading ? (
+              "กำลังโหลด..."
+            ) : !editHistory || editHistory.length === 0 ? (
+              "ยังไม่มีประวัติการแก้ไข"
+            ) : (
+              <ul className="space-y-2">
+                {editHistory.map((h) => (
+                  <li key={h.id}>
+                    <span className="font-bold text-gray-700">
+                      {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                    </span>
+                    {Object.keys(h.changes).length > 0 && (
+                      <ul className="ml-4 mt-1 list-disc space-y-0.5">
+                        {Object.entries(h.changes).map(([field, { from, to }]) => (
+                          <li key={field}>
+                            {changeFieldLabel[field] ?? field}: {formatChangeValue(field, from)} → {formatChangeValue(field, to)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ul>

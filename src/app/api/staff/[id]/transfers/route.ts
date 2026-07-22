@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   const transfers = await prisma.staffTransferLog.findMany({
     where: { employeeId: params.id },
-    include: { fromBranch: true, toBranch: true, changedByUser: true },
+    include: { fromBranch: true, toBranch: true, changedByUser: { select: { id: true, name: true } } },
     orderBy: { createdAt: "desc" },
   });
 

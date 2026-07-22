@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
+import { diffEmployeeFields } from "@/lib/employeeAudit";
 
 const schema = z.object({
   name: z.string().min(1),
@@ -25,25 +27,37 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
-  const created = await prisma.employee.create({
-    data: {
-      name: parsed.data.name,
-      phone: parsed.data.phone,
-      branchId: parsed.data.branchId,
-      employeeType: parsed.data.employeeType ?? "ROTATING",
-      canWorkAlone: parsed.data.canWorkAlone ?? false,
-      hasOwnVehicle: parsed.data.hasOwnVehicle ?? false,
-      salary: parsed.data.salary ?? undefined,
-      transportPerTrip: parsed.data.transportPerTrip ?? undefined,
-      minDaysOffPerMonth: parsed.data.minDaysOffPerMonth ?? 4,
-      notes: parsed.data.notes,
-    },
-  });
-  if (parsed.data.allowedBranchIds?.length) {
-    await prisma.employeeAllowedBranch.createMany({
-      data: parsed.data.allowedBranchIds.map((branchId) => ({ employeeId: created.id, branchId })),
-      skipDuplicates: true,
+  const created = await prisma.$transaction(async (tx) => {
+    const result = await tx.employee.create({
+      data: {
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+        branchId: parsed.data.branchId,
+        employeeType: parsed.data.employeeType ?? "ROTATING",
+        canWorkAlone: parsed.data.canWorkAlone ?? false,
+        hasOwnVehicle: parsed.data.hasOwnVehicle ?? false,
+        salary: parsed.data.salary ?? undefined,
+        transportPerTrip: parsed.data.transportPerTrip ?? undefined,
+        minDaysOffPerMonth: parsed.data.minDaysOffPerMonth ?? 4,
+        notes: parsed.data.notes,
+      },
     });
-  }
+    if (parsed.data.allowedBranchIds?.length) {
+      await tx.employeeAllowedBranch.createMany({
+        data: parsed.data.allowedBranchIds.map((branchId) => ({ employeeId: result.id, branchId })),
+        skipDuplicates: true,
+      });
+    }
+    const changes = diffEmployeeFields({}, parsed.data);
+    await tx.employeeChangeLog.create({
+      data: {
+        employeeId: result.id,
+        changedByUserId: staff.accountId,
+        action: "CREATE",
+        changes: changes as Prisma.InputJsonValue,
+      },
+    });
+    return result;
+  });
   return NextResponse.json({ ok: true, employeeId: created.id });
 }
