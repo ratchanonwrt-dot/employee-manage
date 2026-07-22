@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import ToggleActiveButton from "@/components/ToggleActiveButton";
 
 interface BranchOption {
   id: string;
@@ -52,13 +51,16 @@ export default function StaffRow({
   staff,
   branches,
   canViewDetail,
+  showResigned,
 }: {
   staff: Staff;
   branches: BranchOption[];
   canViewDetail: boolean;
+  showResigned: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(staff.name);
   const [phone, setPhone] = useState(staff.phone ?? "");
   const [branchId, setBranchId] = useState(staff.branchId ?? "");
@@ -124,6 +126,29 @@ export default function StaffRow({
     }
   }
 
+  async function handleResign() {
+    if (!confirm(`ยืนยันลบ "${staff.name}" ออกจากรายชื่อพนักงาน? (ข้อมูลเดิมยังอยู่ ดูย้อนหลังได้ที่ "พนักงานที่ลาออกแล้ว")`)) return;
+    setStatusLoading(true);
+    await fetch(`/api/staff/${staff.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: false }),
+    });
+    setStatusLoading(false);
+    router.refresh();
+  }
+
+  async function handleRestore() {
+    setStatusLoading(true);
+    await fetch(`/api/staff/${staff.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: true }),
+    });
+    setStatusLoading(false);
+    router.refresh();
+  }
+
   return (
     <>
       <tr className="border-t border-gray-100">
@@ -145,21 +170,29 @@ export default function StaffRow({
           {staff.salary != null ? `${Number(staff.salary).toLocaleString()}${staff.employeeType === "PART_TIME" ? "/วัน" : "/ด."}` : "-"}
         </td>
         <td className="px-4 py-2 text-gray-500">{staff.transportPerTrip != null ? `${Number(staff.transportPerTrip).toLocaleString()}` : "-"}</td>
-        <td className="px-4 py-2">
-          <ToggleActiveButton endpoint={`/api/staff/${staff.id}`} isActive={staff.isActive} />
-        </td>
         <td className="whitespace-nowrap px-4 py-2">
-          <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-            {editing ? "ยกเลิก" : "แก้ไข"}
-          </button>
-          <button onClick={toggleHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-            {showHistory ? "ซ่อนประวัติ" : "ประวัติย้ายสาขา"}
-          </button>
+          {showResigned ? (
+            <button onClick={handleRestore} disabled={statusLoading} className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700 disabled:opacity-50">
+              {statusLoading ? "..." : "กู้คืน"}
+            </button>
+          ) : (
+            <>
+              <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                {editing ? "ยกเลิก" : "แก้ไข"}
+              </button>
+              <button onClick={toggleHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                {showHistory ? "ซ่อนประวัติ" : "ประวัติย้ายสาขา"}
+              </button>
+              <button onClick={handleResign} disabled={statusLoading} className="ml-2 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-600 disabled:opacity-50">
+                {statusLoading ? "..." : "ลบ"}
+              </button>
+            </>
+          )}
         </td>
       </tr>
       {showHistory && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={7} className="px-4 py-3 text-xs text-gray-600">
+          <td colSpan={6} className="px-4 py-3 text-xs text-gray-600">
             {historyLoading ? (
               "กำลังโหลด..."
             ) : !history || history.length === 0 ? (
@@ -178,7 +211,7 @@ export default function StaffRow({
       )}
       {editing && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={7} className="px-4 py-3">
+          <td colSpan={6} className="px-4 py-3">
             <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
