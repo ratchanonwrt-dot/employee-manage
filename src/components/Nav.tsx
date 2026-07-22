@@ -37,7 +37,7 @@ export default function Nav({
   const links = [
     ...alwaysVisibleLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
-    ...(role !== "OFFICER" ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
+    ...(role === "MANAGER" ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
     ...(role === "MANAGER" ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];
 

@@ -35,18 +35,17 @@ export async function requirePermission(key: string) {
   return hasPermission(map, key) ? staff : null;
 }
 
-// Meta-capability #1 — hardcoded, NOT matrix-configurable: an actor may only
-// manage (create/edit/deactivate) an account whose rank is equal to or lower
-// than their own. OFFICER can never manage any account, including other
-// OFFICERs — "read-only everywhere" applies here too, not just the matrix.
-export function canManageAccount(actorRole: StaffRole, targetRole: StaffRole): boolean {
-  if (actorRole === "OFFICER") return false;
-  return ROLE_RANK[actorRole] <= ROLE_RANK[targetRole];
+// Meta-capability #1 — hardcoded, NOT matrix-configurable: only MANAGER (the
+// "admin" tier) may manage UserAccount records at all — create, edit, or
+// deactivate any account, including other MANAGER accounts. HR and OFFICER
+// can never touch accounts, full stop.
+export function canManageAccount(actorRole: StaffRole, _targetRole: StaffRole): boolean {
+  return actorRole === "MANAGER";
 }
 
-/** Can this role reach the accounts page/list at all? (MANAGER, HR — not OFFICER) */
+/** Can this role reach the accounts page/list at all? (MANAGER only) */
 export function canAccessAccounts(role: StaffRole): boolean {
-  return role !== "OFFICER";
+  return role === "MANAGER";
 }
 
 // Meta-capability #2 — hardcoded, MANAGER only, to prevent any lockout scenario.
