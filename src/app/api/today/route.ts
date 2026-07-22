@@ -18,8 +18,8 @@ export async function GET(req: NextRequest) {
   if (!date) return NextResponse.json({ error: "วันที่ไม่ถูกต้อง" }, { status: 400 });
   const weekday = getWeekday(date);
 
-  const [staffList, branches, assignments, overrides] = await Promise.all([
-    prisma.staffUser.findMany({
+  const [employees, branches, assignments, overrides] = await Promise.all([
+    prisma.employee.findMany({
       where: { isActive: true },
       select: { id: true, name: true, employeeType: true, branchId: true, canWorkAlone: true },
       orderBy: { name: "asc" },
@@ -29,17 +29,17 @@ export async function GET(req: NextRequest) {
     prisma.dailyShiftOverride.findMany({ where: { date } }),
   ]);
 
-  const overrideByStaff = new Map(overrides.map((o) => [o.staffId, o]));
-  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
+  const overrideByEmployee = new Map(overrides.map((o) => [o.employeeId, o]));
+  const weeklyByEmployee = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
   for (const a of assignments) {
-    const m = weeklyByStaff.get(a.staffId) ?? {};
+    const m = weeklyByEmployee.get(a.employeeId) ?? {};
     m[a.day] = { status: a.status, branchId: a.branchId };
-    weeklyByStaff.set(a.staffId, m);
+    weeklyByEmployee.set(a.employeeId, m);
   }
 
-  const resolved = staffList.map((s) => {
-    const r = resolveForDate(date, weeklyByStaff.get(s.id) ?? {}, overrideByStaff.get(s.id) ?? null);
-    return { ...s, status: r.status, workBranchId: r.branchId, fromOverride: r.fromOverride };
+  const resolved = employees.map((e) => {
+    const r = resolveForDate(date, weeklyByEmployee.get(e.id) ?? {}, overrideByEmployee.get(e.id) ?? null);
+    return { ...e, status: r.status, workBranchId: r.branchId, fromOverride: r.fromOverride };
   });
 
   const coverage = computeCoverage(
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
   const parsed = postSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
-  const target = await prisma.staffUser.findUnique({ where: { id: parsed.data.staffId } });
+  const target = await prisma.employee.findUnique({ where: { id: parsed.data.staffId } });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
   if (staff.role === "BRANCH_MANAGER" && target.branchId !== staff.branchId) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
@@ -97,20 +97,20 @@ export async function POST(req: NextRequest) {
   const date = parseDate(parsed.data.date)!;
 
   const override = await prisma.dailyShiftOverride.upsert({
-    where: { staffId_date: { staffId: parsed.data.staffId, date } },
+    where: { employeeId_date: { employeeId: parsed.data.staffId, date } },
     create: {
-      staffId: parsed.data.staffId,
+      employeeId: parsed.data.staffId,
       date,
       status: parsed.data.status,
       branchId,
       note: parsed.data.note,
-      recordedByStaffId: staff.staffId,
+      recordedByUserId: staff.accountId,
     },
     update: {
       status: parsed.data.status,
       branchId,
       note: parsed.data.note,
-      recordedByStaffId: staff.staffId,
+      recordedByUserId: staff.accountId,
     },
   });
 

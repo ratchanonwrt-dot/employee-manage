@@ -72,28 +72,49 @@ model Branch {
   satRequired Int @default(1)
   sunRequired Int @default(1)
 
-  staff             StaffUser[]
-  transfersFrom     StaffTransferLog[]      @relation("TransferFromBranch")
-  transfersTo       StaffTransferLog[]      @relation("TransferToBranch")
-  weeklyAssignments WeeklyShiftAssignment[]
-  dailyOverrides    DailyShiftOverride[]
-  ptAllowedFor      PtAllowedBranch[]
+  employees           Employee[]
+  userAccounts        UserAccount[]
+  transfersFrom       StaffTransferLog[]      @relation("TransferFromBranch")
+  transfersTo         StaffTransferLog[]      @relation("TransferToBranch")
+  weeklyAssignments   WeeklyShiftAssignment[]
+  dailyOverrides      DailyShiftOverride[]
+  allowedForEmployees EmployeeAllowedBranch[]
 
   @@map("branches")
 }
 
-model StaffUser {
+// A backend login — HR or a branch manager who needs to sign in and monitor the
+// schedule/payroll. NOT the same as an Employee: most employees never log in.
+model UserAccount {
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
-  phone        String?
   passwordHash String
   role         StaffRole @default(BRANCH_MANAGER)
-  // Home/primary branch ("สาขาประจำ"); null only for SUPER_ADMIN (HR sees all branches).
+  branchId     String? // scopes BRANCH_MANAGER to one branch; null for SUPER_ADMIN
+  branch       Branch?   @relation(fields: [branchId], references: [id])
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  transferLogsChanged StaffTransferLog[]   @relation("TransferChangedBy")
+  recordedOverrides   DailyShiftOverride[] @relation("OverrideRecordedBy")
+
+  @@index([branchId])
+  @@map("user_accounts")
+}
+
+// A real employee — pure schedule/payroll data, no login. This is what HR fills
+// in to use for scheduling and payroll; front-line staff never sign into this app.
+model Employee {
+  id       String  @id @default(cuid())
+  name     String
+  phone    String?
+  // Home branch ("สาขาประจำ"); null = not yet assigned (e.g. a floating spare).
   // Day-to-day work location is driven by WeeklyShiftAssignment / DailyShiftOverride,
   // not this field — this is just where they're anchored for HR/reporting purposes.
-  branchId     String?
-  branch       Branch?   @relation(fields: [branchId], references: [id])
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id])
 
   employeeType       EmployeeType @default(ROTATING)
   canWorkAlone       Boolean      @default(false)
@@ -111,81 +132,83 @@ model StaffUser {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  transferLogs        StaffTransferLog[]      @relation("TransferredStaff")
-  changedTransferLogs StaffTransferLog[]      @relation("TransferChangedBy")
-  weeklyAssignments   WeeklyShiftAssignment[]
-  dailyOverrides      DailyShiftOverride[]    @relation("StaffOverride")
-  recordedOverrides   DailyShiftOverride[]    @relation("OverrideRecordedBy")
-  ptAllowedBranches   PtAllowedBranch[]
+  transferLogs      StaffTransferLog[]      @relation("TransferredEmployee")
+  weeklyAssignments WeeklyShiftAssignment[]
+  dailyOverrides    DailyShiftOverride[]    @relation("EmployeeOverride")
+  allowedBranches   EmployeeAllowedBranch[]
 
   @@index([branchId])
-  @@map("staff_users")
+  @@map("employees")
 }
 
-// For PART_TIME staff only: the set of branches this person can be scheduled at
-// ("พนักงาน Part time แต่ละคนจะไปได้บางสาขา"). Empty set = home branch only.
-model PtAllowedBranch {
-  staffId  String
-  staff    StaffUser @relation(fields: [staffId], references: [id])
-  branchId String
-  branch   Branch    @relation(fields: [branchId], references: [id])
+// The set of branches this person can be scheduled at, beyond their home branch
+// ("ระบุได้ว่าเขาสามารถไปสาขาไหนได้บ้าง") — used both to constrain FIXED/PART_TIME
+// assignment (they can only go to their home branch + this list) and, for every
+// employee type, as gap-fill analysis data ("คนขาดแล้วไปที่ไหนได้บ้าง"). For
+// ROTATING staff this list is informational only — they can still be assigned to
+// any canRotate branch regardless (unchanged existing behavior).
+model EmployeeAllowedBranch {
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id])
 
-  @@id([staffId, branchId])
-  @@map("pt_allowed_branches")
+  @@id([employeeId, branchId])
+  @@map("employee_allowed_branches")
 }
 
 // Append-only audit trail of home-branch changes (a real HR event — distinct from
 // day-to-day shift rotation, which is just the weekly pattern below).
 model StaffTransferLog {
-  id               String    @id @default(cuid())
-  staffId          String
-  staff            StaffUser @relation("TransferredStaff", fields: [staffId], references: [id])
-  fromBranchId     String?
-  fromBranch       Branch?   @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
-  toBranchId       String?
-  toBranch         Branch?   @relation("TransferToBranch", fields: [toBranchId], references: [id])
-  changedByStaffId String
-  changedByStaff   StaffUser @relation("TransferChangedBy", fields: [changedByStaffId], references: [id])
-  note             String?
-  createdAt        DateTime  @default(now())
+  id              String      @id @default(cuid())
+  employeeId      String
+  employee        Employee    @relation("TransferredEmployee", fields: [employeeId], references: [id])
+  fromBranchId    String?
+  fromBranch      Branch?     @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranchId      String?
+  toBranch        Branch?     @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  changedByUserId String
+  changedByUser   UserAccount @relation("TransferChangedBy", fields: [changedByUserId], references: [id])
+  note            String?
+  createdAt       DateTime    @default(now())
 
-  @@index([staffId])
+  @@index([employeeId])
   @@map("staff_transfer_logs")
 }
 
-// The recurring weekly shift pattern — one row per staff per weekday. This is the
-// ground truth for "who works where"; the monthly calendar is just this pattern
-// expanded across real dates (with DailyShiftOverride taking precedence per date).
+// The recurring weekly shift pattern — one row per employee per weekday. This is
+// the ground truth for "who works where"; the monthly calendar is just this
+// pattern expanded across real dates (with DailyShiftOverride taking precedence).
 model WeeklyShiftAssignment {
-  id        String      @id @default(cuid())
-  staffId   String
-  staff     StaffUser   @relation(fields: [staffId], references: [id])
-  day       Weekday
-  status    ShiftStatus @default(NOT_SCHEDULED)
-  branchId  String? // set only when status = WORKING
-  branch    Branch?     @relation(fields: [branchId], references: [id])
-  updatedAt DateTime    @updatedAt
+  id         String      @id @default(cuid())
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id])
+  day        Weekday
+  status     ShiftStatus @default(NOT_SCHEDULED)
+  branchId   String? // set only when status = WORKING
+  branch     Branch?     @relation(fields: [branchId], references: [id])
+  updatedAt  DateTime    @updatedAt
 
-  @@unique([staffId, day])
+  @@unique([employeeId, day])
   @@map("weekly_shift_assignments")
 }
 
 // A one-off exception for a specific calendar date (sick leave, a swap, etc.) that
 // overrides the weekly pattern for that date only.
 model DailyShiftOverride {
-  id                String      @id @default(cuid())
-  staffId           String
-  staff             StaffUser   @relation("StaffOverride", fields: [staffId], references: [id])
-  date              DateTime    @db.Date
-  status            ShiftStatus
-  branchId          String?
-  branch            Branch?     @relation(fields: [branchId], references: [id])
-  note              String?
-  recordedByStaffId String
-  recordedByStaff   StaffUser   @relation("OverrideRecordedBy", fields: [recordedByStaffId], references: [id])
-  createdAt         DateTime    @default(now())
+  id               String      @id @default(cuid())
+  employeeId       String
+  employee         Employee    @relation("EmployeeOverride", fields: [employeeId], references: [id])
+  date             DateTime    @db.Date
+  status           ShiftStatus
+  branchId         String?
+  branch           Branch?     @relation(fields: [branchId], references: [id])
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount @relation("OverrideRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime    @default(now())
 
-  @@unique([staffId, date])
+  @@unique([employeeId, date])
   @@index([date])
   @@map("daily_shift_overrides")
 }

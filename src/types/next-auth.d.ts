@@ -7,7 +7,7 @@ declare module "next-auth" {
       name?: string | null;
       email?: string | null;
       image?: string | null;
-      staffId?: string;
+      accountId?: string;
       role?: "SUPER_ADMIN" | "BRANCH_MANAGER";
       branchId?: string | null;
     };
@@ -21,7 +21,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
-    staffId?: string;
+    accountId?: string;
     role?: "SUPER_ADMIN" | "BRANCH_MANAGER";
     branchId?: string | null;
   }

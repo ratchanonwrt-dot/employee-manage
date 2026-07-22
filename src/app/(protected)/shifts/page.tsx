@@ -16,7 +16,7 @@ interface StaffItem {
   employeeType: "ROTATING" | "FIXED" | "PART_TIME";
   branchId: string | null;
   canWorkAlone: boolean;
-  ptAllowedBranchIds: string[];
+  allowedBranchIds: string[];
 }
 
 interface BranchItem {
@@ -134,10 +134,8 @@ export default function ShiftsPage() {
     if (s.employeeType === "ROTATING") {
       return branches.filter((b) => b.canRotate || b.id === s.branchId);
     }
-    if (s.employeeType === "PART_TIME") {
-      return branches.filter((b) => b.id === s.branchId || s.ptAllowedBranchIds.includes(b.id));
-    }
-    return branches.filter((b) => b.id === s.branchId);
+    // FIXED and PART_TIME: home branch + whichever branches they're explicitly allowed at.
+    return branches.filter((b) => b.id === s.branchId || s.allowedBranchIds.includes(b.id));
   }
 
   const totalShortage = useMemo(() => {

@@ -10,13 +10,13 @@ export default async function DashboardPage() {
   const staffFilter = role === "SUPER_ADMIN" ? {} : { branchId: branchId ?? undefined };
 
   const [totalStaff, rotatingStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
-    prisma.staffUser.count({ where: staffFilter }),
-    prisma.staffUser.count({ where: { ...staffFilter, employeeType: "ROTATING" } }),
-    prisma.staffUser.count({ where: { ...staffFilter, employeeType: "PART_TIME" } }),
+    prisma.employee.count({ where: staffFilter }),
+    prisma.employee.count({ where: { ...staffFilter, employeeType: "ROTATING" } }),
+    prisma.employee.count({ where: { ...staffFilter, employeeType: "PART_TIME" } }),
     prisma.branch.count({ where: { isActive: true } }),
     prisma.branch.findMany({
       where: role === "SUPER_ADMIN" ? { isActive: true } : { id: branchId ?? undefined },
-      select: { id: true, name: true, code: true, _count: { select: { staff: true } } },
+      select: { id: true, name: true, code: true, _count: { select: { employees: true } } },
       orderBy: { code: "asc" },
     }),
   ]);
@@ -57,8 +57,8 @@ export default async function DashboardPage() {
                 <td className="px-4 py-2 font-mono font-bold text-brand-700">{b.code}</td>
                 <td className="px-4 py-2 font-medium">{b.name}</td>
                 <td className="px-4 py-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${b._count.staff > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-400"}`}>
-                    {b._count.staff.toLocaleString()} คน
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${b._count.employees > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-400"}`}>
+                    {b._count.employees.toLocaleString()} คน
                   </span>
                 </td>
               </tr>

@@ -19,18 +19,18 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
-        const staff = await prisma.staffUser.findUnique({ where: { email: credentials.email } });
-        if (!staff || !staff.isActive) return null;
+        const account = await prisma.userAccount.findUnique({ where: { email: credentials.email } });
+        if (!account || !account.isActive) return null;
 
-        const valid = await bcrypt.compare(credentials.password, staff.passwordHash);
+        const valid = await bcrypt.compare(credentials.password, account.passwordHash);
         if (!valid) return null;
 
         return {
-          id: staff.id,
-          name: staff.name,
-          email: staff.email,
-          role: staff.role,
-          branchId: staff.branchId,
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          role: account.role,
+          branchId: account.branchId,
         };
       },
     }),
@@ -38,7 +38,7 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.staffId = user.id;
+        token.accountId = user.id;
         token.role = user.role;
         token.branchId = user.branchId;
       }
@@ -47,7 +47,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       session.user = {
         ...session.user,
-        staffId: token.staffId,
+        accountId: token.accountId,
         role: token.role,
         branchId: token.branchId,
       } as never;

@@ -8,8 +8,8 @@ export async function GET() {
   const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
-  const [staffList, branches, assignments] = await Promise.all([
-    prisma.staffUser.findMany({
+  const [employees, branches, assignments] = await Promise.all([
+    prisma.employee.findMany({
       where: { isActive: true },
       select: {
         id: true,
@@ -17,7 +17,7 @@ export async function GET() {
         employeeType: true,
         branchId: true,
         canWorkAlone: true,
-        ptAllowedBranches: { select: { branchId: true } },
+        allowedBranches: { select: { branchId: true } },
       },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
@@ -30,16 +30,16 @@ export async function GET() {
   );
 
   return NextResponse.json({
-    staff: staffList.map((s) => ({
-      id: s.id,
-      name: s.name,
-      employeeType: s.employeeType,
-      branchId: s.branchId,
-      canWorkAlone: s.canWorkAlone,
-      ptAllowedBranchIds: s.ptAllowedBranches.map((p) => p.branchId),
+    staff: employees.map((e) => ({
+      id: e.id,
+      name: e.name,
+      employeeType: e.employeeType,
+      branchId: e.branchId,
+      canWorkAlone: e.canWorkAlone,
+      allowedBranchIds: e.allowedBranches.map((p) => p.branchId),
     })),
     branches: branches.map((b) => ({ id: b.id, code: b.code, name: b.name, canRotate: b.canRotate })),
-    assignments: assignments.map((a) => ({ staffId: a.staffId, day: a.day, status: a.status, branchId: a.branchId })),
+    assignments: assignments.map((a) => ({ staffId: a.employeeId, day: a.day, status: a.status, branchId: a.branchId })),
     coverage,
   });
 }
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
   const parsed = postSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
-  const target = await prisma.staffUser.findUnique({ where: { id: parsed.data.staffId } });
+  const target = await prisma.employee.findUnique({ where: { id: parsed.data.staffId } });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
   if (staff.role === "BRANCH_MANAGER" && target.branchId !== staff.branchId) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
@@ -73,16 +73,16 @@ export async function POST(req: NextRequest) {
   if (branchId) {
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
-    // FIXED: home branch only. PART_TIME: home branch or their allowed list.
-    // ROTATING: any canRotate branch (or their home).
-    if (target.employeeType === "FIXED" && branchId !== target.branchId) {
-      return NextResponse.json({ error: "พนักงานอยู่เอง (ตายตัว) ลงได้เฉพาะสาขาประจำ" }, { status: 400 });
-    }
-    if (target.employeeType === "PART_TIME" && branchId !== target.branchId) {
-      const allowed = await prisma.ptAllowedBranch.findUnique({
-        where: { staffId_branchId: { staffId: target.id, branchId } },
+    // FIXED: home branch or their allowed list. PART_TIME: home branch or their allowed list.
+    // ROTATING: any canRotate branch (or their home) — their allowed list, if any, is informational only.
+    if ((target.employeeType === "FIXED" || target.employeeType === "PART_TIME") && branchId !== target.branchId) {
+      const allowed = await prisma.employeeAllowedBranch.findUnique({
+        where: { employeeId_branchId: { employeeId: target.id, branchId } },
       });
-      if (!allowed) return NextResponse.json({ error: "Part-time คนนี้ไม่ได้กำหนดให้ไปสาขานี้" }, { status: 400 });
+      if (!allowed) {
+        const label = target.employeeType === "FIXED" ? "พนักงานอยู่เอง (ตายตัว)" : "Part-time คนนี้";
+        return NextResponse.json({ error: `${label}ไม่ได้กำหนดให้ไปสาขานี้` }, { status: 400 });
+      }
     }
     if (target.employeeType === "ROTATING" && !branch.canRotate && branchId !== target.branchId) {
       return NextResponse.json({ error: "สาขานี้ไม่รับพนักงานสลับ" }, { status: 400 });
@@ -90,8 +90,8 @@ export async function POST(req: NextRequest) {
   }
 
   const assignment = await prisma.weeklyShiftAssignment.upsert({
-    where: { staffId_day: { staffId: parsed.data.staffId, day: parsed.data.day } },
-    create: { staffId: parsed.data.staffId, day: parsed.data.day, status: parsed.data.status, branchId },
+    where: { employeeId_day: { employeeId: parsed.data.staffId, day: parsed.data.day } },
+    create: { employeeId: parsed.data.staffId, day: parsed.data.day, status: parsed.data.status, branchId },
     update: { status: parsed.data.status, branchId },
   });
 

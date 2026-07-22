@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   const last = monthDates[monthDates.length - 1];
 
   const [staffList, branches, assignments, overrides] = await Promise.all([
-    prisma.staffUser.findMany({
+    prisma.employee.findMany({
       where: { isActive: true },
       select: { id: true, name: true, employeeType: true, salary: true },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
@@ -47,11 +47,11 @@ export async function GET(req: NextRequest) {
 
   const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
   for (const a of assignments) {
-    const m = weeklyByStaff.get(a.staffId) ?? {};
+    const m = weeklyByStaff.get(a.employeeId) ?? {};
     m[a.day] = { status: a.status, branchId: a.branchId };
-    weeklyByStaff.set(a.staffId, m);
+    weeklyByStaff.set(a.employeeId, m);
   }
-  const overrideByKey = new Map(overrides.map((o) => [`${o.staffId}:${dateKey(o.date)}`, o]));
+  const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
   const branchById = new Map(branches.map((b) => [b.id, b]));
 
   const rows = staffList.map((s) => {

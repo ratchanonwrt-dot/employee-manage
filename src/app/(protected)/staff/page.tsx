@@ -10,9 +10,9 @@ export default async function StaffPage() {
   const myBranchId = session!.user.branchId;
 
   const [staffList, branches] = await Promise.all([
-    prisma.staffUser.findMany({
+    prisma.employee.findMany({
       where: role === "BRANCH_MANAGER" ? { branchId: myBranchId ?? undefined } : {},
-      include: { branch: true, ptAllowedBranches: { select: { branchId: true } } },
+      include: { branch: true, allowedBranches: { select: { branchId: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
@@ -36,7 +36,6 @@ export default async function StaffPage() {
 
       <AddStaffForm
         branches={branches}
-        canChooseRole={role === "SUPER_ADMIN"}
         fixedBranchId={role === "BRANCH_MANAGER" ? myBranchId ?? undefined : undefined}
       />
 
@@ -45,8 +44,6 @@ export default async function StaffPage() {
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
               <th className="px-4 py-3">ชื่อ</th>
-              <th className="px-4 py-3">อีเมล</th>
-              <th className="px-4 py-3">บทบาท</th>
               <th className="px-4 py-3">สาขาประจำ</th>
               <th className="px-4 py-3">ประเภท</th>
               <th className="px-4 py-3">เงินเดือน</th>
@@ -63,10 +60,9 @@ export default async function StaffPage() {
                   ...s,
                   salary: s.salary != null ? Number(s.salary) : null,
                   transportPerTrip: s.transportPerTrip != null ? Number(s.transportPerTrip) : null,
-                  ptAllowedBranchIds: s.ptAllowedBranches.map((p) => p.branchId),
+                  allowedBranchIds: s.allowedBranches.map((p) => p.branchId),
                 }}
                 branches={branches}
-                canChooseRole={role === "SUPER_ADMIN"}
               />
             ))}
           </tbody>

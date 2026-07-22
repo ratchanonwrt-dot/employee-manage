@@ -11,18 +11,14 @@ interface BranchOption {
 
 export default function AddStaffForm({
   branches,
-  canChooseRole,
   fixedBranchId,
 }: {
   branches: BranchOption[];
-  canChooseRole: boolean;
   fixedBranchId?: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"SUPER_ADMIN" | "BRANCH_MANAGER">("BRANCH_MANAGER");
+  const [phone, setPhone] = useState("");
   const [branchId, setBranchId] = useState(fixedBranchId ?? branches[0]?.id ?? "");
   const [employeeType, setEmployeeType] = useState<"ROTATING" | "FIXED" | "PART_TIME">("ROTATING");
   const [canWorkAlone, setCanWorkAlone] = useState(false);
@@ -31,12 +27,12 @@ export default function AddStaffForm({
   const [transportPerTrip, setTransportPerTrip] = useState("");
   const [minDaysOff, setMinDaysOff] = useState("4");
   const [notes, setNotes] = useState("");
-  const [ptAllowed, setPtAllowed] = useState<string[]>([]);
+  const [allowedBranches, setAllowedBranches] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function togglePtBranch(id: string) {
-    setPtAllowed((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  function toggleAllowedBranch(id: string) {
+    setAllowedBranches((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -48,10 +44,8 @@ export default function AddStaffForm({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name,
-        email,
-        password,
-        role,
-        branchId: role === "SUPER_ADMIN" ? undefined : branchId,
+        phone: phone || undefined,
+        branchId: branchId || undefined,
         employeeType,
         canWorkAlone,
         hasOwnVehicle,
@@ -59,7 +53,7 @@ export default function AddStaffForm({
         transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
         notes: notes || undefined,
-        ptAllowedBranchIds: employeeType === "PART_TIME" ? ptAllowed : undefined,
+        allowedBranchIds: employeeType !== "ROTATING" ? allowedBranches : undefined,
       }),
     });
     const data = await res.json();
@@ -69,36 +63,26 @@ export default function AddStaffForm({
       return;
     }
     setName("");
-    setEmail("");
-    setPassword("");
+    setPhone("");
     setSalary("");
     setTransportPerTrip("");
     setNotes("");
+    setAllowedBranches([]);
     router.refresh();
   }
 
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
       <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      <input required type="email" placeholder="อีเมล" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      <input required type="password" minLength={8} placeholder="รหัสผ่าน (8+ ตัว)" value={password} onChange={(e) => setPassword(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      {canChooseRole ? (
-        <select value={role} onChange={(e) => setRole(e.target.value as typeof role)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-          <option value="BRANCH_MANAGER">ผู้จัดการสาขา</option>
-          <option value="SUPER_ADMIN">HR (ทุกสาขา)</option>
-        </select>
-      ) : (
-        <input disabled value="ผู้จัดการสาขา" className="rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-sm text-gray-500" />
-      )}
-      {role !== "SUPER_ADMIN" && (
-        <select value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={!!fixedBranchId} className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100">
-          {branches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.code} — {b.name}
-            </option>
-          ))}
-        </select>
-      )}
+      <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <select value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={!!fixedBranchId} className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100">
+        <option value="">ยังไม่ระบุสาขา</option>
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.code} — {b.name}
+          </option>
+        ))}
+      </select>
       <select value={employeeType} onChange={(e) => setEmployeeType(e.target.value as typeof employeeType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
         <option value="ROTATING">1 — หอ (สลับสาขาได้)</option>
         <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
@@ -123,14 +107,14 @@ export default function AddStaffForm({
         <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
         มีรถส่วนตัว
       </label>
-      <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-3" />
-      {employeeType === "PART_TIME" && (
+      <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      {employeeType !== "ROTATING" && (
         <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
-          <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่ Part-time คนนี้ไปได้ (เลือกได้หลายสาขา — นอกจากสาขาประจำ)</p>
+          <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ (ใช้วิเคราะห์ว่าถ้าสาขาไหนขาดคน ส่งคนนี้ไปแทนได้ไหม)</p>
           <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
             {branches.map((b) => (
               <label key={b.id} className="flex items-center gap-1 text-xs text-gray-700">
-                <input type="checkbox" checked={ptAllowed.includes(b.id)} onChange={() => togglePtBranch(b.id)} />
+                <input type="checkbox" checked={allowedBranches.includes(b.id)} onChange={() => toggleAllowedBranch(b.id)} />
                 {b.name}
               </label>
             ))}

@@ -50,10 +50,10 @@ async function main() {
     throw new Error("Set SEED_SUPERADMIN_EMAIL and SEED_SUPERADMIN_PASSWORD in .env before seeding");
   }
 
-  const existing = await prisma.staffUser.findUnique({ where: { email } });
+  const existing = await prisma.userAccount.findUnique({ where: { email } });
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
-    await prisma.staffUser.create({
+    await prisma.userAccount.create({
       data: { name: "HR Admin", email, passwordHash, role: "SUPER_ADMIN" },
     });
     console.log(`Seeded SUPER_ADMIN account: ${email}`);
