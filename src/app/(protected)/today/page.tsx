@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 
@@ -11,6 +11,7 @@ interface CoverageCell {
   actual: number;
   status: string;
   shortage: number;
+  candidates: string[];
 }
 
 interface StaffToday {
@@ -141,28 +142,38 @@ export default function TodayPage() {
                   {coverage.map((c) => {
                     const zeroRequired = c.required === 0 && c.actual === 0;
                     return (
-                      <tr key={c.branchId} className={`border-t border-gray-100 ${c.shortage > 0 ? "bg-orange-50" : ""}`}>
-                        <td className="px-4 py-2 font-bold text-gray-800">{c.branchName}</td>
-                        <td className="px-4 py-2 text-center font-bold text-gray-600">{c.required}</td>
-                        <td className="px-4 py-2 text-center font-bold text-gray-600">{c.actual}</td>
-                        <td className="px-4 py-2">
-                          {zeroRequired ? (
-                            <span className="text-xs text-gray-300">-</span>
-                          ) : (
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
-                                c.shortage > 0
-                                  ? "bg-orange-500 text-white"
-                                  : c.actual > c.required
-                                    ? "bg-blue-100 text-blue-700"
-                                    : "bg-green-100 text-green-700"
-                              }`}
-                            >
-                              {c.status}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
+                      <Fragment key={c.branchId}>
+                        <tr className={`border-t border-gray-100 ${c.shortage > 0 ? "bg-orange-50" : ""}`}>
+                          <td className="px-4 py-2 font-bold text-gray-800">{c.branchName}</td>
+                          <td className="px-4 py-2 text-center font-bold text-gray-600">{c.required}</td>
+                          <td className="px-4 py-2 text-center font-bold text-gray-600">{c.actual}</td>
+                          <td className="px-4 py-2">
+                            {zeroRequired ? (
+                              <span className="text-xs text-gray-300">-</span>
+                            ) : (
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                                  c.shortage > 0
+                                    ? "bg-orange-500 text-white"
+                                    : c.actual > c.required
+                                      ? "bg-blue-100 text-blue-700"
+                                      : "bg-green-100 text-green-700"
+                                }`}
+                              >
+                                {c.status}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                        {c.shortage > 0 && (
+                          <tr className="bg-orange-50">
+                            <td colSpan={4} className="px-4 pb-2 text-xs">
+                              <span className="font-bold text-orange-700">ใครไปแทนได้บ้าง: </span>
+                              <span className="text-gray-700">{c.candidates.length > 0 ? c.candidates.join(", ") : "ไม่มีใครว่าง/เข้าเงื่อนไขวันนี้"}</span>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

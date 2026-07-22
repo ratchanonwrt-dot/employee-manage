@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import ToggleActiveButton from "@/components/ToggleActiveButton";
 
 interface BranchOption {
@@ -50,9 +51,11 @@ const typeBadgeClass: Record<Staff["employeeType"], string> = {
 export default function StaffRow({
   staff,
   branches,
+  canViewDetail,
 }: {
   staff: Staff;
   branches: BranchOption[];
+  canViewDetail: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -125,7 +128,13 @@ export default function StaffRow({
     <>
       <tr className="border-t border-gray-100">
         <td className="px-4 py-2">
-          {staff.name}
+          {canViewDetail ? (
+            <Link href={`/staff/${staff.id}`} className="font-bold text-brand-700 hover:underline">
+              {staff.name}
+            </Link>
+          ) : (
+            staff.name
+          )}
           {staff.canWorkAlone && <span className="ml-1 text-xs text-green-600" title="ยืนคนเดียวได้">●</span>}
         </td>
         <td className="px-4 py-2 text-gray-500">{staff.branch ? `${staff.branch.code} — ${staff.branch.name}` : "ยังไม่ระบุ"}</td>

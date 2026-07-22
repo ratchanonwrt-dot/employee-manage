@@ -21,7 +21,14 @@ export async function GET(req: NextRequest) {
   const [employees, branches, assignments, overrides] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, employeeType: true, branchId: true, canWorkAlone: true },
+      select: {
+        id: true,
+        name: true,
+        employeeType: true,
+        branchId: true,
+        canWorkAlone: true,
+        allowedBranches: { select: { branchId: true } },
+      },
       orderBy: { name: "asc" },
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
@@ -49,11 +56,25 @@ export async function GET(req: NextRequest) {
   );
 
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
+  const branchById = new Map(branches.map((b) => [b.id, b]));
+
+  // For each short-staffed branch: who's free today (OFF/AVAILABLE) and could be sent there —
+  // ROTATING can go to any canRotate branch; FIXED/PART_TIME only their home or allowed-list branch.
+  const canCover = (e: (typeof resolved)[number], branchId: string) => {
+    if (e.branchId === branchId) return true;
+    if (e.employeeType === "ROTATING") return branchById.get(branchId)?.canRotate ?? false;
+    return e.allowedBranches.some((a) => a.branchId === branchId);
+  };
+  const free = resolved.filter((r) => r.status === "OFF" || r.status === "AVAILABLE");
+  const coverageWithCandidates = coverage.map((c) => ({
+    ...c,
+    candidates: c.shortage > 0 ? free.filter((e) => canCover(e, c.branchId)).map((e) => e.name) : [],
+  }));
 
   return NextResponse.json({
     date: date.toISOString().slice(0, 10),
     weekday,
-    coverage,
+    coverage: coverageWithCandidates,
     staff: resolved.map((r) => ({
       id: r.id,
       name: r.name,

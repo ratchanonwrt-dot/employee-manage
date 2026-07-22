@@ -63,6 +63,7 @@ export default async function StaffPage() {
                   allowedBranchIds: s.allowedBranches.map((p) => p.branchId),
                 }}
                 branches={branches}
+                canViewDetail={role === "SUPER_ADMIN"}
               />
             ))}
           </tbody>
