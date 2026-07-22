@@ -6,7 +6,9 @@ import { signOut } from "next-auth/react";
 import clsx from "clsx";
 
 const roleLabel: Record<string, string> = {
-  MANAGER: "Manager (สูงสุด)",
+  MASTER: "Master (สูงสุด)",
+  MANAGER: "Manager",
+  SUPERVISOR: "Supervisor",
   HR: "HR",
   OFFICER: "Officer",
 };
@@ -27,20 +29,19 @@ export default function Nav({
   role,
   name,
   permissions,
-  isSuperAdmin,
 }: {
   role: string;
   name: string;
   permissions: Record<string, boolean>;
-  isSuperAdmin: boolean;
 }) {
   const pathname = usePathname();
+  const isMaster = role === "MASTER";
 
   const links = [
     ...alwaysVisibleLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
-    ...(isSuperAdmin ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
-    ...(isSuperAdmin ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
+    ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
+    ...(isMaster ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];
 
   return (

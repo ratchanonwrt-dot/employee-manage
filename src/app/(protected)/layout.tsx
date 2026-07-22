@@ -11,12 +11,11 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   }
 
   const role = session.user.role!;
-  const isSuperAdmin = session.user.isSuperAdmin ?? false;
-  const permissions = await getPermissionMap(role, isSuperAdmin);
+  const permissions = await getPermissionMap(role);
 
   return (
     <div className="flex min-h-screen">
-      <Nav role={role} name={session.user.name ?? ""} permissions={permissions} isSuperAdmin={isSuperAdmin} />
+      <Nav role={role} name={session.user.name ?? ""} permissions={permissions} />
       <div className="flex-1 bg-gray-50 p-6">{children}</div>
     </div>
   );

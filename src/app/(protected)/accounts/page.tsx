@@ -8,17 +8,17 @@ import AccountRow from "@/components/AccountRow";
 
 export default async function AccountsPage() {
   const session = await getServerSession(authOptions);
-  const isSuperAdmin = session!.user.isSuperAdmin ?? false;
-  if (!canAccessAccounts(isSuperAdmin)) redirect("/dashboard");
+  const role = session!.user.role!;
+  if (!canAccessAccounts(role)) redirect("/dashboard");
 
   const accounts = await prisma.userAccount.findMany({ orderBy: { createdAt: "desc" } });
-  const assignableRoles = canManageAccount(isSuperAdmin) ? [...ALL_ROLES].sort((a, b) => ROLE_RANK[a] - ROLE_RANK[b]) : [];
+  const assignableRoles = canManageAccount(role) ? [...ALL_ROLES].sort((a, b) => ROLE_RANK[a] - ROLE_RANK[b]) : [];
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">บัญชีผู้ใช้ (Login)</h1>
       <p className="mb-6 text-sm text-gray-500">
-        รายชื่อคนที่ล็อกอินเข้าหลังบ้านได้ (Manager / HR / Officer) — แยกจากรายชื่อ &quot;พนักงาน&quot; ในตารางเวรโดยสิ้นเชิง พนักงานหน้าร้านไม่ต้องมีบัญชีตรงนี้ มีเพียง Super Admin คนเดียวเท่านั้นที่แก้ไขหน้านี้ได้
+        รายชื่อคนที่ล็อกอินเข้าหลังบ้านได้ (Master / Manager / Supervisor / HR / Officer) — แยกจากรายชื่อ &quot;พนักงาน&quot; ในตารางเวรโดยสิ้นเชิง พนักงานหน้าร้านไม่ต้องมีบัญชีตรงนี้ มีเพียง Master เท่านั้นที่แก้ไขหน้านี้ได้
       </p>
 
       <AddAccountForm assignableRoles={assignableRoles} />
@@ -36,7 +36,7 @@ export default async function AccountsPage() {
           </thead>
           <tbody>
             {accounts.map((a) => (
-              <AccountRow key={a.id} account={a} assignableRoles={assignableRoles} canManageThisAccount={canManageAccount(isSuperAdmin)} />
+              <AccountRow key={a.id} account={a} assignableRoles={assignableRoles} canManageThisAccount={canManageAccount(role)} />
             ))}
           </tbody>
         </table>

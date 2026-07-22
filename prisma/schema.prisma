@@ -19,9 +19,11 @@ datasource db {
 // ---------- Enums ----------
 
 enum StaffRole {
-  MANAGER // rank 1 (highest) — only role that can manage MANAGER accounts and edit the Permission Matrix
-  HR // rank 2 — full access by default (configurable via the Permission Matrix)
-  OFFICER // rank 3 (lowest) — read-only by default everywhere (configurable)
+  MASTER // rank 1 (highest) — the only role that can manage UserAccounts and edit the Permission Matrix
+  MANAGER // rank 2 — full operational access by default (configurable via the Permission Matrix)
+  SUPERVISOR // rank 3 — configurable via the Permission Matrix
+  HR // rank 4 — full operational access by default (configurable via the Permission Matrix)
+  OFFICER // rank 5 (lowest) — read-only by default everywhere (configurable)
 }
 
 enum EmployeeType {
@@ -93,11 +95,6 @@ model UserAccount {
   email        String    @unique
   passwordHash String
   role         StaffRole @default(OFFICER)
-  // The single, permanent top-level admin flag. Not settable through the app
-  // UI/API at all — only ever set directly in the database — precisely so
-  // there is always exactly one account that can manage UserAccounts and
-  // edit the Permission Matrix, no matter what role anyone else holds.
-  isSuperAdmin Boolean   @default(false)
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

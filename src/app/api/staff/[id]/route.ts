@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
-  const permissionMap = await getPermissionMap(staff.role, staff.isSuperAdmin);
+  const permissionMap = await getPermissionMap(staff.role);
   const canEdit = (field: string) => hasPermission(permissionMap, EMPLOYEE_FIELD_PERMISSION[field]);
 
   const data: Record<string, unknown> = {};

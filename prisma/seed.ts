@@ -55,13 +55,15 @@ async function main() {
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.userAccount.create({
-      data: { name: "HR Admin", email, passwordHash, role: "MANAGER", isSuperAdmin: true },
+      data: { name: "HR Admin", email, passwordHash, role: "MASTER" },
     });
-    console.log(`Seeded super admin account: ${email}`);
+    console.log(`Seeded Master account: ${email}`);
   }
 
-  const roleDefaults: Record<"MANAGER" | "HR" | "OFFICER", boolean> = {
+  const roleDefaults: Record<"MASTER" | "MANAGER" | "SUPERVISOR" | "HR" | "OFFICER", boolean> = {
+    MASTER: true,
     MANAGER: true,
+    SUPERVISOR: true,
     HR: true,
     OFFICER: false,
   };
@@ -74,7 +76,7 @@ async function main() {
       });
     }
   }
-  console.log(`Seeded/verified ${PERMISSIONS.length} permission keys for 3 roles`);
+  console.log(`Seeded/verified ${PERMISSIONS.length} permission keys for ${Object.keys(roleDefaults).length} roles`);
 }
 
 main()

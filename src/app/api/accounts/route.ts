@@ -9,12 +9,12 @@ const schema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8),
-  role: z.enum(["MANAGER", "HR", "OFFICER"]),
+  role: z.enum(["MASTER", "MANAGER", "SUPERVISOR", "HR", "OFFICER"]),
 });
 
 export async function GET() {
   const staff = await requireStaff();
-  if (!staff || !canAccessAccounts(staff.isSuperAdmin)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+  if (!staff || !canAccessAccounts(staff.role)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const accounts = await prisma.userAccount.findMany({
     select: {
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
-  if (!canManageAccount(staff.isSuperAdmin)) {
+  if (!canManageAccount(staff.role)) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์สร้างบัญชี" }, { status: 403 });
   }
 

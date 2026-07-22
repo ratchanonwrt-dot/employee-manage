@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { PERMISSIONS, CATEGORY_LABEL, type PermissionDef } from "@/lib/permissions";
 
-type Role = "MANAGER" | "HR" | "OFFICER";
-const ROLES: Role[] = ["MANAGER", "HR", "OFFICER"];
-const ROLE_LABEL: Record<Role, string> = { MANAGER: "Manager", HR: "HR", OFFICER: "Officer" };
+type Role = "MASTER" | "MANAGER" | "SUPERVISOR" | "HR" | "OFFICER";
+const ROLES: Role[] = ["MASTER", "MANAGER", "SUPERVISOR", "HR", "OFFICER"];
+const ROLE_LABEL: Record<Role, string> = { MASTER: "Master", MANAGER: "Manager", SUPERVISOR: "Supervisor", HR: "HR", OFFICER: "Officer" };
 
 export default function PermissionMatrix() {
   const [matrix, setMatrix] = useState<Record<Role, Record<string, boolean>> | null>(null);
@@ -66,8 +66,9 @@ export default function PermissionMatrix() {
                     <td key={role} className="px-4 py-2 text-center">
                       <input
                         type="checkbox"
-                        checked={matrix[role][perm.key] ?? false}
-                        disabled={savingKey === `${role}:${perm.key}`}
+                        checked={role === "MASTER" ? true : matrix[role][perm.key] ?? false}
+                        disabled={role === "MASTER" || savingKey === `${role}:${perm.key}`}
+                        title={role === "MASTER" ? "Master ทำได้ทุกอย่างเสมอ แก้ไม่ได้" : undefined}
                         onChange={() => toggle(role, perm.key)}
                       />
                     </td>

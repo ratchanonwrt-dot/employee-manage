@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-type Role = "MANAGER" | "HR" | "OFFICER";
+type Role = "MASTER" | "MANAGER" | "SUPERVISOR" | "HR" | "OFFICER";
 
 const ROLE_OPTION_LABEL: Record<Role, string> = {
-  MANAGER: "Manager (สูงสุด)",
+  MASTER: "Master (สูงสุด)",
+  MANAGER: "Manager",
+  SUPERVISOR: "Supervisor",
   HR: "HR",
   OFFICER: "Officer",
 };

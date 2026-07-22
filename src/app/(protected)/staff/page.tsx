@@ -10,7 +10,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const showResigned = searchParams.resigned === "1";
-  const permissions = await getPermissionMap(role, session!.user.isSuperAdmin ?? false);
+  const permissions = await getPermissionMap(role);
 
   const [staffList, activeCount, resignedCount, branches] = await Promise.all([
     prisma.employee.findMany({

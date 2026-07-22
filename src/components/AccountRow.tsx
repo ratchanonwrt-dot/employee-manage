@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ToggleActiveButton from "@/components/ToggleActiveButton";
 
-type Role = "MANAGER" | "HR" | "OFFICER";
+type Role = "MASTER" | "MANAGER" | "SUPERVISOR" | "HR" | "OFFICER";
 
 interface Account {
   id: string;
@@ -12,11 +12,12 @@ interface Account {
   email: string;
   role: Role;
   isActive: boolean;
-  isSuperAdmin: boolean;
 }
 
 const roleLabel: Record<Role, string> = {
-  MANAGER: "Manager (สูงสุด)",
+  MASTER: "Master (สูงสุด)",
+  MANAGER: "Manager",
+  SUPERVISOR: "Supervisor",
   HR: "HR",
   OFFICER: "Officer",
 };
@@ -66,9 +67,9 @@ export default function AccountRow({
         <td className="px-4 py-2 text-gray-500">{account.email}</td>
         <td className="px-4 py-2">
           {roleLabel[account.role]}
-          {account.isSuperAdmin && (
-            <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700" title="Super Admin — บัญชีเดียวที่แก้ไขบัญชีผู้ใช้/สิทธิ์ได้">
-              ⭐ Super Admin
+          {account.role === "MASTER" && (
+            <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700" title="Master — แก้ไขบัญชีผู้ใช้/สิทธิ์ได้">
+              ⭐ Master
             </span>
           )}
         </td>

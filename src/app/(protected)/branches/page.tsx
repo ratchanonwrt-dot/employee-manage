@@ -8,7 +8,7 @@ import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 export default async function BranchesPage() {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
-  const permissions = await getPermissionMap(role, session!.user.isSuperAdmin ?? false);
+  const permissions = await getPermissionMap(role);
   const branches = await prisma.branch.findMany({ orderBy: { code: "asc" } });
 
   return (
