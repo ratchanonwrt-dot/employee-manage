@@ -7,7 +7,7 @@ import { PERMISSION_KEYS } from "@/lib/permissions";
 
 export async function GET() {
   const staff = await requireStaff();
-  if (!staff || !canEditPermissionMatrix(staff.role)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+  if (!staff || !canEditPermissionMatrix(staff.isSuperAdmin)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const rows = await prisma.rolePermission.findMany();
   const matrix: Record<string, Record<string, boolean>> = {};
@@ -25,7 +25,7 @@ const schema = z.object({
 
 export async function PATCH(req: NextRequest) {
   const staff = await requireStaff();
-  if (!staff || !canEditPermissionMatrix(staff.role)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+  if (!staff || !canEditPermissionMatrix(staff.isSuperAdmin)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);

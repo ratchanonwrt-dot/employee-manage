@@ -27,18 +27,20 @@ export default function Nav({
   role,
   name,
   permissions,
+  isSuperAdmin,
 }: {
   role: string;
   name: string;
   permissions: Record<string, boolean>;
+  isSuperAdmin: boolean;
 }) {
   const pathname = usePathname();
 
   const links = [
     ...alwaysVisibleLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
-    ...(role === "MANAGER" ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
-    ...(role === "MANAGER" ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
+    ...(isSuperAdmin ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
+    ...(isSuperAdmin ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];
 
   return (

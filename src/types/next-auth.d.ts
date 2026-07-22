@@ -9,11 +9,13 @@ declare module "next-auth" {
       image?: string | null;
       accountId?: string;
       role?: "MANAGER" | "HR" | "OFFICER";
+      isSuperAdmin?: boolean;
     };
   }
 
   interface User {
     role?: "MANAGER" | "HR" | "OFFICER";
+    isSuperAdmin?: boolean;
   }
 }
 
@@ -21,5 +23,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     accountId?: string;
     role?: "MANAGER" | "HR" | "OFFICER";
+    isSuperAdmin?: boolean;
   }
 }

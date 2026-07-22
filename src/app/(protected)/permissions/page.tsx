@@ -6,8 +6,8 @@ import PermissionMatrix from "@/components/PermissionMatrix";
 
 export default async function PermissionsPage() {
   const session = await getServerSession(authOptions);
-  const role = session!.user.role!;
-  if (!canEditPermissionMatrix(role)) redirect("/dashboard");
+  const isSuperAdmin = session!.user.isSuperAdmin ?? false;
+  if (!canEditPermissionMatrix(isSuperAdmin)) redirect("/dashboard");
 
   return (
     <div>

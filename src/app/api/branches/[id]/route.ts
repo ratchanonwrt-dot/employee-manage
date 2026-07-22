@@ -31,7 +31,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
-  const permissionMap = await getPermissionMap(staff.role);
+  const permissionMap = await getPermissionMap(staff.role, staff.isSuperAdmin);
   const data: Record<string, unknown> = Object.fromEntries(
     Object.entries(parsed.data).filter(([key]) => {
       const permKey = BRANCH_FIELD_PERMISSION[key];

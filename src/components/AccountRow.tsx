@@ -12,6 +12,7 @@ interface Account {
   email: string;
   role: Role;
   isActive: boolean;
+  isSuperAdmin: boolean;
 }
 
 const roleLabel: Record<Role, string> = {
@@ -63,7 +64,14 @@ export default function AccountRow({
       <tr className="border-t border-gray-100">
         <td className="px-4 py-2 font-bold text-gray-800">{account.name}</td>
         <td className="px-4 py-2 text-gray-500">{account.email}</td>
-        <td className="px-4 py-2">{roleLabel[account.role]}</td>
+        <td className="px-4 py-2">
+          {roleLabel[account.role]}
+          {account.isSuperAdmin && (
+            <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700" title="Super Admin — บัญชีเดียวที่แก้ไขบัญชีผู้ใช้/สิทธิ์ได้">
+              ⭐ Super Admin
+            </span>
+          )}
+        </td>
         <td className="px-4 py-2">
           {canManageThisAccount ? (
             <ToggleActiveButton endpoint={`/api/accounts/${account.id}`} isActive={account.isActive} />

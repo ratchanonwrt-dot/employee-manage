@@ -30,6 +30,7 @@ export const authOptions: NextAuthOptions = {
           name: account.name,
           email: account.email,
           role: account.role,
+          isSuperAdmin: account.isSuperAdmin,
         };
       },
     }),
@@ -39,6 +40,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.accountId = user.id;
         token.role = user.role;
+        token.isSuperAdmin = user.isSuperAdmin;
       }
       return token;
     },
@@ -47,6 +49,7 @@ export const authOptions: NextAuthOptions = {
         ...session.user,
         accountId: token.accountId,
         role: token.role,
+        isSuperAdmin: token.isSuperAdmin,
       } as never;
       return session;
     },

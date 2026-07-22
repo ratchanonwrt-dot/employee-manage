@@ -20,7 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const target = await prisma.userAccount.findUnique({ where: { id: params.id } });
   if (!target) return NextResponse.json({ error: "ไม่พบบัญชี" }, { status: 404 });
 
-  if (!canManageAccount(staff.role, target.role)) {
+  if (!canManageAccount(staff.isSuperAdmin)) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
   }
 
@@ -28,8 +28,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
-  if (parsed.data.role !== undefined && !canManageAccount(staff.role, parsed.data.role)) {
-    return NextResponse.json({ error: "ไม่มีสิทธิ์ตั้งบัญชีระดับนี้" }, { status: 403 });
+  // The super admin is the only account that can manage accounts at all —
+  // deactivating themselves would permanently lock everyone out of /accounts.
+  if (target.isSuperAdmin && target.id === staff.accountId && parsed.data.isActive === false) {
+    return NextResponse.json({ error: "ปิดการใช้งานบัญชี Super Admin ของตัวเองไม่ได้" }, { status: 400 });
   }
 
   const data: Record<string, unknown> = {};

@@ -12,5 +12,6 @@ export async function requireStaff() {
   return {
     accountId: session.user.accountId!,
     role: session.user.role as StaffRole,
+    isSuperAdmin: session.user.isSuperAdmin ?? false,
   };
 }

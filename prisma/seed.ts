@@ -55,9 +55,9 @@ async function main() {
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.userAccount.create({
-      data: { name: "HR Admin", email, passwordHash, role: "HR" },
+      data: { name: "HR Admin", email, passwordHash, role: "MANAGER", isSuperAdmin: true },
     });
-    console.log(`Seeded HR account: ${email}`);
+    console.log(`Seeded super admin account: ${email}`);
   }
 
   const roleDefaults: Record<"MANAGER" | "HR" | "OFFICER", boolean> = {
