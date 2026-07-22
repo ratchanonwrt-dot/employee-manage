@@ -8,21 +8,18 @@ declare module "next-auth" {
       email?: string | null;
       image?: string | null;
       accountId?: string;
-      role?: "SUPER_ADMIN" | "BRANCH_MANAGER";
-      branchId?: string | null;
+      role?: "MANAGER" | "HR" | "OFFICER";
     };
   }
 
   interface User {
-    role?: "SUPER_ADMIN" | "BRANCH_MANAGER";
-    branchId?: string | null;
+    role?: "MANAGER" | "HR" | "OFFICER";
   }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
     accountId?: string;
-    role?: "SUPER_ADMIN" | "BRANCH_MANAGER";
-    branchId?: string | null;
+    role?: "MANAGER" | "HR" | "OFFICER";
   }
 }

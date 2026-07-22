@@ -4,23 +4,22 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import AddStaffForm from "@/components/AddStaffForm";
 import StaffRow from "@/components/StaffRow";
+import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 
 export default async function StaffPage({ searchParams }: { searchParams: { resigned?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
-  const myBranchId = session!.user.branchId;
   const showResigned = searchParams.resigned === "1";
-
-  const branchFilter = role === "BRANCH_MANAGER" ? { branchId: myBranchId ?? undefined } : {};
+  const permissions = await getPermissionMap(role);
 
   const [staffList, activeCount, resignedCount, branches] = await Promise.all([
     prisma.employee.findMany({
-      where: { ...branchFilter, isActive: !showResigned },
+      where: { isActive: !showResigned },
       include: { branch: true, allowedBranches: { select: { branchId: true } } },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.employee.count({ where: { ...branchFilter, isActive: true } }),
-    prisma.employee.count({ where: { ...branchFilter, isActive: false } }),
+    prisma.employee.count({ where: { isActive: true } }),
+    prisma.employee.count({ where: { isActive: false } }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
   ]);
 
@@ -50,12 +49,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
         </Link>
       </div>
 
-      {!showResigned && (
-        <AddStaffForm
-          branches={branches}
-          fixedBranchId={role === "BRANCH_MANAGER" ? myBranchId ?? undefined : undefined}
-        />
-      )}
+      {!showResigned && hasPermission(permissions, "employee.create") && <AddStaffForm branches={branches} />}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
@@ -87,7 +81,8 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
                     allowedBranchIds: s.allowedBranches.map((p) => p.branchId),
                   }}
                   branches={branches}
-                  canViewDetail={role === "SUPER_ADMIN"}
+                  permissions={permissions}
+                  canViewDetail={hasPermission(permissions, "report.staffDetail.view")}
                   showResigned={showResigned}
                 />
               ))

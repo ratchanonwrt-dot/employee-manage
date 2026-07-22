@@ -3,6 +3,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
+import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
+import { EMPLOYEE_FIELD_PERMISSION } from "@/lib/permissions";
 import { diffEmployeeFields, diffBranchIdList } from "@/lib/employeeAudit";
 
 const schema = z.object({
@@ -21,7 +23,7 @@ const schema = z.object({
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
+  const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const target = await prisma.employee.findUnique({
@@ -29,34 +31,40 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     include: { allowedBranches: { select: { branchId: true } } },
   });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
-  if (staff.role === "BRANCH_MANAGER" && target.branchId !== staff.branchId) {
-    return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
-  }
 
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
+  const permissionMap = await getPermissionMap(staff.role);
+  const canEdit = (field: string) => hasPermission(permissionMap, EMPLOYEE_FIELD_PERMISSION[field]);
+
   const data: Record<string, unknown> = {};
-  if (parsed.data.isActive !== undefined) data.isActive = parsed.data.isActive;
-  if (parsed.data.name !== undefined) data.name = parsed.data.name;
-  if (parsed.data.phone !== undefined) data.phone = parsed.data.phone;
-  if (parsed.data.employeeType !== undefined) data.employeeType = parsed.data.employeeType;
-  if (parsed.data.canWorkAlone !== undefined) data.canWorkAlone = parsed.data.canWorkAlone;
-  if (parsed.data.hasOwnVehicle !== undefined) data.hasOwnVehicle = parsed.data.hasOwnVehicle;
-  if (parsed.data.salary !== undefined) data.salary = parsed.data.salary;
-  if (parsed.data.transportPerTrip !== undefined) data.transportPerTrip = parsed.data.transportPerTrip;
-  if (parsed.data.minDaysOffPerMonth !== undefined) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;
-  if (parsed.data.notes !== undefined) data.notes = parsed.data.notes;
-  if (parsed.data.branchId !== undefined) data.branchId = parsed.data.branchId;
+  if (parsed.data.isActive !== undefined && canEdit("isActive")) data.isActive = parsed.data.isActive;
+  if (parsed.data.name !== undefined && canEdit("name")) data.name = parsed.data.name;
+  if (parsed.data.phone !== undefined && canEdit("phone")) data.phone = parsed.data.phone;
+  if (parsed.data.employeeType !== undefined && canEdit("employeeType")) data.employeeType = parsed.data.employeeType;
+  if (parsed.data.canWorkAlone !== undefined && canEdit("canWorkAlone")) data.canWorkAlone = parsed.data.canWorkAlone;
+  if (parsed.data.hasOwnVehicle !== undefined && canEdit("hasOwnVehicle")) data.hasOwnVehicle = parsed.data.hasOwnVehicle;
+  if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
+  if (parsed.data.transportPerTrip !== undefined && canEdit("transportPerTrip")) data.transportPerTrip = parsed.data.transportPerTrip;
+  if (parsed.data.minDaysOffPerMonth !== undefined && canEdit("minDaysOffPerMonth")) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;
+  if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
+  if (parsed.data.branchId !== undefined && canEdit("branchId")) data.branchId = parsed.data.branchId;
+
+  const canEditAllowedBranches = parsed.data.allowedBranchIds !== undefined && canEdit("allowedBranchIds");
+
+  if (Object.keys(data).length === 0 && !canEditAllowedBranches) {
+    return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
 
   const isBranchTransfer = "branchId" in data && data.branchId !== target.branchId;
 
   const changes = diffEmployeeFields(target as unknown as Record<string, unknown>, data);
-  if (parsed.data.allowedBranchIds !== undefined) {
+  if (canEditAllowedBranches) {
     const branchListDiff = diffBranchIdList(
       target.allowedBranches.map((b) => b.branchId),
-      parsed.data.allowedBranchIds,
+      parsed.data.allowedBranchIds!,
     );
     if (branchListDiff) changes.allowedBranchIds = branchListDiff;
   }
@@ -77,11 +85,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         },
       });
     }
-    if (parsed.data.allowedBranchIds !== undefined) {
+    if (canEditAllowedBranches) {
       await tx.employeeAllowedBranch.deleteMany({ where: { employeeId: params.id } });
-      if (parsed.data.allowedBranchIds.length) {
+      if (parsed.data.allowedBranchIds!.length) {
         await tx.employeeAllowedBranch.createMany({
-          data: parsed.data.allowedBranchIds.map((branchId) => ({ employeeId: params.id, branchId })),
+          data: parsed.data.allowedBranchIds!.map((branchId) => ({ employeeId: params.id, branchId })),
           skipDuplicates: true,
         });
       }

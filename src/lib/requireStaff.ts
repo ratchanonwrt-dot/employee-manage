@@ -1,18 +1,16 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import type { StaffRole } from "@prisma/client";
 
-type StaffRole = "SUPER_ADMIN" | "BRANCH_MANAGER";
-
-/** Server-side guard for API routes: returns the logged-in account's session info
- * (not an Employee — most employees never log in), or null if the caller isn't
- * logged in / doesn't have one of the allowed roles. */
-export async function requireStaff(allowedRoles?: StaffRole[]) {
+/** Server-side guard for API routes/pages: returns the logged-in account's
+ * session info (not an Employee — most employees never log in), or null if
+ * nobody's logged in. What a role can actually *do* is a Permission Matrix
+ * question (see rolePermissions.ts), not something this guard decides. */
+export async function requireStaff() {
   const session = await getServerSession(authOptions);
   if (!session?.user) return null;
-  if (allowedRoles && !allowedRoles.includes(session.user.role as StaffRole)) return null;
   return {
     accountId: session.user.accountId!,
     role: session.user.role as StaffRole,
-    branchId: session.user.branchId ?? null,
   };
 }

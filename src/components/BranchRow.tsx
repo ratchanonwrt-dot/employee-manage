@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ToggleActiveButton from "@/components/ToggleActiveButton";
+import { hasPermission } from "@/lib/rolePermissions";
 
 interface Branch {
   id: string;
@@ -21,18 +22,19 @@ interface Branch {
 }
 
 const DAY_FIELDS = [
-  ["monRequired", "จ"],
-  ["tueRequired", "อ"],
-  ["wedRequired", "พ"],
-  ["thuRequired", "พฤ"],
-  ["friRequired", "ศ"],
-  ["satRequired", "ส"],
-  ["sunRequired", "อา"],
+  ["monRequired", "จ", "branch.edit.headcountMon"],
+  ["tueRequired", "อ", "branch.edit.headcountTue"],
+  ["wedRequired", "พ", "branch.edit.headcountWed"],
+  ["thuRequired", "พฤ", "branch.edit.headcountThu"],
+  ["friRequired", "ศ", "branch.edit.headcountFri"],
+  ["satRequired", "ส", "branch.edit.headcountSat"],
+  ["sunRequired", "อา", "branch.edit.headcountSun"],
 ] as const;
 
-export default function BranchRow({ branch, role }: { branch: Branch; role?: string }) {
+export default function BranchRow({ branch, permissions }: { branch: Branch; permissions: Record<string, boolean> }) {
   const router = useRouter();
-  const isManager = role === "BRANCH_MANAGER";
+  const canEdit = (key: string) => hasPermission(permissions, key);
+  const canEditAnyField = DAY_FIELDS.some(([, , key]) => canEdit(key)) || canEdit("branch.edit.canRotate") || canEdit("branch.edit.transportPerTrip");
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState({
     monRequired: branch.monRequired,
@@ -51,18 +53,17 @@ export default function BranchRow({ branch, role }: { branch: Branch; role?: str
   async function handleSave() {
     setLoading(true);
     setError(null);
+    const body: Record<string, unknown> = {};
+    for (const [field, , key] of DAY_FIELDS) {
+      if (canEdit(key)) body[field] = values[field];
+    }
+    if (canEdit("branch.edit.canRotate")) body.canRotate = canRotate;
+    if (canEdit("branch.edit.transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
+
     const res = await fetch(`/api/branches/${branch.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        isManager
-          ? { ...values, canRotate }
-          : {
-              ...values,
-              canRotate,
-              transportPerTrip: transportPerTrip ? Number(transportPerTrip) : null,
-            }
-      ),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     setLoading(false);
@@ -78,8 +79,8 @@ export default function BranchRow({ branch, role }: { branch: Branch; role?: str
     <tr className="border-t border-gray-100 hover:bg-gray-50">
       <td className="px-3 py-2 font-mono font-bold text-brand-700">{branch.code}</td>
       <td className="px-3 py-2 font-bold text-gray-800">{branch.name}</td>
-      {DAY_FIELDS.map(([field]) =>
-        editing ? (
+      {DAY_FIELDS.map(([field, , key]) =>
+        editing && canEdit(key) ? (
           <td key={field} className="px-1 py-2">
             <input
               type="number"
@@ -99,7 +100,7 @@ export default function BranchRow({ branch, role }: { branch: Branch; role?: str
         )
       )}
       <td className="px-3 py-2 text-center">
-        {editing ? (
+        {editing && canEdit("branch.edit.canRotate") ? (
           <input type="checkbox" checked={canRotate} onChange={(e) => setCanRotate(e.target.checked)} />
         ) : branch.canRotate ? (
           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">ได้</span>
@@ -108,7 +109,7 @@ export default function BranchRow({ branch, role }: { branch: Branch; role?: str
         )}
       </td>
       <td className="px-3 py-2 text-center">
-        {editing && !isManager ? (
+        {editing && canEdit("branch.edit.transportPerTrip") ? (
           <input
             type="number"
             min={0}
@@ -122,31 +123,30 @@ export default function BranchRow({ branch, role }: { branch: Branch; role?: str
         )}
       </td>
       <td className="px-3 py-2">
-        {isManager ? (
-          branch.isActive ? (
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">เปิดใช้งาน</span>
-          ) : (
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ปิดใช้งาน</span>
-          )
-        ) : (
+        {canEdit("branch.edit.status") ? (
           <ToggleActiveButton endpoint={`/api/branches/${branch.id}`} isActive={branch.isActive} />
+        ) : branch.isActive ? (
+          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">เปิดใช้งาน</span>
+        ) : (
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ปิดใช้งาน</span>
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2">
-        {editing ? (
-          <>
-            <button onClick={handleSave} disabled={loading} className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
-              {loading ? "..." : "บันทึก"}
+        {canEditAnyField &&
+          (editing ? (
+            <>
+              <button onClick={handleSave} disabled={loading} className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
+                {loading ? "..." : "บันทึก"}
+              </button>
+              <button onClick={() => setEditing(false)} className="ml-1 rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600">
+                ยกเลิก
+              </button>
+            </>
+          ) : (
+            <button onClick={() => setEditing(true)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+              แก้ไข
             </button>
-            <button onClick={() => setEditing(false)} className="ml-1 rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600">
-              ยกเลิก
-            </button>
-          </>
-        ) : (
-          <button onClick={() => setEditing(true)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-            แก้ไข
-          </button>
-        )}
+          ))}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </td>
     </tr>

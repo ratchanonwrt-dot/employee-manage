@@ -30,7 +30,6 @@ export const authOptions: NextAuthOptions = {
           name: account.name,
           email: account.email,
           role: account.role,
-          branchId: account.branchId,
         };
       },
     }),
@@ -40,7 +39,6 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.accountId = user.id;
         token.role = user.role;
-        token.branchId = user.branchId;
       }
       return token;
     },
@@ -49,7 +47,6 @@ export const authOptions: NextAuthOptions = {
         ...session.user,
         accountId: token.accountId,
         role: token.role,
-        branchId: token.branchId,
       } as never;
       return session;
     },

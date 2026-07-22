@@ -19,8 +19,9 @@ datasource db {
 // ---------- Enums ----------
 
 enum StaffRole {
-  SUPER_ADMIN // HR, sees/manages all branches
-  BRANCH_MANAGER // manages own branch only: staff, shifts
+  MANAGER // rank 1 (highest) — only role that can manage MANAGER accounts and edit the Permission Matrix
+  HR // rank 2 — full access by default (configurable via the Permission Matrix)
+  OFFICER // rank 3 (lowest) — read-only by default everywhere (configurable)
 }
 
 enum EmployeeType {
@@ -73,7 +74,6 @@ model Branch {
   sunRequired Int @default(1)
 
   employees           Employee[]
-  userAccounts        UserAccount[]
   transfersFrom       StaffTransferLog[]      @relation("TransferFromBranch")
   transfersTo         StaffTransferLog[]      @relation("TransferToBranch")
   weeklyAssignments   WeeklyShiftAssignment[]
@@ -83,16 +83,16 @@ model Branch {
   @@map("branches")
 }
 
-// A backend login — HR or a branch manager who needs to sign in and monitor the
+// A backend login — Manager, HR, or Officer who needs to sign in and monitor the
 // schedule/payroll. NOT the same as an Employee: most employees never log in.
+// Every role sees every branch; what differs is which specific actions each role
+// can perform, configured via RolePermission (see the Permission Matrix at /permissions).
 model UserAccount {
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
   passwordHash String
-  role         StaffRole @default(BRANCH_MANAGER)
-  branchId     String? // scopes BRANCH_MANAGER to one branch; null for SUPER_ADMIN
-  branch       Branch?   @relation(fields: [branchId], references: [id])
+  role         StaffRole @default(OFFICER)
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -101,8 +101,21 @@ model UserAccount {
   recordedOverrides   DailyShiftOverride[] @relation("OverrideRecordedBy")
   employeeChangesMade EmployeeChangeLog[]  @relation("EmployeeChangeRecordedBy")
 
-  @@index([branchId])
   @@map("user_accounts")
+}
+
+// Per-role, per-action permission toggle — the "Permission Matrix" at /permissions.
+// A missing row for a (role, key) pair fails closed (treated as not allowed), so
+// adding a new permission key in code never silently grants access anywhere.
+model RolePermission {
+  id        String    @id @default(cuid())
+  role      StaffRole
+  key       String
+  allowed   Boolean   @default(false)
+  updatedAt DateTime  @updatedAt
+
+  @@unique([role, key])
+  @@map("role_permissions")
 }
 
 // A real employee — pure schedule/payroll data, no login. This is what HR fills

@@ -3,18 +3,18 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
+import { canAccessAccounts, canManageAccount } from "@/lib/rolePermissions";
 
 const schema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8),
-  role: z.enum(["SUPER_ADMIN", "BRANCH_MANAGER"]),
-  branchId: z.string().optional(),
+  role: z.enum(["MANAGER", "HR", "OFFICER"]),
 });
 
 export async function GET() {
-  const staff = await requireStaff(["SUPER_ADMIN"]);
-  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+  const staff = await requireStaff();
+  if (!staff || !canAccessAccounts(staff.role)) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const accounts = await prisma.userAccount.findMany({
     select: {
@@ -22,8 +22,6 @@ export async function GET() {
       name: true,
       email: true,
       role: true,
-      branchId: true,
-      branch: true,
       isActive: true,
       createdAt: true,
       updatedAt: true,
@@ -34,15 +32,15 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const staff = await requireStaff(["SUPER_ADMIN"]);
+  const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
-  if (parsed.data.role === "BRANCH_MANAGER" && !parsed.data.branchId) {
-    return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });
+  if (!canManageAccount(staff.role, parsed.data.role)) {
+    return NextResponse.json({ error: "ไม่มีสิทธิ์สร้างบัญชีระดับนี้" }, { status: 403 });
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 10);
@@ -54,7 +52,6 @@ export async function POST(req: NextRequest) {
         email: parsed.data.email,
         passwordHash,
         role: parsed.data.role,
-        branchId: parsed.data.role === "SUPER_ADMIN" ? null : parsed.data.branchId,
       },
     });
     return NextResponse.json({ ok: true, accountId: created.id });

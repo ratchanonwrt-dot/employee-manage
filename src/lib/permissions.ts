@@ -1,0 +1,94 @@
+// Single source of truth for every togglable permission in the app — used by
+// both the seed script (default values) and the enforcement helpers, so they
+// can never drift out of sync. Rank-based meta-capabilities (managing
+// UserAccounts, editing this matrix) are NOT here — see rolePermissions.ts.
+
+export interface PermissionDef {
+  key: string;
+  label: string;
+  category: "employee" | "branch" | "schedule" | "report";
+}
+
+export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
+  employee: "พนักงาน",
+  branch: "สาขา",
+  schedule: "ตารางเวร",
+  report: "รายงาน",
+};
+
+export const PERMISSIONS: PermissionDef[] = [
+  // พนักงาน
+  { key: "employee.create", label: "เพิ่มพนักงานใหม่", category: "employee" },
+  { key: "employee.edit.name", label: "แก้ไขชื่อ", category: "employee" },
+  { key: "employee.edit.phone", label: "แก้ไขเบอร์โทร", category: "employee" },
+  { key: "employee.edit.branch", label: "ย้ายสาขาประจำ", category: "employee" },
+  { key: "employee.edit.employeeType", label: "แก้ไขประเภทพนักงาน", category: "employee" },
+  { key: "employee.edit.canWorkAlone", label: "แก้ไขสถานะยืนคนเดียวได้", category: "employee" },
+  { key: "employee.edit.hasOwnVehicle", label: "แก้ไขสถานะมีรถส่วนตัว", category: "employee" },
+  { key: "employee.edit.salary", label: "แก้ไขเงินเดือน/ค่าแรง", category: "employee" },
+  { key: "employee.edit.transportPerTrip", label: "แก้ไขค่ารถ/เที่ยว (รายบุคคล)", category: "employee" },
+  { key: "employee.edit.minDaysOffPerMonth", label: "แก้ไขวันหยุดขั้นต่ำ/เดือน", category: "employee" },
+  { key: "employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "employee" },
+  { key: "employee.edit.allowedBranches", label: "แก้ไขสาขาที่ไปได้เพิ่มเติม", category: "employee" },
+  { key: "employee.edit.status", label: "ลบ/กู้คืนพนักงาน", category: "employee" },
+
+  // สาขา
+  { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
+  { key: "branch.edit.canRotate", label: "แก้ไขสถานะสลับพนักงานได้", category: "branch" },
+  { key: "branch.edit.headcountMon", label: "แก้ไขจำนวนคนที่ต้องการ (จันทร์)", category: "branch" },
+  { key: "branch.edit.headcountTue", label: "แก้ไขจำนวนคนที่ต้องการ (อังคาร)", category: "branch" },
+  { key: "branch.edit.headcountWed", label: "แก้ไขจำนวนคนที่ต้องการ (พุธ)", category: "branch" },
+  { key: "branch.edit.headcountThu", label: "แก้ไขจำนวนคนที่ต้องการ (พฤหัส)", category: "branch" },
+  { key: "branch.edit.headcountFri", label: "แก้ไขจำนวนคนที่ต้องการ (ศุกร์)", category: "branch" },
+  { key: "branch.edit.headcountSat", label: "แก้ไขจำนวนคนที่ต้องการ (เสาร์)", category: "branch" },
+  { key: "branch.edit.headcountSun", label: "แก้ไขจำนวนคนที่ต้องการ (อาทิตย์)", category: "branch" },
+  { key: "branch.edit.name", label: "แก้ไขชื่อสาขา", category: "branch" },
+  { key: "branch.edit.address", label: "แก้ไขที่อยู่สาขา", category: "branch" },
+  { key: "branch.edit.phone", label: "แก้ไขเบอร์โทรสาขา", category: "branch" },
+  { key: "branch.edit.status", label: "เปิด/ปิดใช้งานสาขา", category: "branch" },
+  { key: "branch.edit.transportPerTrip", label: "แก้ไขค่ารถ/เที่ยว (ของสาขา)", category: "branch" },
+
+  // ตารางเวร
+  { key: "shift.edit", label: "แก้ไขตารางเวรประจำสัปดาห์", category: "schedule" },
+  { key: "today.override.edit", label: "แก้ไขตารางเฉพาะวัน (Override)", category: "schedule" },
+
+  // รายงาน
+  { key: "report.payroll.view", label: "ดูรายงานคำนวณเงินเดือน", category: "report" },
+  { key: "report.staffDetail.view", label: "ดูสรุปเงินเดือนรายคน", category: "report" },
+  { key: "report.monthlySummary.view", label: "ดูสรุปประจำเดือน", category: "report" },
+];
+
+export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
+
+// Field -> permission key maps, used by the PATCH routes to filter which
+// submitted fields a caller's role is actually allowed to change.
+export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
+  name: "employee.edit.name",
+  phone: "employee.edit.phone",
+  branchId: "employee.edit.branch",
+  employeeType: "employee.edit.employeeType",
+  canWorkAlone: "employee.edit.canWorkAlone",
+  hasOwnVehicle: "employee.edit.hasOwnVehicle",
+  salary: "employee.edit.salary",
+  transportPerTrip: "employee.edit.transportPerTrip",
+  minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
+  notes: "employee.edit.notes",
+  allowedBranchIds: "employee.edit.allowedBranches",
+  isActive: "employee.edit.status",
+};
+
+export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
+  canRotate: "branch.edit.canRotate",
+  monRequired: "branch.edit.headcountMon",
+  tueRequired: "branch.edit.headcountTue",
+  wedRequired: "branch.edit.headcountWed",
+  thuRequired: "branch.edit.headcountThu",
+  friRequired: "branch.edit.headcountFri",
+  satRequired: "branch.edit.headcountSat",
+  sunRequired: "branch.edit.headcountSun",
+  name: "branch.edit.name",
+  address: "branch.edit.address",
+  phone: "branch.edit.phone",
+  isActive: "branch.edit.status",
+  transportPerTrip: "branch.edit.transportPerTrip",
+};

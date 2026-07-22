@@ -9,17 +9,11 @@ interface BranchOption {
   name: string;
 }
 
-export default function AddStaffForm({
-  branches,
-  fixedBranchId,
-}: {
-  branches: BranchOption[];
-  fixedBranchId?: string;
-}) {
+export default function AddStaffForm({ branches }: { branches: BranchOption[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [branchId, setBranchId] = useState(fixedBranchId ?? branches[0]?.id ?? "");
+  const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
   const [employeeType, setEmployeeType] = useState<"ROTATING" | "FIXED" | "PART_TIME">("ROTATING");
   const [canWorkAlone, setCanWorkAlone] = useState(false);
   const [hasOwnVehicle, setHasOwnVehicle] = useState(false);
@@ -75,7 +69,7 @@ export default function AddStaffForm({
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
       <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      <select value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={!!fixedBranchId} className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100">
+      <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
         <option value="">ยังไม่ระบุสาขา</option>
         {branches.map((b) => (
           <option key={b.id} value={b.id}>

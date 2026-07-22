@@ -6,25 +6,40 @@ import { signOut } from "next-auth/react";
 import clsx from "clsx";
 
 const roleLabel: Record<string, string> = {
-  SUPER_ADMIN: "HR (ทุกสาขา)",
-  BRANCH_MANAGER: "ผู้จัดการสาขา",
+  MANAGER: "Manager (สูงสุด)",
+  HR: "HR",
+  OFFICER: "Officer",
 };
 
-const allLinks = [
-  { href: "/dashboard", label: "ภาพรวม", icon: "📊", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/branches", label: "สาขา", icon: "🏬", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/staff", label: "พนักงาน", icon: "👥", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/shifts", label: "ตารางเวร", icon: "🗂️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/today", label: "วันนี้", icon: "☀️", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/calendar", label: "ปฏิทิน", icon: "📅", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/summary", label: "สรุปเดือน", icon: "📋", roles: ["SUPER_ADMIN", "BRANCH_MANAGER"] },
-  { href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰", roles: ["SUPER_ADMIN"] },
-  { href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑", roles: ["SUPER_ADMIN"] },
+// Links visible to everyone, regardless of role — every role sees every branch,
+// permissions only gate specific actions.
+const alwaysVisibleLinks = [
+  { href: "/dashboard", label: "ภาพรวม", icon: "📊" },
+  { href: "/branches", label: "สาขา", icon: "🏬" },
+  { href: "/staff", label: "พนักงาน", icon: "👥" },
+  { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
+  { href: "/today", label: "วันนี้", icon: "☀️" },
+  { href: "/calendar", label: "ปฏิทิน", icon: "📅" },
+  { href: "/summary", label: "สรุปเดือน", icon: "📋" },
 ];
 
-export default function Nav({ role, name }: { role: string; name: string }) {
+export default function Nav({
+  role,
+  name,
+  permissions,
+}: {
+  role: string;
+  name: string;
+  permissions: Record<string, boolean>;
+}) {
   const pathname = usePathname();
-  const links = allLinks.filter((l) => l.roles.includes(role));
+
+  const links = [
+    ...alwaysVisibleLinks,
+    ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
+    ...(role !== "OFFICER" ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
+    ...(role === "MANAGER" ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
+  ];
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-white px-4 py-6">

@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import Nav from "@/components/Nav";
+import { getPermissionMap } from "@/lib/rolePermissions";
 
 export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -9,9 +10,12 @@ export default async function ProtectedLayout({ children }: { children: React.Re
     return <>{children}</>;
   }
 
+  const role = session.user.role!;
+  const permissions = await getPermissionMap(role);
+
   return (
     <div className="flex min-h-screen">
-      <Nav role={session.user.role!} name={session.user.name ?? ""} />
+      <Nav role={role} name={session.user.name ?? ""} permissions={permissions} />
       <div className="flex-1 bg-gray-50 p-6">{children}</div>
     </div>
   );

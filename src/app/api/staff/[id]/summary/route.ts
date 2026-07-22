@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/requireStaff";
+import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey, resolveForDate, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  // Salary data — HR only, same gate as /api/payroll.
-  const staff = await requireStaff(["SUPER_ADMIN"]);
+  const staff = await requirePermission("report.staffDetail.view");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const monthsParam = req.nextUrl.searchParams.get("months");

@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { PERMISSIONS } from "../src/lib/permissions";
 
 const prisma = new PrismaClient();
 
@@ -54,10 +55,26 @@ async function main() {
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.userAccount.create({
-      data: { name: "HR Admin", email, passwordHash, role: "SUPER_ADMIN" },
+      data: { name: "HR Admin", email, passwordHash, role: "HR" },
     });
-    console.log(`Seeded SUPER_ADMIN account: ${email}`);
+    console.log(`Seeded HR account: ${email}`);
   }
+
+  const roleDefaults: Record<"MANAGER" | "HR" | "OFFICER", boolean> = {
+    MANAGER: true,
+    HR: true,
+    OFFICER: false,
+  };
+  for (const role of Object.keys(roleDefaults) as (keyof typeof roleDefaults)[]) {
+    for (const perm of PERMISSIONS) {
+      await prisma.rolePermission.upsert({
+        where: { role_key: { role, key: perm.key } },
+        create: { role, key: perm.key, allowed: roleDefaults[role] },
+        update: {},
+      });
+    }
+  }
+  console.log(`Seeded/verified ${PERMISSIONS.length} permission keys for 3 roles`);
 }
 
 main()

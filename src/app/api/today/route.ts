@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
+import { requirePermission } from "@/lib/rolePermissions";
 import { getWeekday, computeCoverage, resolveForDate } from "@/lib/shiftCoverage";
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
@@ -11,7 +12,7 @@ function parseDate(dateStr: string | null) {
 }
 
 export async function GET(req: NextRequest) {
-  const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
+  const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const date = parseDate(req.nextUrl.searchParams.get("date"));
@@ -98,7 +99,7 @@ const postSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
+  const staff = await requirePermission("today.override.edit");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
@@ -107,9 +108,6 @@ export async function POST(req: NextRequest) {
 
   const target = await prisma.employee.findUnique({ where: { id: parsed.data.staffId } });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
-  if (staff.role === "BRANCH_MANAGER" && target.branchId !== staff.branchId) {
-    return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
-  }
 
   if (parsed.data.status === "WORKING" && !parsed.data.branchId) {
     return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });

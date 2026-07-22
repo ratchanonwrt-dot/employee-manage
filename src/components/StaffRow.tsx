@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { hasPermission } from "@/lib/rolePermissions";
 
 interface BranchOption {
   id: string;
@@ -77,18 +78,40 @@ const typeBadgeClass: Record<Staff["employeeType"], string> = {
   PART_TIME: "bg-amber-100 text-amber-700",
 };
 
+// Field -> permission key, mirrors src/lib/permissions.ts EMPLOYEE_FIELD_PERMISSION
+const FIELD_PERMISSION: Record<string, string> = {
+  name: "employee.edit.name",
+  phone: "employee.edit.phone",
+  branchId: "employee.edit.branch",
+  employeeType: "employee.edit.employeeType",
+  canWorkAlone: "employee.edit.canWorkAlone",
+  hasOwnVehicle: "employee.edit.hasOwnVehicle",
+  salary: "employee.edit.salary",
+  transportPerTrip: "employee.edit.transportPerTrip",
+  minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
+  notes: "employee.edit.notes",
+  allowedBranchIds: "employee.edit.allowedBranches",
+  isActive: "employee.edit.status",
+};
+
 export default function StaffRow({
   staff,
   branches,
+  permissions,
   canViewDetail,
   showResigned,
 }: {
   staff: Staff;
   branches: BranchOption[];
+  permissions: Record<string, boolean>;
   canViewDetail: boolean;
   showResigned: boolean;
 }) {
   const router = useRouter();
+  const canEdit = (field: string) => hasPermission(permissions, FIELD_PERMISSION[field]);
+  const canEditAnyField = Object.keys(FIELD_PERMISSION).some((f) => f !== "isActive" && canEdit(f));
+  const canEditStatus = canEdit("isActive");
+
   const [editing, setEditing] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(staff.name);
@@ -132,22 +155,23 @@ export default function StaffRow({
     e.preventDefault();
     setError(null);
     setLoading(true);
+    const body: Record<string, unknown> = {};
+    if (canEdit("name")) body.name = name;
+    if (canEdit("phone")) body.phone = phone || null;
+    if (canEdit("branchId")) body.branchId = branchId || null;
+    if (canEdit("employeeType")) body.employeeType = employeeType;
+    if (canEdit("canWorkAlone")) body.canWorkAlone = canWorkAlone;
+    if (canEdit("hasOwnVehicle")) body.hasOwnVehicle = hasOwnVehicle;
+    if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    if (canEdit("transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
+    if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
+    if (canEdit("notes")) body.notes = notes || null;
+    if (canEdit("allowedBranchIds")) body.allowedBranchIds = employeeType !== "ROTATING" ? allowedBranches : [];
+
     const res = await fetch(`/api/staff/${staff.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        phone: phone || null,
-        branchId: branchId || null,
-        employeeType,
-        canWorkAlone,
-        hasOwnVehicle,
-        salary: salary ? Number(salary) : null,
-        transportPerTrip: transportPerTrip ? Number(transportPerTrip) : null,
-        minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
-        notes: notes || null,
-        allowedBranchIds: employeeType !== "ROTATING" ? allowedBranches : [],
-      }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     setLoading(false);
@@ -229,23 +253,29 @@ export default function StaffRow({
         <td className="px-4 py-2 text-gray-500">{staff.transportPerTrip != null ? `${Number(staff.transportPerTrip).toLocaleString()}` : "-"}</td>
         <td className="whitespace-nowrap px-4 py-2">
           {showResigned ? (
-            <button onClick={handleRestore} disabled={statusLoading} className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700 disabled:opacity-50">
-              {statusLoading ? "..." : "กู้คืน"}
-            </button>
+            canEditStatus && (
+              <button onClick={handleRestore} disabled={statusLoading} className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700 disabled:opacity-50">
+                {statusLoading ? "..." : "กู้คืน"}
+              </button>
+            )
           ) : (
             <>
-              <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-                {editing ? "ยกเลิก" : "แก้ไข"}
-              </button>
+              {canEditAnyField && (
+                <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                  {editing ? "ยกเลิก" : "แก้ไข"}
+                </button>
+              )}
               <button onClick={toggleHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
                 {showHistory ? "ซ่อนประวัติ" : "ประวัติย้ายสาขา"}
               </button>
               <button onClick={toggleEditHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
                 {showEditHistory ? "ซ่อนประวัติแก้ไข" : "ประวัติแก้ไข"}
               </button>
-              <button onClick={handleResign} disabled={statusLoading} className="ml-2 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-600 disabled:opacity-50">
-                {statusLoading ? "..." : "ลบ"}
-              </button>
+              {canEditStatus && (
+                <button onClick={handleResign} disabled={statusLoading} className="ml-2 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-600 disabled:opacity-50">
+                  {statusLoading ? "..." : "ลบ"}
+                </button>
+              )}
             </>
           )}
         </td>
@@ -303,42 +333,62 @@ export default function StaffRow({
         <tr className="border-t border-gray-100 bg-gray-50">
           <td colSpan={6} className="px-4 py-3">
             <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                <option value="">ยังไม่ระบุสาขา</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.code} — {b.name}
-                  </option>
-                ))}
-              </select>
-              <select value={employeeType} onChange={(e) => setEmployeeType(e.target.value as typeof employeeType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                <option value="ROTATING">1 — หอ (สลับสาขาได้)</option>
-                <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
-                <option value="PART_TIME">PT — พาร์ทไทม์</option>
-              </select>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder={employeeType === "PART_TIME" ? "ค่าแรง/วัน (บาท)" : "เงินเดือน/เดือน (บาท)"}
-                value={salary}
-                onChange={(e) => setSalary(e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-              />
-              <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              <label className="flex items-center gap-2 text-sm text-gray-600">
-                <input type="checkbox" checked={canWorkAlone} onChange={(e) => setCanWorkAlone(e.target.checked)} />
-                ยืนคนเดียวได้
-              </label>
-              <label className="flex items-center gap-2 text-sm text-gray-600">
-                <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
-                มีรถส่วนตัว
-              </label>
-              <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-              {employeeType !== "ROTATING" && (
+              {canEdit("name") && (
+                <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("phone") && (
+                <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("branchId") && (
+                <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">ยังไม่ระบุสาขา</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.code} — {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {canEdit("employeeType") && (
+                <select value={employeeType} onChange={(e) => setEmployeeType(e.target.value as typeof employeeType)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="ROTATING">1 — หอ (สลับสาขาได้)</option>
+                  <option value="FIXED">2 — อยู่นอก (ตายตัว)</option>
+                  <option value="PART_TIME">PT — พาร์ทไทม์</option>
+                </select>
+              )}
+              {canEdit("salary") && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder={employeeType === "PART_TIME" ? "ค่าแรง/วัน (บาท)" : "เงินเดือน/เดือน (บาท)"}
+                  value={salary}
+                  onChange={(e) => setSalary(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("transportPerTrip") && (
+                <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("minDaysOffPerMonth") && (
+                <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("canWorkAlone") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={canWorkAlone} onChange={(e) => setCanWorkAlone(e.target.checked)} />
+                  ยืนคนเดียวได้
+                </label>
+              )}
+              {canEdit("hasOwnVehicle") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
+                  มีรถส่วนตัว
+                </label>
+              )}
+              {canEdit("notes") && (
+                <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("allowedBranchIds") && employeeType !== "ROTATING" && (
                 <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
                   <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ</p>
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">

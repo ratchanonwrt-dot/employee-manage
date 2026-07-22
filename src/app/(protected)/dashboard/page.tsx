@@ -1,21 +1,13 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export default async function DashboardPage() {
-  const session = await getServerSession(authOptions);
-  const role = session!.user.role!;
-  const branchId = session!.user.branchId;
-
-  const staffFilter = role === "SUPER_ADMIN" ? { isActive: true } : { branchId: branchId ?? undefined, isActive: true };
-
   const [totalStaff, rotatingStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
-    prisma.employee.count({ where: staffFilter }),
-    prisma.employee.count({ where: { ...staffFilter, employeeType: "ROTATING" } }),
-    prisma.employee.count({ where: { ...staffFilter, employeeType: "PART_TIME" } }),
+    prisma.employee.count({ where: { isActive: true } }),
+    prisma.employee.count({ where: { isActive: true, employeeType: "ROTATING" } }),
+    prisma.employee.count({ where: { isActive: true, employeeType: "PART_TIME" } }),
     prisma.branch.count({ where: { isActive: true } }),
     prisma.branch.findMany({
-      where: role === "SUPER_ADMIN" ? { isActive: true } : { id: branchId ?? undefined },
+      where: { isActive: true },
       select: { id: true, name: true, code: true, _count: { select: { employees: { where: { isActive: true } } } } },
       orderBy: { code: "asc" },
     }),

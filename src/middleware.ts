@@ -34,5 +34,6 @@ export const config = {
     "/summary/:path*",
     "/payroll/:path*",
     "/accounts/:path*",
+    "/permissions/:path*",
   ],
 };

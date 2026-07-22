@@ -5,7 +5,7 @@ import { getWeekday, requiredFor, resolveForDate, datesOfMonth, dateKey } from "
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
-  const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
+  const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const month = req.nextUrl.searchParams.get("month");

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/requireStaff";
+import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey, resolveForDate } from "@/lib/shiftCoverage";
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
-  const staff = await requireStaff(["SUPER_ADMIN", "BRANCH_MANAGER"]);
+  const staff = await requirePermission("report.monthlySummary.view");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
   const month = req.nextUrl.searchParams.get("month");
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   const [staffList, branches, assignments, overrides] = await Promise.all([
     prisma.employee.findMany({
-      where: staff.role === "BRANCH_MANAGER" ? { branchId: staff.branchId ?? undefined, isActive: true } : { isActive: true },
+      where: { isActive: true },
       select: { id: true, name: true, employeeType: true },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
