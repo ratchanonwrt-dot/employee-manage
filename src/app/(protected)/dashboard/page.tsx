@@ -7,7 +7,7 @@ export default async function DashboardPage() {
   const role = session!.user.role!;
   const branchId = session!.user.branchId;
 
-  const staffFilter = role === "SUPER_ADMIN" ? {} : { branchId: branchId ?? undefined };
+  const staffFilter = role === "SUPER_ADMIN" ? { isActive: true } : { branchId: branchId ?? undefined, isActive: true };
 
   const [totalStaff, rotatingStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
     prisma.employee.count({ where: staffFilter }),
@@ -16,7 +16,7 @@ export default async function DashboardPage() {
     prisma.branch.count({ where: { isActive: true } }),
     prisma.branch.findMany({
       where: role === "SUPER_ADMIN" ? { isActive: true } : { id: branchId ?? undefined },
-      select: { id: true, name: true, code: true, _count: { select: { employees: true } } },
+      select: { id: true, name: true, code: true, _count: { select: { employees: { where: { isActive: true } } } } },
       orderBy: { code: "asc" },
     }),
   ]);
