@@ -1,0 +1,307 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { hasPermission } from "@/lib/rolePermissions";
+
+interface RoomOption {
+  id: string;
+  roomNumber: string;
+  location: "INSIDE_FACTORY" | "OUTSIDE_FACTORY";
+}
+
+type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
+
+interface FactoryEmployee {
+  id: string;
+  name: string;
+  phone: string | null;
+  position: Position;
+  salary: number | null;
+  otHourlyRate: number | null;
+  roomId: string | null;
+  room: { roomNumber: string } | null;
+  notes: string | null;
+  isActive: boolean;
+}
+
+interface ChangeLogEntry {
+  id: string;
+  createdAt: string;
+  action: "CREATE" | "UPDATE" | "RESIGN" | "RESTORE";
+  changes: Record<string, { from: unknown; to: unknown }>;
+  changedByUser: { name: string };
+}
+
+const positionLabel: Record<Position, string> = {
+  PACKING: "Packing (แพ็คแป้ง)",
+  MACHINE: "Machine (นั่งเครื่อง)",
+  STOCK: "Stock (จัด Stock)",
+  RECIPE: "Recipe (ผสมแป้ง)",
+  OFFICER: "Officer (ผู้ดูแล)",
+};
+
+const changeFieldLabel: Record<string, string> = {
+  name: "ชื่อ",
+  phone: "เบอร์โทร",
+  position: "ตำแหน่ง",
+  salary: "เงินเดือน",
+  otHourlyRate: "อัตรา OT/ชั่วโมง",
+  roomId: "ห้องพัก",
+  notes: "หมายเหตุ",
+  isActive: "สถานะการทำงาน",
+};
+
+const actionLabel: Record<ChangeLogEntry["action"], string> = {
+  CREATE: "สร้างข้อมูล",
+  UPDATE: "แก้ไขข้อมูล",
+  RESIGN: "ลบออกจากรายชื่อ",
+  RESTORE: "กู้คืน",
+};
+
+// Field -> permission key, mirrors src/lib/permissions.ts FACTORY_EMPLOYEE_FIELD_PERMISSION
+const FIELD_PERMISSION: Record<string, string> = {
+  name: "factory.employee.edit.name",
+  phone: "factory.employee.edit.phone",
+  position: "factory.employee.edit.position",
+  salary: "factory.employee.edit.salary",
+  otHourlyRate: "factory.employee.edit.otHourlyRate",
+  roomId: "factory.employee.edit.room",
+  notes: "factory.employee.edit.notes",
+  isActive: "factory.employee.edit.status",
+};
+
+export default function FactoryEmployeeRow({
+  employee,
+  rooms,
+  permissions,
+  showResigned,
+}: {
+  employee: FactoryEmployee;
+  rooms: RoomOption[];
+  permissions: Record<string, boolean>;
+  showResigned: boolean;
+}) {
+  const router = useRouter();
+  const canEdit = (field: string) => hasPermission(permissions, FIELD_PERMISSION[field]);
+  const canEditAnyField = Object.keys(FIELD_PERMISSION).some((f) => f !== "isActive" && canEdit(f));
+  const canEditStatus = canEdit("isActive");
+
+  const [editing, setEditing] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [name, setName] = useState(employee.name);
+  const [phone, setPhone] = useState(employee.phone ?? "");
+  const [position, setPosition] = useState<Position>(employee.position);
+  const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
+  const [otHourlyRate, setOtHourlyRate] = useState(employee.otHourlyRate != null ? String(employee.otHourlyRate) : "");
+  const [roomId, setRoomId] = useState(employee.roomId ?? "");
+  const [notes, setNotes] = useState(employee.notes ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const [showEditHistory, setShowEditHistory] = useState(false);
+  const [editHistory, setEditHistory] = useState<ChangeLogEntry[] | null>(null);
+  const [editHistoryLoading, setEditHistoryLoading] = useState(false);
+
+  function formatChangeValue(field: string, value: unknown): string {
+    if (value === null || value === undefined) return "-";
+    if (field === "roomId") return rooms.find((r) => r.id === value)?.roomNumber ?? String(value);
+    if (field === "position") return positionLabel[value as Position] ?? String(value);
+    if (typeof value === "boolean") return value ? "ใช่" : "ไม่ใช่";
+    return String(value);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    const body: Record<string, unknown> = {};
+    if (canEdit("name")) body.name = name;
+    if (canEdit("phone")) body.phone = phone || null;
+    if (canEdit("position")) body.position = position;
+    if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    if (canEdit("otHourlyRate")) body.otHourlyRate = otHourlyRate ? Number(otHourlyRate) : null;
+    if (canEdit("roomId")) body.roomId = roomId || null;
+    if (canEdit("notes")) body.notes = notes || null;
+
+    const res = await fetch(`/api/factory/employees/${employee.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setEditing(false);
+    router.refresh();
+  }
+
+  async function toggleEditHistory() {
+    const next = !showEditHistory;
+    setShowEditHistory(next);
+    if (next && editHistory === null) {
+      setEditHistoryLoading(true);
+      const res = await fetch(`/api/factory/employees/${employee.id}/history`);
+      const data = await res.json();
+      setEditHistory(res.ok ? data.history : []);
+      setEditHistoryLoading(false);
+    }
+  }
+
+  async function handleResign() {
+    if (!confirm(`ยืนยันลบ "${employee.name}" ออกจากรายชื่อพนักงานโรงงาน?`)) return;
+    setStatusLoading(true);
+    await fetch(`/api/factory/employees/${employee.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: false }),
+    });
+    setStatusLoading(false);
+    router.refresh();
+  }
+
+  async function handleRestore() {
+    setStatusLoading(true);
+    await fetch(`/api/factory/employees/${employee.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: true }),
+    });
+    setStatusLoading(false);
+    router.refresh();
+  }
+
+  return (
+    <>
+      <tr className="border-t border-gray-100">
+        <td className="px-4 py-2 font-bold text-gray-800">{employee.name}</td>
+        <td className="px-4 py-2">
+          <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">{positionLabel[employee.position]}</span>
+        </td>
+        <td className="px-4 py-2 text-gray-500">{employee.room ? employee.room.roomNumber : "ยังไม่ระบุ"}</td>
+        <td className="px-4 py-2 text-gray-500">{employee.salary != null ? `${Number(employee.salary).toLocaleString()}/ด.` : "-"}</td>
+        <td className="px-4 py-2 text-gray-500">{employee.otHourlyRate != null ? `${Number(employee.otHourlyRate).toLocaleString()}/ชม.` : "-"}</td>
+        <td className="whitespace-nowrap px-4 py-2">
+          {showResigned ? (
+            canEditStatus && (
+              <button onClick={handleRestore} disabled={statusLoading} className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700 disabled:opacity-50">
+                {statusLoading ? "..." : "กู้คืน"}
+              </button>
+            )
+          ) : (
+            <>
+              {canEditAnyField && (
+                <button onClick={() => setEditing((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                  {editing ? "ยกเลิก" : "แก้ไข"}
+                </button>
+              )}
+              <button onClick={toggleEditHistory} className="ml-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                {showEditHistory ? "ซ่อนประวัติ" : "ประวัติแก้ไข"}
+              </button>
+              {canEditStatus && (
+                <button onClick={handleResign} disabled={statusLoading} className="ml-2 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-600 disabled:opacity-50">
+                  {statusLoading ? "..." : "ลบ"}
+                </button>
+              )}
+            </>
+          )}
+        </td>
+      </tr>
+      {showEditHistory && (
+        <tr className="border-t border-gray-100 bg-gray-50">
+          <td colSpan={6} className="px-4 py-3 text-xs text-gray-600">
+            {editHistoryLoading ? (
+              "กำลังโหลด..."
+            ) : !editHistory || editHistory.length === 0 ? (
+              "ยังไม่มีประวัติการแก้ไข"
+            ) : (
+              <ul className="space-y-2">
+                {editHistory.map((h) => (
+                  <li key={h.id}>
+                    <span className="font-bold text-gray-700">
+                      {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                    </span>
+                    {Object.keys(h.changes).length > 0 && (
+                      <ul className="ml-4 mt-1 list-disc space-y-0.5">
+                        {Object.entries(h.changes).map(([field, { from, to }]) => (
+                          <li key={field}>
+                            {changeFieldLabel[field] ?? field}: {formatChangeValue(field, from)} → {formatChangeValue(field, to)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </td>
+        </tr>
+      )}
+      {editing && (
+        <tr className="border-t border-gray-100 bg-gray-50">
+          <td colSpan={6} className="px-4 py-3">
+            <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {canEdit("name") && (
+                <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("phone") && (
+                <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("position") && (
+                <select value={position} onChange={(e) => setPosition(e.target.value as Position)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  {Object.entries(positionLabel).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {canEdit("roomId") && (
+                <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">ยังไม่ระบุห้อง</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {canEdit("salary") && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="เงินเดือน (บาท)"
+                  value={salary}
+                  onChange={(e) => setSalary(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("otHourlyRate") && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="อัตรา OT/ชั่วโมง (บาท)"
+                  value={otHourlyRate}
+                  onChange={(e) => setOtHourlyRate(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("notes") && (
+                <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+                {loading ? "กำลังบันทึก..." : "บันทึก"}
+              </button>
+              {error && <p className="col-span-full text-xs text-red-600">{error}</p>}
+            </form>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}

@@ -6,7 +6,7 @@
 export interface PermissionDef {
   key: string;
   label: string;
-  category: "employee" | "branch" | "schedule" | "report";
+  category: "employee" | "branch" | "schedule" | "report" | "factory";
 }
 
 export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
@@ -14,6 +14,7 @@ export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
   branch: "สาขา",
   schedule: "ตารางเวร",
   report: "รายงาน",
+  factory: "โรงงาน",
 };
 
 export const PERMISSIONS: PermissionDef[] = [
@@ -56,6 +57,26 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "report.payroll.view", label: "ดูรายงานคำนวณเงินเดือน", category: "report" },
   { key: "report.staffDetail.view", label: "ดูสรุปเงินเดือนรายคน", category: "report" },
   { key: "report.monthlySummary.view", label: "ดูสรุปประจำเดือน", category: "report" },
+  { key: "report.factoryPayroll.view", label: "ดูรายงานคำนวณเงินเดือนโรงงาน", category: "report" },
+
+  // โรงงาน
+  { key: "factory.employee.create", label: "เพิ่มพนักงานโรงงานใหม่", category: "factory" },
+  { key: "factory.employee.edit.name", label: "แก้ไขชื่อ", category: "factory" },
+  { key: "factory.employee.edit.phone", label: "แก้ไขเบอร์โทร", category: "factory" },
+  { key: "factory.employee.edit.position", label: "แก้ไขตำแหน่งงาน", category: "factory" },
+  { key: "factory.employee.edit.salary", label: "แก้ไขเงินเดือน", category: "factory" },
+  { key: "factory.employee.edit.otHourlyRate", label: "แก้ไขอัตรา OT/ชั่วโมง", category: "factory" },
+  { key: "factory.employee.edit.room", label: "ย้ายห้องพัก", category: "factory" },
+  { key: "factory.employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "factory" },
+  { key: "factory.employee.edit.status", label: "ลบ/กู้คืนพนักงานโรงงาน", category: "factory" },
+  { key: "factory.room.create", label: "เพิ่มห้องพักใหม่", category: "factory" },
+  { key: "factory.room.edit.roomNumber", label: "แก้ไขเลขห้อง", category: "factory" },
+  { key: "factory.room.edit.location", label: "แก้ไขตำแหน่งห้อง (ในโรงงาน/นอกโรงงาน)", category: "factory" },
+  { key: "factory.room.edit.capacity", label: "แก้ไขความจุห้อง", category: "factory" },
+  { key: "factory.room.edit.notes", label: "แก้ไขหมายเหตุห้อง", category: "factory" },
+  { key: "factory.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "factory" },
+  { key: "factory.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "factory" },
+  { key: "factory.attendance.edit", label: "บันทึกเวลาทำงาน/OT รายวัน", category: "factory" },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
@@ -91,4 +112,23 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   phone: "branch.edit.phone",
   isActive: "branch.edit.status",
   transportPerTrip: "branch.edit.transportPerTrip",
+};
+
+export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
+  name: "factory.employee.edit.name",
+  phone: "factory.employee.edit.phone",
+  position: "factory.employee.edit.position",
+  salary: "factory.employee.edit.salary",
+  otHourlyRate: "factory.employee.edit.otHourlyRate",
+  roomId: "factory.employee.edit.room",
+  notes: "factory.employee.edit.notes",
+  isActive: "factory.employee.edit.status",
+};
+
+export const FACTORY_ROOM_FIELD_PERMISSION: Record<string, string> = {
+  roomNumber: "factory.room.edit.roomNumber",
+  location: "factory.room.edit.location",
+  capacity: "factory.room.edit.capacity",
+  notes: "factory.room.edit.notes",
+  isActive: "factory.room.edit.status",
 };

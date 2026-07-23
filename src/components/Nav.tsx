@@ -23,6 +23,9 @@ const alwaysVisibleLinks = [
   { href: "/today", label: "วันนี้", icon: "☀️" },
   { href: "/calendar", label: "ปฏิทิน", icon: "📅" },
   { href: "/summary", label: "สรุปเดือน", icon: "📋" },
+  { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
+  { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
+  { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
 ];
 
 export default function Nav({
@@ -40,6 +43,7 @@ export default function Nav({
   const links = [
     ...alwaysVisibleLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
+    ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
     ...(isMaster ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];

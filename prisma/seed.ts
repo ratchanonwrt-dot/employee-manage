@@ -51,7 +51,10 @@ async function main() {
     throw new Error("Set SEED_SUPERADMIN_EMAIL and SEED_SUPERADMIN_PASSWORD in .env before seeding");
   }
 
-  const existing = await prisma.userAccount.findUnique({ where: { email } });
+  // Case-insensitive lookup: UserAccount.email has no citext/lower-case constraint,
+  // so a differently-cased SEED_SUPERADMIN_EMAIL than what's already in the DB
+  // would otherwise create a duplicate account every time this script reruns.
+  const existing = await prisma.userAccount.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
     await prisma.userAccount.create({

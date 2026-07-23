@@ -49,6 +49,25 @@ enum ShiftStatus {
   NOT_SCHEDULED // "ไม่เข้ากะ" — PT day not worked
 }
 
+enum FactoryPosition {
+  PACKING // แพ็คแป้ง
+  MACHINE // นั่งเครื่อง
+  STOCK // จัด Stock
+  RECIPE // ผสมแป้ง
+  OFFICER // ผู้ดูแล — a FACTORY JOB TITLE, unrelated to StaffRole.OFFICER (the login
+  // role). Separate Prisma enum/Postgres type; the name collision is harmless.
+}
+
+enum RoomLocation {
+  INSIDE_FACTORY // no per-room metering — company covers a flat lump sum, never charged to workers
+  OUTSIDE_FACTORY // real monthly bill, split among occupants beyond the company's 500 THB allowance
+}
+
+enum FactoryAttendanceStatus {
+  WORKING
+  OFF
+}
+
 // ---------- Models ----------
 
 model Branch {
@@ -99,9 +118,11 @@ model UserAccount {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  transferLogsChanged StaffTransferLog[]   @relation("TransferChangedBy")
-  recordedOverrides   DailyShiftOverride[] @relation("OverrideRecordedBy")
-  employeeChangesMade EmployeeChangeLog[]  @relation("EmployeeChangeRecordedBy")
+  transferLogsChanged        StaffTransferLog[]         @relation("TransferChangedBy")
+  recordedOverrides          DailyShiftOverride[]       @relation("OverrideRecordedBy")
+  employeeChangesMade        EmployeeChangeLog[]        @relation("EmployeeChangeRecordedBy")
+  factoryEmployeeChangesMade FactoryEmployeeChangeLog[] @relation("FactoryEmployeeChangeRecordedBy")
+  factoryAttendanceRecorded  FactoryDailyAttendance[]   @relation("FactoryAttendanceRecordedBy")
 
   @@map("user_accounts")
 }
@@ -246,4 +267,103 @@ model DailyShiftOverride {
   @@unique([employeeId, date])
   @@index([date])
   @@map("daily_shift_overrides")
+}
+
+// ---------- Factory-worker module ----------
+// A second, separate employee population (dorm housing, job positions, simple
+// daily attendance) sharing only the Role/Account + Permission Matrix system
+// with the branch-staff module above — no branch/shift-pattern concepts apply.
+
+model FactoryRoom {
+  id         String       @id @default(cuid())
+  roomNumber String       @unique
+  location   RoomLocation
+  capacity   Int?
+  notes      String?
+  isActive   Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  occupants    FactoryEmployee[]
+  utilityBills FactoryRoomUtilityBill[]
+
+  @@map("factory_rooms")
+}
+
+model FactoryEmployee {
+  id           String          @id @default(cuid())
+  name         String
+  phone        String?
+  position     FactoryPosition
+  // Monthly salary, same proration model as branch Employee.salary.
+  salary       Decimal?        @db.Decimal(10, 2)
+  // Baht per OT hour; HR fills in per person.
+  otHourlyRate Decimal?        @db.Decimal(10, 2)
+  // Current room ("current" only — no historical assignment tracking, matching
+  // how Employee.branchId is just "current home branch" today).
+  roomId       String?
+  room         FactoryRoom?    @relation(fields: [roomId], references: [id])
+  notes        String?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attendance FactoryDailyAttendance[]
+  changeLogs FactoryEmployeeChangeLog[]
+
+  @@index([roomId])
+  @@map("factory_employees")
+}
+
+// Mirrors EmployeeChangeLog exactly — reuses the same plain-object diff helpers
+// in src/lib/employeeAudit.ts (diffEmployeeFields / diffBranchIdList).
+model FactoryEmployeeChangeLog {
+  id              String          @id @default(cuid())
+  employeeId      String
+  employee        FactoryEmployee @relation(fields: [employeeId], references: [id])
+  changedByUserId String
+  changedByUser   UserAccount     @relation("FactoryEmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
+  action          String // CREATE | UPDATE | RESIGN | RESTORE
+  changes         Json
+  createdAt       DateTime        @default(now())
+
+  @@index([employeeId])
+  @@map("factory_employee_change_logs")
+}
+
+// Direct daily attendance record — no weekly-pattern layer like branch staff
+// have; a day with no row here simply isn't counted in payroll at all.
+model FactoryDailyAttendance {
+  id               String                  @id @default(cuid())
+  employeeId       String
+  employee         FactoryEmployee         @relation(fields: [employeeId], references: [id])
+  date             DateTime                @db.Date
+  status           FactoryAttendanceStatus
+  otHours          Decimal                 @default(0) @db.Decimal(4, 1) // half-hour increments
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount             @relation("FactoryAttendanceRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime                @default(now())
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("factory_daily_attendance")
+}
+
+// One row per (room, month). Only meaningful for OUTSIDE_FACTORY rooms — enforced
+// in the API route, not here, matching this app's general style of keeping
+// business rules in route handlers rather than DB constraints. Split formula:
+// max(0, totalBill - 500) / (current active occupant count of that room).
+model FactoryRoomUtilityBill {
+  id        String      @id @default(cuid())
+  roomId    String
+  room      FactoryRoom @relation(fields: [roomId], references: [id])
+  month     String // "YYYY-MM"
+  totalBill Decimal     @db.Decimal(10, 2)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([roomId, month])
+  @@map("factory_room_utility_bills")
 }

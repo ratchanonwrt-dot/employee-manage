@@ -1,0 +1,109 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+interface RoomOption {
+  id: string;
+  roomNumber: string;
+  location: "INSIDE_FACTORY" | "OUTSIDE_FACTORY";
+}
+
+type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
+
+const positionLabel: Record<Position, string> = {
+  PACKING: "Packing (แพ็คแป้ง)",
+  MACHINE: "Machine (นั่งเครื่อง)",
+  STOCK: "Stock (จัด Stock)",
+  RECIPE: "Recipe (ผสมแป้ง)",
+  OFFICER: "Officer (ผู้ดูแล)",
+};
+
+export default function AddFactoryEmployeeForm({ rooms }: { rooms: RoomOption[] }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [position, setPosition] = useState<Position>("PACKING");
+  const [salary, setSalary] = useState("");
+  const [otHourlyRate, setOtHourlyRate] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    const res = await fetch("/api/factory/employees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        phone: phone || undefined,
+        position,
+        salary: salary ? Number(salary) : undefined,
+        otHourlyRate: otHourlyRate ? Number(otHourlyRate) : undefined,
+        roomId: roomId || undefined,
+        notes: notes || undefined,
+      }),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error ?? "เพิ่มพนักงานไม่สำเร็จ");
+      return;
+    }
+    setName("");
+    setPhone("");
+    setSalary("");
+    setOtHourlyRate("");
+    setNotes("");
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
+      <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <select value={position} onChange={(e) => setPosition(e.target.value as Position)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        {Object.entries(positionLabel).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        <option value="">ยังไม่ระบุห้อง</option>
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
+          </option>
+        ))}
+      </select>
+      <input
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="เงินเดือน (บาท)"
+        value={salary}
+        onChange={(e) => setSalary(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
+      <input
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="อัตรา OT/ชั่วโมง (บาท)"
+        value={otHourlyRate}
+        onChange={(e) => setOtHourlyRate(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
+      <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+        {loading ? "กำลังเพิ่ม..." : "เพิ่มพนักงานโรงงาน"}
+      </button>
+      {error && <p className="col-span-full text-xs text-red-600">{error}</p>}
+    </form>
+  );
+}

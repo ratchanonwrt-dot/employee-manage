@@ -1,0 +1,19 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireStaff } from "@/lib/requireStaff";
+
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const staff = await requireStaff();
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const target = await prisma.factoryEmployee.findUnique({ where: { id: params.id } });
+  if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
+
+  const history = await prisma.factoryEmployeeChangeLog.findMany({
+    where: { employeeId: params.id },
+    include: { changedByUser: { select: { id: true, name: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return NextResponse.json({ history });
+}

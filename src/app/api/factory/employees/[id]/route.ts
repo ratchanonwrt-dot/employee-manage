@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireStaff } from "@/lib/requireStaff";
+import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
+import { FACTORY_EMPLOYEE_FIELD_PERMISSION } from "@/lib/permissions";
+import { diffEmployeeFields } from "@/lib/employeeAudit";
+
+const schema = z.object({
+  isActive: z.boolean().optional(),
+  name: z.string().min(1).optional(),
+  phone: z.string().nullable().optional(),
+  position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]).optional(),
+  salary: z.number().min(0).nullable().optional(),
+  otHourlyRate: z.number().min(0).nullable().optional(),
+  roomId: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+});
+
+export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const staff = await requireStaff();
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const target = await prisma.factoryEmployee.findUnique({ where: { id: params.id } });
+  if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
+
+  const body = await req.json().catch(() => null);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+
+  const permissionMap = await getPermissionMap(staff.role);
+  const canEdit = (field: string) => hasPermission(permissionMap, FACTORY_EMPLOYEE_FIELD_PERMISSION[field]);
+
+  const data: Record<string, unknown> = {};
+  if (parsed.data.isActive !== undefined && canEdit("isActive")) data.isActive = parsed.data.isActive;
+  if (parsed.data.name !== undefined && canEdit("name")) data.name = parsed.data.name;
+  if (parsed.data.phone !== undefined && canEdit("phone")) data.phone = parsed.data.phone;
+  if (parsed.data.position !== undefined && canEdit("position")) data.position = parsed.data.position;
+  if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
+  if (parsed.data.otHourlyRate !== undefined && canEdit("otHourlyRate")) data.otHourlyRate = parsed.data.otHourlyRate;
+  if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
+  if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
+
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  const changes = diffEmployeeFields(target as unknown as Record<string, unknown>, data);
+
+  let action: "UPDATE" | "RESIGN" | "RESTORE" = "UPDATE";
+  if (changes.isActive?.to === false) action = "RESIGN";
+  else if (changes.isActive?.to === true) action = "RESTORE";
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const result = await tx.factoryEmployee.update({ where: { id: params.id }, data });
+    if (Object.keys(changes).length) {
+      await tx.factoryEmployeeChangeLog.create({
+        data: {
+          employeeId: params.id,
+          changedByUserId: staff.accountId,
+          action,
+          changes: changes as Prisma.InputJsonValue,
+        },
+      });
+    }
+    return result;
+  });
+  return NextResponse.json({ ok: true, employee: updated });
+}
