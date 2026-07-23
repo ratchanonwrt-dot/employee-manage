@@ -68,6 +68,11 @@ enum FactoryAttendanceStatus {
   OFF
 }
 
+enum StaffRoomBuilding {
+  TAOPOON // ตึกเตาปูน
+  NEW_BUILDING // ตึกใหม่
+}
+
 // ---------- Models ----------
 
 model Branch {
@@ -152,6 +157,12 @@ model Employee {
   // not this field — this is just where they're anchored for HR/reporting purposes.
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
+
+  // Company dorm room ("หอ") — only meaningful for ROTATING employees; enforced
+  // in the API route, not here, matching this app's style of keeping business
+  // rules in route handlers rather than DB constraints.
+  roomId String?
+  room   StaffRoom? @relation(fields: [roomId], references: [id])
 
   employeeType       EmployeeType @default(ROTATING)
   canWorkAlone       Boolean      @default(false)
@@ -366,4 +377,42 @@ model FactoryRoomUtilityBill {
 
   @@unique([roomId, month])
   @@map("factory_room_utility_bills")
+}
+
+// ---------- Branch-staff dorm housing ----------
+// Company housing for ROTATING branch employees ("หอ") — same utility-split
+// model as the factory rooms above (company covers 500 THB, the rest splits
+// among current occupants), but organized by building instead of factory
+// inside/outside, and occupants are branch Employees, not FactoryEmployees.
+
+model StaffRoom {
+  id         String            @id @default(cuid())
+  roomNumber String            @unique
+  building   StaffRoomBuilding
+  capacity   Int?
+  notes      String?
+  isActive   Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  occupants    Employee[]
+  utilityBills StaffRoomUtilityBill[]
+
+  @@map("staff_rooms")
+}
+
+// One row per (room, month). Split formula: max(0, totalBill - 500) /
+// (current active occupant count of that room) — identical rule to
+// FactoryRoomUtilityBill above.
+model StaffRoomUtilityBill {
+  id        String    @id @default(cuid())
+  roomId    String
+  room      StaffRoom @relation(fields: [roomId], references: [id])
+  month     String // "YYYY-MM"
+  totalBill Decimal   @db.Decimal(10, 2)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([roomId, month])
+  @@map("staff_room_utility_bills")
 }

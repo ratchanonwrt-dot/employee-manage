@@ -20,6 +20,7 @@ const schema = z.object({
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
   notes: z.string().nullable().optional(),
   allowedBranchIds: z.array(z.string()).optional(), // replaces the whole set
+  roomId: z.string().nullable().optional(), // company dorm room — ROTATING only
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -51,11 +52,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.minDaysOffPerMonth !== undefined && canEdit("minDaysOffPerMonth")) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
   if (parsed.data.branchId !== undefined && canEdit("branchId")) data.branchId = parsed.data.branchId;
+  if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
 
   const canEditAllowedBranches = parsed.data.allowedBranchIds !== undefined && canEdit("allowedBranchIds");
 
   if (Object.keys(data).length === 0 && !canEditAllowedBranches) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  // Company dorm rooms are only for ROTATING ("หอ") employees.
+  const finalEmployeeType = (data.employeeType as string | undefined) ?? target.employeeType;
+  const finalRoomId = "roomId" in data ? data.roomId : target.roomId;
+  if (finalRoomId && finalEmployeeType !== "ROTATING") {
+    return NextResponse.json({ error: "เฉพาะพนักงานหอ (ROTATING) เท่านั้นที่เข้าพักหอได้" }, { status: 400 });
   }
 
   const isBranchTransfer = "branchId" in data && data.branchId !== target.branchId;

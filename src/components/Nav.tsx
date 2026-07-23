@@ -26,6 +26,7 @@ const alwaysVisibleLinks = [
   { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
   { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
   { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
+  { href: "/housing", label: "ที่พักพนักงานสาขา", icon: "🛏️" },
 ];
 
 export default function Nav({

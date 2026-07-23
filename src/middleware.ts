@@ -36,5 +36,6 @@ export const config = {
     "/accounts/:path*",
     "/permissions/:path*",
     "/factory/:path*",
+    "/housing/:path*",
   ],
 };

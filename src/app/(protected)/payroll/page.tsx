@@ -15,6 +15,8 @@ interface PayrollRow {
   basePay: number;
   otPay: number;
   transportTotal: number;
+  utilityDeduction: number;
+  utilityBillEntered: boolean;
   totalPay: number;
 }
 
@@ -74,7 +76,7 @@ export default function PayrollPage() {
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">คำนวณเงินเดือน/ค่าแรง</h1>
       <p className="mb-4 text-sm text-gray-500">
-        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน · บวกค่ารถ (เฉพาะพนักงานหอ)
+        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน · บวกค่ารถ (เฉพาะพนักงานหอ) · หักค่าน้ำค่าไฟห้องพัก (เฉพาะพนักงานหอที่มีห้อง)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -152,13 +154,14 @@ export default function PayrollPage() {
                 <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
                 <th className="px-3 py-3 text-right">OT พิเศษ</th>
                 <th className="px-3 py-3 text-right">ค่ารถ</th>
+                <th className="px-3 py-3 text-right">ค่าน้ำค่าไฟ</th>
                 <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงาน
                   </td>
                 </tr>
@@ -186,6 +189,10 @@ export default function PayrollPage() {
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     <td className="px-3 py-2 text-right font-medium text-purple-700">{r.otPay > 0 ? `${r.otPay.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.transportTotal > 0 ? `${r.transportTotal.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
+                    </td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
                 ))
@@ -194,7 +201,7 @@ export default function PayrollPage() {
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={8} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={9} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

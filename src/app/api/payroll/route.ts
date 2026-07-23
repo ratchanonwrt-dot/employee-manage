@@ -10,6 +10,11 @@ function parseDate(s: string) {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Company covers this much of a dorm room's monthly bill; the remainder is
+// split evenly among the room's current occupants — same rule as the
+// factory-worker housing module.
+const COMPANY_UTILITY_ALLOWANCE = 500;
+
 export async function GET(req: NextRequest) {
   const staff = await requirePermission("report.payroll.view");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
@@ -33,15 +38,17 @@ export async function GET(req: NextRequest) {
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
 
-  const [staffList, branches, assignments, overrides] = await Promise.all([
+  const [staffList, branches, assignments, overrides, rooms, utilityBills] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, employeeType: true, salary: true },
+      select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
     prisma.branch.findMany({ where: { isActive: true } }),
     prisma.weeklyShiftAssignment.findMany(),
     prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
+    prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
+    prisma.staffRoomUtilityBill.findMany({ where: { month } }),
   ]);
 
   const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
@@ -52,6 +59,8 @@ export async function GET(req: NextRequest) {
   }
   const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
   const branchById = new Map(branches.map((b) => [b.id, b]));
+  const roomById = new Map(rooms.map((r) => [r.id, r]));
+  const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, b]));
 
   const rows = staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -94,7 +103,21 @@ export async function GET(req: NextRequest) {
       basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
     }
     const otPay = s.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
-    const totalPay = basePay + otPay + transportTotal;
+
+    let utilityDeduction = 0;
+    let utilityBillEntered = true;
+    const room = s.roomId ? roomById.get(s.roomId) : null;
+    if (room) {
+      const bill = billByRoomId.get(room.id);
+      const occupantCount = room.occupants.length;
+      if (bill && occupantCount > 0) {
+        utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
+      } else {
+        utilityBillEntered = false;
+      }
+    }
+
+    const totalPay = basePay + otPay + transportTotal - utilityDeduction;
 
     return {
       id: s.id,
@@ -108,6 +131,8 @@ export async function GET(req: NextRequest) {
       basePay: Math.round(basePay * 100) / 100,
       otPay,
       transportTotal,
+      utilityDeduction: Math.round(utilityDeduction * 100) / 100,
+      utilityBillEntered,
       totalPay: Math.round(totalPay * 100) / 100,
     };
   });

@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import ToggleActiveButton from "@/components/ToggleActiveButton";
+import { hasPermission } from "@/lib/rolePermissions";
+
+type Building = "TAOPOON" | "NEW_BUILDING";
+
+interface Room {
+  id: string;
+  roomNumber: string;
+  building: Building;
+  capacity: number | null;
+  notes: string | null;
+  isActive: boolean;
+  occupants: { id: string; name: string }[];
+}
+
+const COMPANY_UTILITY_ALLOWANCE = 500;
+
+function currentMonth() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+// Field -> permission key, mirrors src/lib/permissions.ts STAFF_ROOM_FIELD_PERMISSION
+const FIELD_PERMISSION: Record<string, string> = {
+  roomNumber: "housing.room.edit.roomNumber",
+  building: "housing.room.edit.building",
+  capacity: "housing.room.edit.capacity",
+  notes: "housing.room.edit.notes",
+  isActive: "housing.room.edit.status",
+};
+
+export default function HousingRoomRow({ room, permissions }: { room: Room; permissions: Record<string, boolean> }) {
+  const router = useRouter();
+  const canEdit = (field: string) => hasPermission(permissions, FIELD_PERMISSION[field]);
+  const canEditAnyField = canEdit("roomNumber") || canEdit("building") || canEdit("capacity") || canEdit("notes");
+  const canEditBill = hasPermission(permissions, "housing.room.utilityBill.edit");
+
+  const [editing, setEditing] = useState(false);
+  const [roomNumber, setRoomNumber] = useState(room.roomNumber);
+  const [building, setBuilding] = useState<Building>(room.building);
+  const [capacity, setCapacity] = useState(room.capacity != null ? String(room.capacity) : "");
+  const [notes, setNotes] = useState(room.notes ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const [month, setMonth] = useState(currentMonth());
+  const [bill, setBill] = useState("");
+  const [billLoading, setBillLoading] = useState(false);
+  const [billSaving, setBillSaving] = useState(false);
+  const [billError, setBillError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBillLoading(true);
+    fetch(`/api/housing/rooms/${room.id}/utility-bill`)
+      .then((r) => r.json())
+      .then((data) => {
+        const match = (data.bills ?? []).find((b: { month: string; totalBill: number }) => b.month === month);
+        setBill(match ? String(match.totalBill) : "");
+      })
+      .finally(() => setBillLoading(false));
+  }, [room.id, month]);
+
+  async function handleSave() {
+    setLoading(true);
+    setError(null);
+    const body: Record<string, unknown> = {};
+    if (canEdit("roomNumber")) body.roomNumber = roomNumber;
+    if (canEdit("building")) body.building = building;
+    if (canEdit("capacity")) body.capacity = capacity ? Number(capacity) : null;
+    if (canEdit("notes")) body.notes = notes || null;
+
+    const res = await fetch(`/api/housing/rooms/${room.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setEditing(false);
+    router.refresh();
+  }
+
+  async function handleSaveBill() {
+    setBillSaving(true);
+    setBillError(null);
+    const res = await fetch(`/api/housing/rooms/${room.id}/utility-bill`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month, totalBill: bill ? Number(bill) : 0 }),
+    });
+    const data = await res.json();
+    setBillSaving(false);
+    if (!res.ok) {
+      setBillError(data.error ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    router.refresh();
+  }
+
+  const occupantCount = room.occupants.length;
+  const vacancy = room.capacity != null ? room.capacity - occupantCount : null;
+  const billNum = bill ? Number(bill) : 0;
+  const splitPerPerson = occupantCount > 0 ? Math.max(0, billNum - COMPANY_UTILITY_ALLOWANCE) / occupantCount : 0;
+
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="font-mono text-lg font-extrabold text-brand-700">{room.roomNumber}</span>
+        {vacancy != null && (
+          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${vacancy > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+            {vacancy > 0 ? `ว่าง ${vacancy} ที่` : "เต็ม"}
+          </span>
+        )}
+        <ToggleActiveButton endpoint={`/api/housing/rooms/${room.id}`} isActive={room.isActive} />
+        {canEditAnyField && (
+          <button onClick={() => setEditing((v) => !v)} className="ml-auto rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+            {editing ? "ยกเลิก" : "แก้ไข"}
+          </button>
+        )}
+      </div>
+
+      <p className="mb-2 text-sm text-gray-600">
+        <span className="font-medium text-gray-500">ผู้พัก ({occupantCount}{room.capacity != null ? `/${room.capacity}` : ""}): </span>
+        {room.occupants.length > 0 ? room.occupants.map((o) => o.name).join(", ") : "— ว่าง —"}
+      </p>
+      {room.notes && <p className="mb-2 text-xs text-gray-400">หมายเหตุ: {room.notes}</p>}
+
+      {editing && (
+        <div className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-gray-100 bg-gray-50 p-3 md:grid-cols-4">
+          {canEdit("roomNumber") && (
+            <input value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="เลขห้อง" className="rounded border border-gray-300 px-2 py-1 text-sm" />
+          )}
+          {canEdit("building") && (
+            <select value={building} onChange={(e) => setBuilding(e.target.value as Building)} className="rounded border border-gray-300 px-2 py-1 text-sm">
+              <option value="TAOPOON">ตึกเตาปูน</option>
+              <option value="NEW_BUILDING">ตึกใหม่</option>
+            </select>
+          )}
+          {canEdit("capacity") && (
+            <input type="number" min={0} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="ความจุ" className="rounded border border-gray-300 px-2 py-1 text-sm" />
+          )}
+          {canEdit("notes") && <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="หมายเหตุ" className="rounded border border-gray-300 px-2 py-1 text-sm" />}
+          <button onClick={handleSave} disabled={loading} className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
+            {loading ? "..." : "บันทึก"}
+          </button>
+          {error && <p className="col-span-full text-xs text-red-600">{error}</p>}
+        </div>
+      )}
+
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-amber-800">ค่าน้ำค่าไฟ เดือน</span>
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded border border-gray-300 px-2 py-1 text-xs" />
+        </div>
+        {billLoading ? (
+          <p className="text-xs text-gray-400">กำลังโหลด...</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditBill ? (
+              <>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ยอดบิลจริง (บาท)"
+                  value={bill}
+                  onChange={(e) => setBill(e.target.value)}
+                  className="w-32 rounded border border-gray-300 px-2 py-1 text-xs"
+                />
+                <button onClick={handleSaveBill} disabled={billSaving} className="rounded-full bg-brand-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
+                  {billSaving ? "..." : "บันทึกบิล"}
+                </button>
+              </>
+            ) : (
+              <span className="text-xs text-gray-600">ยอดบิล: {bill ? `${billNum.toLocaleString()} บาท` : "ยังไม่ได้กรอก"}</span>
+            )}
+            <span className="text-xs text-gray-600">
+              บริษัทออก {COMPANY_UTILITY_ALLOWANCE} บาท ส่วนเกินหาร {occupantCount} คน ={" "}
+              <span className="font-bold text-amber-800">{splitPerPerson.toLocaleString(undefined, { maximumFractionDigits: 2 })} บาท/คน</span>
+            </span>
+            {billError && <p className="w-full text-xs text-red-600">{billError}</p>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

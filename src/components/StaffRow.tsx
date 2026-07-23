@@ -11,6 +11,12 @@ interface BranchOption {
   name: string;
 }
 
+interface RoomOption {
+  id: string;
+  roomNumber: string;
+  building: "TAOPOON" | "NEW_BUILDING";
+}
+
 interface Staff {
   id: string;
   name: string;
@@ -26,6 +32,8 @@ interface Staff {
   minDaysOffPerMonth: number;
   notes: string | null;
   allowedBranchIds: string[];
+  roomId: string | null;
+  room: { roomNumber: string } | null;
 }
 
 interface TransferLogEntry {
@@ -57,6 +65,7 @@ const changeFieldLabel: Record<string, string> = {
   notes: "หมายเหตุ",
   isActive: "สถานะการทำงาน",
   allowedBranchIds: "สาขาที่ไปได้เพิ่มเติม",
+  roomId: "ห้องพัก (หอ)",
 };
 
 const actionLabel: Record<ChangeLogEntry["action"], string> = {
@@ -91,18 +100,21 @@ const FIELD_PERMISSION: Record<string, string> = {
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
   notes: "employee.edit.notes",
   allowedBranchIds: "employee.edit.allowedBranches",
+  roomId: "employee.edit.room",
   isActive: "employee.edit.status",
 };
 
 export default function StaffRow({
   staff,
   branches,
+  rooms,
   permissions,
   canViewDetail,
   showResigned,
 }: {
   staff: Staff;
   branches: BranchOption[];
+  rooms: RoomOption[];
   permissions: Record<string, boolean>;
   canViewDetail: boolean;
   showResigned: boolean;
@@ -125,6 +137,7 @@ export default function StaffRow({
   const [minDaysOff, setMinDaysOff] = useState(String(staff.minDaysOffPerMonth));
   const [notes, setNotes] = useState(staff.notes ?? "");
   const [allowedBranches, setAllowedBranches] = useState<string[]>(staff.allowedBranchIds);
+  const [roomId, setRoomId] = useState(staff.roomId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -143,6 +156,7 @@ export default function StaffRow({
   function formatChangeValue(field: string, value: unknown): string {
     if (value === null || value === undefined) return "-";
     if (field === "branchId") return branches.find((b) => b.id === value)?.name ?? String(value);
+    if (field === "roomId") return rooms.find((r) => r.id === value)?.roomNumber ?? String(value);
     if (field === "employeeType") return typeLabel[value as Staff["employeeType"]] ?? String(value);
     if (field === "allowedBranchIds" && Array.isArray(value)) {
       return value.length ? value.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ") : "(ไม่มี)";
@@ -167,6 +181,7 @@ export default function StaffRow({
     if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
     if (canEdit("notes")) body.notes = notes || null;
     if (canEdit("allowedBranchIds")) body.allowedBranchIds = employeeType !== "ROTATING" ? allowedBranches : [];
+    if (canEdit("roomId")) body.roomId = roomId || null;
 
     const res = await fetch(`/api/staff/${staff.id}`, {
       method: "PATCH",
@@ -387,6 +402,16 @@ export default function StaffRow({
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("roomId") && employeeType === "ROTATING" && (
+                <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">ยังไม่ระบุห้องพัก</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.roomNumber} — {r.building === "TAOPOON" ? "ตึกเตาปูน" : "ตึกใหม่"}
+                    </option>
+                  ))}
+                </select>
               )}
               {canEdit("allowedBranchIds") && employeeType !== "ROTATING" && (
                 <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">

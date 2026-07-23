@@ -9,7 +9,13 @@ interface BranchOption {
   name: string;
 }
 
-export default function AddStaffForm({ branches }: { branches: BranchOption[] }) {
+interface RoomOption {
+  id: string;
+  roomNumber: string;
+  building: "TAOPOON" | "NEW_BUILDING";
+}
+
+export default function AddStaffForm({ branches, rooms }: { branches: BranchOption[]; rooms: RoomOption[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -22,6 +28,7 @@ export default function AddStaffForm({ branches }: { branches: BranchOption[] })
   const [minDaysOff, setMinDaysOff] = useState("4");
   const [notes, setNotes] = useState("");
   const [allowedBranches, setAllowedBranches] = useState<string[]>([]);
+  const [roomId, setRoomId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -48,6 +55,7 @@ export default function AddStaffForm({ branches }: { branches: BranchOption[] })
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
         notes: notes || undefined,
         allowedBranchIds: employeeType !== "ROTATING" ? allowedBranches : undefined,
+        roomId: employeeType === "ROTATING" && roomId ? roomId : undefined,
       }),
     });
     const data = await res.json();
@@ -62,6 +70,7 @@ export default function AddStaffForm({ branches }: { branches: BranchOption[] })
     setTransportPerTrip("");
     setNotes("");
     setAllowedBranches([]);
+    setRoomId("");
     router.refresh();
   }
 
@@ -102,6 +111,16 @@ export default function AddStaffForm({ branches }: { branches: BranchOption[] })
         มีรถส่วนตัว
       </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      {employeeType === "ROTATING" && (
+        <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          <option value="">ยังไม่ระบุห้องพัก</option>
+          {rooms.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.roomNumber} — {r.building === "TAOPOON" ? "ตึกเตาปูน" : "ตึกใหม่"}
+            </option>
+          ))}
+        </select>
+      )}
       {employeeType !== "ROTATING" && (
         <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
           <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ (ใช้วิเคราะห์ว่าถ้าสาขาไหนขาดคน ส่งคนนี้ไปแทนได้ไหม)</p>

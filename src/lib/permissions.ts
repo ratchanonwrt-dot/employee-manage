@@ -6,7 +6,7 @@
 export interface PermissionDef {
   key: string;
   label: string;
-  category: "employee" | "branch" | "schedule" | "report" | "factory";
+  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing";
 }
 
 export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
@@ -15,6 +15,7 @@ export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
   schedule: "ตารางเวร",
   report: "รายงาน",
   factory: "โรงงาน",
+  housing: "ที่พักพนักงานสาขา",
 };
 
 export const PERMISSIONS: PermissionDef[] = [
@@ -31,6 +32,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.minDaysOffPerMonth", label: "แก้ไขวันหยุดขั้นต่ำ/เดือน", category: "employee" },
   { key: "employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "employee" },
   { key: "employee.edit.allowedBranches", label: "แก้ไขสาขาที่ไปได้เพิ่มเติม", category: "employee" },
+  { key: "employee.edit.room", label: "ย้ายห้องพัก (หอ)", category: "employee" },
   { key: "employee.edit.status", label: "ลบ/กู้คืนพนักงาน", category: "employee" },
 
   // สาขา
@@ -77,6 +79,15 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "factory" },
   { key: "factory.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "factory" },
   { key: "factory.attendance.edit", label: "บันทึกเวลาทำงาน/OT รายวัน", category: "factory" },
+
+  // ที่พักพนักงานสาขา
+  { key: "housing.room.create", label: "เพิ่มห้องพักใหม่", category: "housing" },
+  { key: "housing.room.edit.roomNumber", label: "แก้ไขเลขห้อง", category: "housing" },
+  { key: "housing.room.edit.building", label: "แก้ไขตึก", category: "housing" },
+  { key: "housing.room.edit.capacity", label: "แก้ไขความจุห้อง", category: "housing" },
+  { key: "housing.room.edit.notes", label: "แก้ไขหมายเหตุห้อง", category: "housing" },
+  { key: "housing.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "housing" },
+  { key: "housing.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "housing" },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
@@ -95,6 +106,7 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
   notes: "employee.edit.notes",
   allowedBranchIds: "employee.edit.allowedBranches",
+  roomId: "employee.edit.room",
   isActive: "employee.edit.status",
 };
 
@@ -131,4 +143,12 @@ export const FACTORY_ROOM_FIELD_PERMISSION: Record<string, string> = {
   capacity: "factory.room.edit.capacity",
   notes: "factory.room.edit.notes",
   isActive: "factory.room.edit.status",
+};
+
+export const STAFF_ROOM_FIELD_PERMISSION: Record<string, string> = {
+  roomNumber: "housing.room.edit.roomNumber",
+  building: "housing.room.edit.building",
+  capacity: "housing.room.edit.capacity",
+  notes: "housing.room.edit.notes",
+  isActive: "housing.room.edit.status",
 };

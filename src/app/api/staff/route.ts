@@ -17,6 +17,7 @@ const schema = z.object({
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
   notes: z.string().optional(),
   allowedBranchIds: z.array(z.string()).optional(), // branches this person can be sent to, beyond their home branch
+  roomId: z.string().optional(), // company dorm room — ROTATING only
 });
 
 export async function POST(req: NextRequest) {
@@ -27,19 +28,25 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
+  const employeeType = parsed.data.employeeType ?? "ROTATING";
+  if (parsed.data.roomId && employeeType !== "ROTATING") {
+    return NextResponse.json({ error: "เฉพาะพนักงานหอ (ROTATING) เท่านั้นที่เข้าพักหอได้" }, { status: 400 });
+  }
+
   const created = await prisma.$transaction(async (tx) => {
     const result = await tx.employee.create({
       data: {
         name: parsed.data.name,
         phone: parsed.data.phone,
         branchId: parsed.data.branchId,
-        employeeType: parsed.data.employeeType ?? "ROTATING",
+        employeeType,
         canWorkAlone: parsed.data.canWorkAlone ?? false,
         hasOwnVehicle: parsed.data.hasOwnVehicle ?? false,
         salary: parsed.data.salary ?? undefined,
         transportPerTrip: parsed.data.transportPerTrip ?? undefined,
         minDaysOffPerMonth: parsed.data.minDaysOffPerMonth ?? 4,
         notes: parsed.data.notes,
+        roomId: parsed.data.roomId,
       },
     });
     if (parsed.data.allowedBranchIds?.length) {

@@ -12,15 +12,16 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
   const showResigned = searchParams.resigned === "1";
   const permissions = await getPermissionMap(role);
 
-  const [staffList, activeCount, resignedCount, branches] = await Promise.all([
+  const [staffList, activeCount, resignedCount, branches, rooms] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: !showResigned },
-      include: { branch: true, allowedBranches: { select: { branchId: true } } },
+      include: { branch: true, allowedBranches: { select: { branchId: true } }, room: { select: { roomNumber: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.employee.count({ where: { isActive: true } }),
     prisma.employee.count({ where: { isActive: false } }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+    prisma.staffRoom.findMany({ where: { isActive: true }, orderBy: { roomNumber: "asc" } }),
   ]);
 
   const counts = {
@@ -49,7 +50,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
         </Link>
       </div>
 
-      {!showResigned && hasPermission(permissions, "employee.create") && <AddStaffForm branches={branches} />}
+      {!showResigned && hasPermission(permissions, "employee.create") && <AddStaffForm branches={branches} rooms={rooms} />}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
@@ -81,6 +82,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
                     allowedBranchIds: s.allowedBranches.map((p) => p.branchId),
                   }}
                   branches={branches}
+                  rooms={rooms}
                   permissions={permissions}
                   canViewDetail={hasPermission(permissions, "report.staffDetail.view")}
                   showResigned={showResigned}
