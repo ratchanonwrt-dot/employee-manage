@@ -14,20 +14,58 @@ const roleLabel: Record<string, string> = {
 };
 
 // Links visible to everyone, regardless of role — every role sees every branch,
-// permissions only gate specific actions.
-const alwaysVisibleLinks = [
-  { href: "/dashboard", label: "ภาพรวม", icon: "📊" },
+// permissions only gate specific actions. Grouped by employee population
+// (branch front-line staff vs. factory workers) so the two parallel systems
+// (rooms/payroll/etc. exist for both) don't read as one flat, ambiguous list.
+const overviewLinks = [{ href: "/dashboard", label: "ภาพรวม", icon: "📊" }];
+
+const branchLinks = [
   { href: "/branches", label: "สาขา", icon: "🏬" },
-  { href: "/staff", label: "พนักงาน", icon: "👥" },
+  { href: "/staff", label: "พนักงานสาขา", icon: "👥" },
+  { href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/today", label: "วันนี้", icon: "☀️" },
   { href: "/calendar", label: "ปฏิทิน", icon: "📅" },
   { href: "/summary", label: "สรุปเดือน", icon: "📋" },
+];
+
+const factoryLinks = [
   { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
   { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
   { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
-  { href: "/housing", label: "ที่พักพนักงานสาขา", icon: "🛏️" },
 ];
+
+interface NavLink {
+  href: string;
+  label: string;
+  icon: string;
+}
+
+function NavGroup({ title, links, pathname }: { title?: string; links: NavLink[]; pathname: string }) {
+  if (links.length === 0) return null;
+  return (
+    <div className="mb-4">
+      {title && <p className="mb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">{title}</p>}
+      <div className="flex flex-col gap-1">
+        {links.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className={clsx(
+              "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+              pathname === link.href
+                ? "bg-brand-600 font-bold text-white shadow-sm"
+                : "font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
+            )}
+          >
+            <span>{link.icon}</span>
+            {link.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Nav({
   role,
@@ -41,10 +79,15 @@ export default function Nav({
   const pathname = usePathname();
   const isMaster = role === "MASTER";
 
-  const links = [
-    ...alwaysVisibleLinks,
+  const branchGroupLinks = [
+    ...branchLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
+  ];
+  const factoryGroupLinks = [
+    ...factoryLinks,
     ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
+  ];
+  const adminLinks = [
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
     ...(isMaster ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];
@@ -61,22 +104,11 @@ export default function Nav({
         <p className="text-xs font-medium text-brand-700">{roleLabel[role] ?? role}</p>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1">
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={clsx(
-              "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-              pathname === link.href
-                ? "bg-brand-600 font-bold text-white shadow-sm"
-                : "font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
-            )}
-          >
-            <span>{link.icon}</span>
-            {link.label}
-          </Link>
-        ))}
+      <nav className="flex flex-1 flex-col overflow-y-auto">
+        <NavGroup links={overviewLinks} pathname={pathname} />
+        <NavGroup title="พนักงานสาขา" links={branchGroupLinks} pathname={pathname} />
+        <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
+        <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
       </nav>
       <button
         onClick={() => signOut({ callbackUrl: "/login" })}
