@@ -1,4 +1,4 @@
-import type { Weekday, ShiftStatus } from "@prisma/client";
+import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 export const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
@@ -6,6 +6,15 @@ export const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "S
  * their weekly pattern says should be OFF. Part-time staff are already paid per day
  * worked, so they don't get this on top. */
 export const OT_RATE_PER_DAY = 500;
+
+/** Flat pay for a PT half-day shift ("กะครึ่งวัน" — เข้า 15:00 ถึงปิดร้าน), used instead
+ * of the employee's normal per-day rate. Not per-employee configurable. */
+export const HALF_DAY_RATE = 400;
+
+export const shiftLengthLabel: Record<ShiftLength, string> = {
+  FULL_DAY: "เต็มวัน",
+  HALF_DAY: "ครึ่งวัน (15:00-ปิดร้าน)",
+};
 
 export const weekdayLabel: Record<Weekday, string> = {
   MON: "จันทร์",
@@ -97,6 +106,7 @@ export function computeCoverage<B extends BranchRequirements & { id: string; nam
 export interface ResolvedShift {
   status: ShiftStatus;
   branchId: string | null;
+  shiftLength: ShiftLength;
   fromOverride: boolean;
 }
 
@@ -107,13 +117,17 @@ export interface ResolvedShift {
  */
 export function resolveForDate(
   date: Date,
-  weeklyByDay: Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>,
-  override?: { status: ShiftStatus; branchId: string | null } | null
+  weeklyByDay: Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength?: ShiftLength }>>,
+  override?: { status: ShiftStatus; branchId: string | null; shiftLength?: ShiftLength } | null
 ): ResolvedShift {
-  if (override) return { status: override.status, branchId: override.branchId, fromOverride: true };
+  if (override) {
+    return { status: override.status, branchId: override.branchId, shiftLength: override.shiftLength ?? "FULL_DAY", fromOverride: true };
+  }
   const pattern = weeklyByDay[getWeekday(date)];
-  if (pattern) return { status: pattern.status, branchId: pattern.branchId, fromOverride: false };
-  return { status: "NOT_SCHEDULED", branchId: null, fromOverride: false };
+  if (pattern) {
+    return { status: pattern.status, branchId: pattern.branchId, shiftLength: pattern.shiftLength ?? "FULL_DAY", fromOverride: false };
+  }
+  return { status: "NOT_SCHEDULED", branchId: null, shiftLength: "FULL_DAY", fromOverride: false };
 }
 
 /** All dates of a month given "YYYY-MM". Dates are UTC-midnight to match @db.Date storage. */

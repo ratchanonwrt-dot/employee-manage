@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
 import { getWeekday, computeCoverage, resolveForDate } from "@/lib/shiftCoverage";
-import type { Weekday, ShiftStatus } from "@prisma/client";
+import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(dateStr: string | null) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
@@ -38,16 +38,16 @@ export async function GET(req: NextRequest) {
   ]);
 
   const overrideByEmployee = new Map(overrides.map((o) => [o.employeeId, o]));
-  const weeklyByEmployee = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
+  const weeklyByEmployee = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>>();
   for (const a of assignments) {
     const m = weeklyByEmployee.get(a.employeeId) ?? {};
-    m[a.day] = { status: a.status, branchId: a.branchId };
+    m[a.day] = { status: a.status, branchId: a.branchId, shiftLength: a.shiftLength };
     weeklyByEmployee.set(a.employeeId, m);
   }
 
   const resolved = employees.map((e) => {
     const r = resolveForDate(date, weeklyByEmployee.get(e.id) ?? {}, overrideByEmployee.get(e.id) ?? null);
-    return { ...e, status: r.status, workBranchId: r.branchId, fromOverride: r.fromOverride };
+    return { ...e, status: r.status, workBranchId: r.branchId, shiftLength: r.shiftLength, fromOverride: r.fromOverride };
   });
 
   const coverage = computeCoverage(
@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
       employeeType: r.employeeType,
       status: r.status,
       branchName: r.workBranchId ? (branchName.get(r.workBranchId) ?? null) : null,
+      shiftLength: r.shiftLength,
       fromOverride: r.fromOverride,
     })),
     available: resolved.filter((r) => r.status === "AVAILABLE").map((r) => r.name),
@@ -95,6 +96,7 @@ const postSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   status: z.enum(["WORKING", "OFF", "AVAILABLE", "NOT_SCHEDULED"]),
   branchId: z.string().nullable().optional(),
+  shiftLength: z.enum(["FULL_DAY", "HALF_DAY"]).optional(),
   note: z.string().optional(),
 });
 
@@ -113,6 +115,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });
   }
   const branchId = parsed.data.status === "WORKING" ? parsed.data.branchId! : null;
+  const shiftLength = parsed.data.status === "WORKING" ? (parsed.data.shiftLength ?? "FULL_DAY") : "FULL_DAY";
+  if (shiftLength === "HALF_DAY" && target.employeeType !== "PART_TIME") {
+    return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
+  }
   const date = parseDate(parsed.data.date)!;
 
   const override = await prisma.dailyShiftOverride.upsert({
@@ -122,12 +128,14 @@ export async function POST(req: NextRequest) {
       date,
       status: parsed.data.status,
       branchId,
+      shiftLength,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },
     update: {
       status: parsed.data.status,
       branchId,
+      shiftLength,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },

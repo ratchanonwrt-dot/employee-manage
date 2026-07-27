@@ -49,6 +49,12 @@ enum ShiftStatus {
   NOT_SCHEDULED // "ไม่เข้ากะ" — PT day not worked
 }
 
+enum ShiftLength {
+  FULL_DAY
+  HALF_DAY // PT-only: เข้า 15:00 ถึงปิดร้าน, paid a flat rate (see HALF_DAY_RATE in shiftCoverage.ts)
+           // instead of the employee's normal day rate. Only meaningful when status = WORKING.
+}
+
 enum FactoryPosition {
   PACKING // แพ็คแป้ง
   MACHINE // นั่งเครื่อง
@@ -81,6 +87,9 @@ model Branch {
   name      String
   address   String?
   phone     String?
+  // Free-text remark, e.g. "บางวันเติมพนักงานกะครึ่งวัน" — informational only, not
+  // read by any scheduling/payroll logic.
+  notes     String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -254,6 +263,7 @@ model WeeklyShiftAssignment {
   status     ShiftStatus @default(NOT_SCHEDULED)
   branchId   String? // set only when status = WORKING
   branch     Branch?     @relation(fields: [branchId], references: [id])
+  shiftLength ShiftLength @default(FULL_DAY)
   updatedAt  DateTime    @updatedAt
 
   @@unique([employeeId, day])
@@ -270,6 +280,7 @@ model DailyShiftOverride {
   status           ShiftStatus
   branchId         String?
   branch           Branch?     @relation(fields: [branchId], references: [id])
+  shiftLength      ShiftLength @default(FULL_DAY)
   note             String?
   recordedByUserId String
   recordedByUser   UserAccount @relation("OverrideRecordedBy", fields: [recordedByUserId], references: [id])

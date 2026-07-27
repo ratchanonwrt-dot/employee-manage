@@ -19,6 +19,7 @@ interface Branch {
   friRequired: number;
   satRequired: number;
   sunRequired: number;
+  notes: string | null;
 }
 
 const DAY_FIELDS = [
@@ -34,7 +35,8 @@ const DAY_FIELDS = [
 export default function BranchRow({ branch, permissions }: { branch: Branch; permissions: Record<string, boolean> }) {
   const router = useRouter();
   const canEdit = (key: string) => hasPermission(permissions, key);
-  const canEditAnyField = DAY_FIELDS.some(([, , key]) => canEdit(key)) || canEdit("branch.edit.canRotate") || canEdit("branch.edit.transportPerTrip");
+  const canEditAnyField =
+    DAY_FIELDS.some(([, , key]) => canEdit(key)) || canEdit("branch.edit.canRotate") || canEdit("branch.edit.transportPerTrip") || canEdit("branch.edit.notes");
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState({
     monRequired: branch.monRequired,
@@ -47,6 +49,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   });
   const [canRotate, setCanRotate] = useState(branch.canRotate);
   const [transportPerTrip, setTransportPerTrip] = useState(branch.transportPerTrip != null ? String(branch.transportPerTrip) : "");
+  const [notes, setNotes] = useState(branch.notes ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +62,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
     }
     if (canEdit("branch.edit.canRotate")) body.canRotate = canRotate;
     if (canEdit("branch.edit.transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
+    if (canEdit("branch.edit.notes")) body.notes = notes || null;
 
     const res = await fetch(`/api/branches/${branch.id}`, {
       method: "PATCH",
@@ -78,7 +82,19 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   return (
     <tr className="border-t border-gray-100 hover:bg-gray-50">
       <td className="px-3 py-2 font-mono font-bold text-brand-700">{branch.code}</td>
-      <td className="px-3 py-2 font-bold text-gray-800">{branch.name}</td>
+      <td className="px-3 py-2 font-bold text-gray-800">
+        {branch.name}
+        {editing && canEdit("branch.edit.notes") ? (
+          <input
+            placeholder="หมายเหตุ เช่น บางวันเติมพนักงานกะครึ่งวัน"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="mt-1 w-48 rounded border border-gray-300 px-1.5 py-1 text-xs font-normal"
+          />
+        ) : (
+          branch.notes && <p className="mt-0.5 text-xs font-normal italic text-gray-400">{branch.notes}</p>
+        )}
+      </td>
       {DAY_FIELDS.map(([field, , key]) =>
         editing && canEdit(key) ? (
           <td key={field} className="px-1 py-2">

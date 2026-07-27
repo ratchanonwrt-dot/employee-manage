@@ -50,6 +50,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "branch.edit.phone", label: "แก้ไขเบอร์โทรสาขา", category: "branch" },
   { key: "branch.edit.status", label: "เปิด/ปิดใช้งานสาขา", category: "branch" },
   { key: "branch.edit.transportPerTrip", label: "แก้ไขค่ารถ/เที่ยว (ของสาขา)", category: "branch" },
+  { key: "branch.edit.notes", label: "แก้ไขหมายเหตุสาขา", category: "branch" },
 
   // ตารางเวร
   { key: "shift.edit", label: "แก้ไขตารางเวรประจำสัปดาห์", category: "schedule" },
@@ -124,6 +125,7 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   phone: "branch.edit.phone",
   isActive: "branch.edit.status",
   transportPerTrip: "branch.edit.transportPerTrip",
+  notes: "branch.edit.notes",
 };
 
 export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {

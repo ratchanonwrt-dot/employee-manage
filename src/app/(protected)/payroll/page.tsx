@@ -12,6 +12,7 @@ interface PayrollRow {
   rangeWorkDays: number;
   rangeOffDays: number;
   otDays: number;
+  halfDays: number;
   basePay: number;
   otPay: number;
   transportTotal: number;
@@ -76,7 +77,7 @@ export default function PayrollPage() {
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">คำนวณเงินเดือน/ค่าแรง</h1>
       <p className="mb-4 text-sm text-gray-500">
-        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน · บวกค่ารถ (เฉพาะพนักงานหอ) · หักค่าน้ำค่าไฟห้องพัก (เฉพาะพนักงานหอที่มีห้อง)
+        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ) · บวกค่ารถ (เฉพาะพนักงานหอ) · หักค่าน้ำค่าไฟห้องพัก (เฉพาะพนักงานหอที่มีห้อง)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -178,6 +179,9 @@ export default function PayrollPage() {
                     </td>
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
                       {r.rangeWorkDays}/{r.monthlyWorkDays}
+                      {r.halfDays > 0 && (
+                        <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-center">
                       {r.otDays > 0 ? (

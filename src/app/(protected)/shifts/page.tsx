@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
+type ShiftLength = "FULL_DAY" | "HALF_DAY";
 
 const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const dayLabel: Record<Weekday, string> = {
@@ -31,6 +32,7 @@ interface Assignment {
   day: Weekday;
   status: ShiftStatus;
   branchId: string | null;
+  shiftLength: ShiftLength;
 }
 
 interface CoverageCell {
@@ -46,7 +48,7 @@ const typeShort: Record<StaffItem["employeeType"], string> = { ROTATING: "1", FI
 
 function cellValue(a: Assignment | undefined): string {
   if (!a || a.status === "NOT_SCHEDULED") return "NOT_SCHEDULED";
-  if (a.status === "WORKING") return `B:${a.branchId}`;
+  if (a.status === "WORKING") return a.shiftLength === "HALF_DAY" ? `H:${a.branchId}` : `B:${a.branchId}`;
   return a.status;
 }
 
@@ -54,11 +56,13 @@ function cellClass(a: Assignment | undefined): string {
   if (!a || a.status === "NOT_SCHEDULED") return "bg-gray-50 text-gray-400";
   if (a.status === "OFF") return "bg-gray-300 font-bold text-gray-700";
   if (a.status === "AVAILABLE") return "bg-yellow-100 font-bold text-yellow-800";
+  if (a.status === "WORKING" && a.shiftLength === "HALF_DAY") return "bg-teal-100 font-bold text-teal-800";
   return "bg-green-100 font-bold text-green-800";
 }
 
 const LEGEND = [
   { label: "มีงาน (ชื่อสาขา)", cls: "bg-green-100 text-green-800" },
+  { label: "PT ครึ่งวัน (15:00-ปิดร้าน)", cls: "bg-teal-100 text-teal-800" },
   { label: "หยุด", cls: "bg-gray-300 text-gray-700" },
   { label: "ว่าง เรียกได้", cls: "bg-yellow-100 text-yellow-800" },
   { label: "ไม่เข้ากะ", cls: "bg-gray-50 text-gray-400 border border-gray-200" },
@@ -100,9 +104,14 @@ export default function ShiftsPage() {
   async function setCell(s: StaffItem, day: Weekday, value: string) {
     let status: ShiftStatus;
     let branchId: string | null = null;
+    let shiftLength: ShiftLength = "FULL_DAY";
     if (value.startsWith("B:")) {
       status = "WORKING";
       branchId = value.slice(2);
+    } else if (value.startsWith("H:")) {
+      status = "WORKING";
+      branchId = value.slice(2);
+      shiftLength = "HALF_DAY";
     } else {
       status = value as ShiftStatus;
     }
@@ -112,7 +121,7 @@ export default function ShiftsPage() {
     const res = await fetch("/api/shifts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ staffId: s.id, day, status, branchId }),
+      body: JSON.stringify({ staffId: s.id, day, status, branchId, shiftLength }),
     });
     setSavingKey(null);
     if (!res.ok) {
@@ -123,7 +132,7 @@ export default function ShiftsPage() {
     // Update locally, then refresh coverage from server
     setAssignments((prev) => {
       const next = prev.filter((a) => !(a.staffId === s.id && a.day === day));
-      next.push({ staffId: s.id, day, status, branchId });
+      next.push({ staffId: s.id, day, status, branchId, shiftLength });
       return next;
     });
     const fresh = await fetch("/api/shifts").then((r) => r.json());
@@ -199,6 +208,12 @@ export default function ShiftsPage() {
                             {b.name}
                           </option>
                         ))}
+                        {s.employeeType === "PART_TIME" &&
+                          optionsFor(s).map((b) => (
+                            <option key={`half-${b.id}`} value={`H:${b.id}`}>
+                              {b.name} (ครึ่งวัน 15:00-ปิด)
+                            </option>
+                          ))}
                       </select>
                     </td>
                   );

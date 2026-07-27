@@ -4,10 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 
+type ShiftLength = "FULL_DAY" | "HALF_DAY";
+
 interface Cell {
   date: string;
   status: ShiftStatus;
   branchName: string | null;
+  shiftLength: ShiftLength;
   fromOverride: boolean;
 }
 
@@ -38,8 +41,10 @@ const typeShort: Record<Row["employeeType"], string> = { ROTATING: "1", FIXED: "
 
 function cellDisplay(c: Cell): { text: string; cls: string } {
   if (c.status === "WORKING") {
-    // Compact: first 3 chars of branch name
-    return { text: (c.branchName ?? "?").slice(0, 3), cls: "bg-green-100 font-bold text-green-800" };
+    // Compact: first 3 chars of branch name; half-day PT shifts get a "½" marker + a distinct color.
+    const text = (c.branchName ?? "?").slice(0, 3) + (c.shiftLength === "HALF_DAY" ? "½" : "");
+    const cls = c.shiftLength === "HALF_DAY" ? "bg-teal-100 font-bold text-teal-800" : "bg-green-100 font-bold text-green-800";
+    return { text, cls };
   }
   if (c.status === "OFF") return { text: "หยุด", cls: "bg-gray-300 font-bold text-gray-600" };
   if (c.status === "AVAILABLE") return { text: "ว่าง", cls: "bg-yellow-100 font-bold text-yellow-800" };
@@ -138,7 +143,11 @@ export default function CalendarPage() {
                     {r.cells.map((c) => {
                       const d = cellDisplay(c);
                       return (
-                        <td key={c.date} title={c.branchName ?? undefined} className={`px-1 py-1 text-center ${d.cls} ${c.fromOverride ? "ring-2 ring-purple-400" : ""}`}>
+                        <td
+                          key={c.date}
+                          title={c.branchName ? `${c.branchName}${c.shiftLength === "HALF_DAY" ? " (ครึ่งวัน 15:00-ปิดร้าน)" : ""}` : undefined}
+                          className={`px-1 py-1 text-center ${d.cls} ${c.fromOverride ? "ring-2 ring-purple-400" : ""}`}
+                        >
                           {d.text}
                         </td>
                       );

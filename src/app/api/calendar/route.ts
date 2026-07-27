@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { getWeekday, requiredFor, resolveForDate, datesOfMonth, dateKey } from "@/lib/shiftCoverage";
-import type { Weekday, ShiftStatus } from "@prisma/client";
+import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
   const staff = await requireStaff();
@@ -28,10 +28,10 @@ export async function GET(req: NextRequest) {
     prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
   ]);
 
-  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
+  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>>();
   for (const a of assignments) {
     const m = weeklyByStaff.get(a.employeeId) ?? {};
-    m[a.day] = { status: a.status, branchId: a.branchId };
+    m[a.day] = { status: a.status, branchId: a.branchId, shiftLength: a.shiftLength };
     weeklyByStaff.set(a.employeeId, m);
   }
   const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
         date: dateKey(d),
         status: r.status,
         branchName: r.branchId ? (branchById.get(r.branchId)?.name ?? null) : null,
+        shiftLength: r.shiftLength,
         fromOverride: r.fromOverride,
       };
     });

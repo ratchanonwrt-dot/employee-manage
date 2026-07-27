@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
+type ShiftLength = "FULL_DAY" | "HALF_DAY";
 
 interface CoverageCell {
   branchId: string;
@@ -20,6 +21,7 @@ interface StaffToday {
   employeeType: "ROTATING" | "FIXED" | "PART_TIME";
   status: ShiftStatus;
   branchName: string | null;
+  shiftLength: ShiftLength;
   fromOverride: boolean;
 }
 
@@ -81,16 +83,21 @@ export default function TodayPage() {
     setError(null);
     let status: ShiftStatus;
     let branchId: string | null = null;
+    let shiftLength: ShiftLength = "FULL_DAY";
     if (overrideValue.startsWith("B:")) {
       status = "WORKING";
       branchId = overrideValue.slice(2);
+    } else if (overrideValue.startsWith("H:")) {
+      status = "WORKING";
+      branchId = overrideValue.slice(2);
+      shiftLength = "HALF_DAY";
     } else {
       status = overrideValue as ShiftStatus;
     }
     const res = await fetch("/api/today", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ staffId, date, status, branchId, note: overrideNote || undefined }),
+      body: JSON.stringify({ staffId, date, status, branchId, shiftLength, note: overrideNote || undefined }),
     });
     if (!res.ok) {
       const data = await res.json();
@@ -209,7 +216,10 @@ export default function TodayPage() {
                       <td className="px-4 py-2 font-bold text-gray-800">{s.name}</td>
                       <td className="px-4 py-2">
                         {s.status === "WORKING" ? (
-                          <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">{s.branchName}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${s.shiftLength === "HALF_DAY" ? "bg-teal-100 text-teal-800" : "bg-green-100 text-green-800"}`}>
+                            {s.branchName}
+                            {s.shiftLength === "HALF_DAY" && " (ครึ่งวัน 15:00-ปิด)"}
+                          </span>
                         ) : s.status === "OFF" ? (
                           <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">{statusLabel[s.status]}</span>
                         ) : s.status === "AVAILABLE" ? (
@@ -233,6 +243,10 @@ export default function TodayPage() {
                               {branches.map((b) => (
                                 <option key={b.id} value={`B:${b.id}`}>{b.name}</option>
                               ))}
+                              {s.employeeType === "PART_TIME" &&
+                                branches.map((b) => (
+                                  <option key={`half-${b.id}`} value={`H:${b.id}`}>{b.name} (ครึ่งวัน 15:00-ปิด)</option>
+                                ))}
                             </select>
                             <input
                               placeholder="เหตุผล"

@@ -10,6 +10,7 @@ const schema = z.object({
   name: z.string().min(1),
   address: z.string().optional(),
   phone: z.string().optional(),
+  notes: z.string().optional(),
   canRotate: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   monRequired: requirement.optional(),

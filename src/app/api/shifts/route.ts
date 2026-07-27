@@ -40,7 +40,7 @@ export async function GET() {
       allowedBranchIds: e.allowedBranches.map((p) => p.branchId),
     })),
     branches: branches.map((b) => ({ id: b.id, code: b.code, name: b.name, canRotate: b.canRotate })),
-    assignments: assignments.map((a) => ({ staffId: a.employeeId, day: a.day, status: a.status, branchId: a.branchId })),
+    assignments: assignments.map((a) => ({ staffId: a.employeeId, day: a.day, status: a.status, branchId: a.branchId, shiftLength: a.shiftLength })),
     coverage,
   });
 }
@@ -50,6 +50,7 @@ const postSchema = z.object({
   day: z.enum(["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]),
   status: z.enum(["WORKING", "OFF", "AVAILABLE", "NOT_SCHEDULED"]),
   branchId: z.string().nullable().optional(),
+  shiftLength: z.enum(["FULL_DAY", "HALF_DAY"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -67,6 +68,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });
   }
   const branchId = parsed.data.status === "WORKING" ? parsed.data.branchId! : null;
+  const shiftLength = parsed.data.status === "WORKING" ? (parsed.data.shiftLength ?? "FULL_DAY") : "FULL_DAY";
+  if (shiftLength === "HALF_DAY" && target.employeeType !== "PART_TIME") {
+    return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
+  }
 
   if (branchId) {
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
@@ -89,8 +94,8 @@ export async function POST(req: NextRequest) {
 
   const assignment = await prisma.weeklyShiftAssignment.upsert({
     where: { employeeId_day: { employeeId: parsed.data.staffId, day: parsed.data.day } },
-    create: { employeeId: parsed.data.staffId, day: parsed.data.day, status: parsed.data.status, branchId },
-    update: { status: parsed.data.status, branchId },
+    create: { employeeId: parsed.data.staffId, day: parsed.data.day, status: parsed.data.status, branchId, shiftLength },
+    update: { status: parsed.data.status, branchId, shiftLength },
   });
 
   return NextResponse.json({ ok: true, assignment });

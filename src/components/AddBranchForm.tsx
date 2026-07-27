@@ -9,6 +9,7 @@ export default function AddBranchForm() {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +20,7 @@ export default function AddBranchForm() {
     const res = await fetch("/api/branches", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, name, address, phone }),
+      body: JSON.stringify({ code, name, address, phone, notes: notes || undefined }),
     });
     const data = await res.json();
     setLoading(false);
@@ -31,6 +32,7 @@ export default function AddBranchForm() {
     setName("");
     setAddress("");
     setPhone("");
+    setNotes("");
     router.refresh();
   }
 
@@ -61,6 +63,12 @@ export default function AddBranchForm() {
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
+      <input
+        placeholder="หมายเหตุ เช่น บางวันเติมพนักงานกะครึ่งวัน"
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2"
       />
       <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
         {loading ? "กำลังเพิ่ม..." : "เพิ่มสาขา"}

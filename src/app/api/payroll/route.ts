@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
-import { datesOfMonth, dateKey, resolveForDate, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
-import type { Weekday, ShiftStatus } from "@prisma/client";
+import { datesOfMonth, dateKey, resolveForDate, OT_RATE_PER_DAY, HALF_DAY_RATE } from "@/lib/shiftCoverage";
+import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -51,10 +51,10 @@ export async function GET(req: NextRequest) {
     prisma.staffRoomUtilityBill.findMany({ where: { month } }),
   ]);
 
-  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null }>>>();
+  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>>();
   for (const a of assignments) {
     const m = weeklyByStaff.get(a.employeeId) ?? {};
-    m[a.day] = { status: a.status, branchId: a.branchId };
+    m[a.day] = { status: a.status, branchId: a.branchId, shiftLength: a.shiftLength };
     weeklyByStaff.set(a.employeeId, m);
   }
   const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
     let rangeWorkDays = 0;
     let rangeOffDays = 0;
     let otDays = 0;
+    let halfDays = 0;
     let transportTotal = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
@@ -82,6 +83,7 @@ export async function GET(req: NextRequest) {
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {
         rangeWorkDays++;
+        if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
         const branch = actual.branchId ? branchById.get(actual.branchId) : null;
         if (s.employeeType === "ROTATING" && branch?.transportPerTrip != null) {
           transportTotal += Number(branch.transportPerTrip) * 2;
@@ -98,7 +100,9 @@ export async function GET(req: NextRequest) {
     const salary = s.salary != null ? Number(s.salary) : 0;
     let basePay: number;
     if (s.employeeType === "PART_TIME") {
-      basePay = salary * rangeWorkDays; // salary field = day/shift rate for PT
+      // salary field = full-day rate; half-day shifts ("เข้า 15:00 ถึงปิดร้าน") pay a flat rate instead.
+      const fullDays = rangeWorkDays - halfDays;
+      basePay = salary * fullDays + HALF_DAY_RATE * halfDays;
     } else {
       basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
     }
@@ -128,6 +132,7 @@ export async function GET(req: NextRequest) {
       rangeWorkDays,
       rangeOffDays,
       otDays,
+      halfDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay,
       transportTotal,
