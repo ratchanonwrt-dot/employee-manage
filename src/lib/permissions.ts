@@ -6,7 +6,7 @@
 export interface PermissionDef {
   key: string;
   label: string;
-  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing";
+  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing" | "payroll";
 }
 
 export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
@@ -16,6 +16,7 @@ export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
   report: "รายงาน",
   factory: "โรงงาน",
   housing: "ที่พักพนักงานสาขา",
+  payroll: "การจ่ายเงินเดือน",
 };
 
 export const PERMISSIONS: PermissionDef[] = [
@@ -33,6 +34,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "employee" },
   { key: "employee.edit.allowedBranches", label: "แก้ไขสาขาที่ไปได้เพิ่มเติม", category: "employee" },
   { key: "employee.edit.room", label: "ย้ายห้องพัก (หอ)", category: "employee" },
+  { key: "employee.edit.bankAccount", label: "แก้ไขบัญชีธนาคารพนักงาน", category: "employee" },
   { key: "employee.edit.status", label: "ลบ/กู้คืนพนักงาน", category: "employee" },
 
   // สาขา
@@ -89,6 +91,10 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "housing.room.edit.notes", label: "แก้ไขหมายเหตุห้อง", category: "housing" },
   { key: "housing.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "housing" },
   { key: "housing.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "housing" },
+
+  // การจ่ายเงินเดือน
+  { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },
+  { key: "payroll.period.close", label: "ปิดรอบจ่ายเงินเดือน + Export (ล็อกยอดถาวร)", category: "payroll" },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
@@ -108,6 +114,9 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   notes: "employee.edit.notes",
   allowedBranchIds: "employee.edit.allowedBranches",
   roomId: "employee.edit.room",
+  bankName: "employee.edit.bankAccount",
+  bankAccountNumber: "employee.edit.bankAccount",
+  bankAccountName: "employee.edit.bankAccount",
   isActive: "employee.edit.status",
 };
 

@@ -140,3 +140,9 @@ export function datesOfMonth(month: string): Date[] {
 export function dateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+/** The 7 dates Monday..Sunday starting at mondayISO ("YYYY-MM-DD", must be a Monday). */
+export function datesOfWeek(mondayISO: string): Date[] {
+  const start = new Date(`${mondayISO}T00:00:00.000Z`);
+  return Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * 86400000));
+}

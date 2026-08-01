@@ -34,6 +34,9 @@ interface Staff {
   allowedBranchIds: string[];
   roomId: string | null;
   room: { roomNumber: string } | null;
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
 }
 
 interface TransferLogEntry {
@@ -66,6 +69,9 @@ const changeFieldLabel: Record<string, string> = {
   isActive: "สถานะการทำงาน",
   allowedBranchIds: "สาขาที่ไปได้เพิ่มเติม",
   roomId: "ห้องพัก (หอ)",
+  bankName: "ธนาคาร",
+  bankAccountNumber: "เลขบัญชี",
+  bankAccountName: "ชื่อบัญชี",
 };
 
 const actionLabel: Record<ChangeLogEntry["action"], string> = {
@@ -101,6 +107,9 @@ const FIELD_PERMISSION: Record<string, string> = {
   notes: "employee.edit.notes",
   allowedBranchIds: "employee.edit.allowedBranches",
   roomId: "employee.edit.room",
+  bankName: "employee.edit.bankAccount",
+  bankAccountNumber: "employee.edit.bankAccount",
+  bankAccountName: "employee.edit.bankAccount",
   isActive: "employee.edit.status",
 };
 
@@ -138,6 +147,9 @@ export default function StaffRow({
   const [notes, setNotes] = useState(staff.notes ?? "");
   const [allowedBranches, setAllowedBranches] = useState<string[]>(staff.allowedBranchIds);
   const [roomId, setRoomId] = useState(staff.roomId ?? "");
+  const [bankName, setBankName] = useState(staff.bankName ?? "");
+  const [bankAccountNumber, setBankAccountNumber] = useState(staff.bankAccountNumber ?? "");
+  const [bankAccountName, setBankAccountName] = useState(staff.bankAccountName ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -182,6 +194,9 @@ export default function StaffRow({
     if (canEdit("notes")) body.notes = notes || null;
     if (canEdit("allowedBranchIds")) body.allowedBranchIds = employeeType !== "ROTATING" ? allowedBranches : [];
     if (canEdit("roomId")) body.roomId = roomId || null;
+    if (canEdit("bankName")) body.bankName = bankName || null;
+    if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
+    if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
 
     const res = await fetch(`/api/staff/${staff.id}`, {
       method: "PATCH",
@@ -402,6 +417,15 @@ export default function StaffRow({
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankName") && (
+                <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankAccountNumber") && (
+                <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankAccountName") && (
+                <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
               {canEdit("roomId") && employeeType === "ROTATING" && (
                 <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">

@@ -79,6 +79,12 @@ enum StaffRoomBuilding {
   NEW_BUILDING // ตึกใหม่
 }
 
+enum PayrollPeriodType {
+  BRANCH_PERIOD_1 // days 1-15, paid the 20th of the same month — no transport line
+  BRANCH_PERIOD_2 // day 16-end, paid the 5th of next month — carries utility deduction + next-month transport advance
+  PART_TIME_WEEKLY // Mon-Sun, paid the following Monday — may cross a calendar-month boundary
+}
+
 // ---------- Models ----------
 
 model Branch {
@@ -114,6 +120,7 @@ model Branch {
   weeklyAssignments   WeeklyShiftAssignment[]
   dailyOverrides      DailyShiftOverride[]
   allowedForEmployees EmployeeAllowedBranch[]
+  periodConfirmations BranchPeriodConfirmation[]
 
   @@map("branches")
 }
@@ -137,6 +144,8 @@ model UserAccount {
   employeeChangesMade        EmployeeChangeLog[]        @relation("EmployeeChangeRecordedBy")
   factoryEmployeeChangesMade FactoryEmployeeChangeLog[] @relation("FactoryEmployeeChangeRecordedBy")
   factoryAttendanceRecorded  FactoryDailyAttendance[]   @relation("FactoryAttendanceRecordedBy")
+  payrollRunsClosed          PayrollRun[]               @relation("PayrollRunClosedBy")
+  branchPeriodConfirmations  BranchPeriodConfirmation[] @relation("BranchPeriodConfirmedBy")
 
   @@map("user_accounts")
 }
@@ -185,6 +194,11 @@ model Employee {
   minDaysOffPerMonth Int          @default(4) // Thai labor-law floor, editable per person
   notes              String?
 
+  // Bank details for the payroll CSV export — not used by any scheduling logic.
+  bankName          String?
+  bankAccountNumber String?
+  bankAccountName   String? // in case it differs from the employee's registered name
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -194,6 +208,7 @@ model Employee {
   dailyOverrides    DailyShiftOverride[]    @relation("EmployeeOverride")
   allowedBranches   EmployeeAllowedBranch[]
   changeLogs        EmployeeChangeLog[]
+  payrollRunLines   PayrollRunLine[]
 
   @@index([branchId])
   @@map("employees")
@@ -426,4 +441,80 @@ model StaffRoomUtilityBill {
 
   @@unique([roomId, month])
   @@map("staff_room_utility_bills")
+}
+
+// ---------- Payroll periods ----------
+// Semi-monthly branch-staff pay cycle + weekly PT pay cycle + a "close period"
+// mechanism that freezes numbers permanently, plus the cross-check step that
+// gates HR's close on every branch's Manager sign-off.
+
+// A frozen/closed payroll period ("ปิดรอบ"). Snapshots exactly what was
+// computed and paid so later edits to WeeklyShiftAssignment/DailyShiftOverride
+// for dates inside this period can never change what was already recorded as
+// paid. Once a row exists for (periodType, periodStart), every route reads
+// from here instead of recomputing live.
+model PayrollRun {
+  id          String            @id @default(cuid())
+  periodType  PayrollPeriodType
+  periodStart DateTime          @db.Date
+  periodEnd   DateTime          @db.Date
+  payDate     DateTime          @db.Date
+  transportAdvanceMonth String? // "YYYY-MM"; only set on BRANCH_PERIOD_2 runs
+  otRate      Decimal           @db.Decimal(10, 2) // snapshot of OT_RATE_PER_DAY at close time
+  note        String?
+
+  closedByUserId String
+  closedByUser   UserAccount @relation("PayrollRunClosedBy", fields: [closedByUserId], references: [id])
+  closedAt       DateTime    @default(now())
+
+  lines PayrollRunLine[]
+
+  @@unique([periodType, periodStart])
+  @@map("payroll_runs")
+}
+
+// One frozen row per employee in a closed PayrollRun. Includes a name/type
+// snapshot so this never needs to re-read Employee/schedule data to redisplay.
+model PayrollRunLine {
+  id           String     @id @default(cuid())
+  payrollRunId String
+  payrollRun   PayrollRun @relation(fields: [payrollRunId], references: [id])
+  employeeId   String
+  employee     Employee   @relation(fields: [employeeId], references: [id])
+  employeeName String
+  employeeType EmployeeType
+
+  salary           Decimal @db.Decimal(10, 2)
+  monthlyWorkDays  Int // 0 for PART_TIME_WEEKLY
+  rangeWorkDays    Int
+  rangeOffDays     Int
+  otDays           Int // 0 for PART_TIME_WEEKLY
+  halfDays         Int
+  basePay          Decimal @db.Decimal(10, 2)
+  otPay            Decimal @db.Decimal(10, 2)
+  transportTotal   Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only: next-month advance; else 0
+  utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
+  totalPay         Decimal @db.Decimal(10, 2)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId])
+  @@map("payroll_run_lines")
+}
+
+// Cross-check: a Manager-tier confirmation that one branch's attendance data
+// for one period is correct. HR's close action is hard-blocked until every
+// active Branch has a row here for the period being closed.
+model BranchPeriodConfirmation {
+  id                String            @id @default(cuid())
+  branchId          String
+  branch            Branch            @relation(fields: [branchId], references: [id])
+  periodType        PayrollPeriodType
+  periodStart       DateTime          @db.Date
+  confirmedByUserId String
+  confirmedByUser   UserAccount       @relation("BranchPeriodConfirmedBy", fields: [confirmedByUserId], references: [id])
+  confirmedAt       DateTime          @default(now())
+  note              String?
+
+  @@unique([branchId, periodType, periodStart])
+  @@map("branch_period_confirmations")
 }

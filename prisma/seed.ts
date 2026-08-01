@@ -70,11 +70,21 @@ async function main() {
     HR: true,
     OFFICER: false,
   };
+  // Per-key overrides for keys where the blanket role default would defeat the
+  // point of the key (e.g. payroll separation of duties: the person who
+  // confirms a branch's data shouldn't also be the one closing the period).
+  // Only applied on first-seed (create); re-running never clobbers a value an
+  // admin already changed via the Permission Matrix, same as the blanket path.
+  const roleOverrides: Partial<Record<string, Partial<Record<keyof typeof roleDefaults, boolean>>>> = {
+    "payroll.branchReview.confirm": { MANAGER: true, SUPERVISOR: true, HR: false },
+    "payroll.period.close": { MANAGER: false, SUPERVISOR: false, HR: true },
+  };
   for (const role of Object.keys(roleDefaults) as (keyof typeof roleDefaults)[]) {
     for (const perm of PERMISSIONS) {
+      const allowed = roleOverrides[perm.key]?.[role] ?? roleDefaults[role];
       await prisma.rolePermission.upsert({
         where: { role_key: { role, key: perm.key } },
-        create: { role, key: perm.key, allowed: roleDefaults[role] },
+        create: { role, key: perm.key, allowed },
         update: {},
       });
     }

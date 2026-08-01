@@ -1,0 +1,213 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import clsx from "clsx";
+import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/PayrollResultsTable";
+import ClosePeriodButton from "@/components/ClosePeriodButton";
+
+type Mode = "period1" | "period2" | "custom";
+
+interface BranchConfirmationRow {
+  branchId: string;
+  code: string;
+  name: string;
+  confirmed: boolean;
+  confirmedByName: string | null;
+}
+
+function currentMonth() {
+  return new Date().toISOString().slice(0, 7);
+}
+function daysInMonth(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+export default function PayrollClient({ canClose }: { canClose: boolean }) {
+  const [mode, setMode] = useState<Mode>("period1");
+  const [month, setMonth] = useState(currentMonth());
+  const [startDay, setStartDay] = useState(1);
+  const [endDay, setEndDay] = useState(7);
+  const [rows, setRows] = useState<PayrollDisplayRow[]>([]);
+  const [otRate, setOtRate] = useState(500);
+  const [closed, setClosed] = useState(false);
+  const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
+  const [closedAt, setClosedAt] = useState<string | null>(null);
+  const [closedByName, setClosedByName] = useState<string | null>(null);
+  const [transportAdvanceMonth, setTransportAdvanceMonth] = useState<string | null>(null);
+  const [missingBankDetails, setMissingBankDetails] = useState<string[]>([]);
+  const [confirmations, setConfirmations] = useState<{ rows: BranchConfirmationRow[]; allConfirmed: boolean } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const totalMonthDays = daysInMonth(month);
+  const periodType = mode === "period1" ? "BRANCH_PERIOD_1" : mode === "period2" ? "BRANCH_PERIOD_2" : null;
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const url =
+      mode === "custom"
+        ? `/api/payroll?start=${month}-${pad(startDay)}&end=${month}-${pad(Math.min(endDay, totalMonthDays))}`
+        : `/api/payroll?periodType=${periodType}&month=${month}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (res.ok) {
+      setRows(data.rows);
+      setOtRate(data.otRate ?? 500);
+      setClosed(data.closed ?? false);
+      setPayrollRunId(data.payrollRunId ?? null);
+      setClosedAt(data.closedAt ?? null);
+      setClosedByName(data.closedByName ?? null);
+      setTransportAdvanceMonth(data.transportAdvanceMonth ?? null);
+    } else {
+      setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
+      setRows([]);
+    }
+    setLoading(false);
+  }, [mode, month, startDay, endDay, totalMonthDays, periodType]);
+
+  const loadConfirmations = useCallback(async () => {
+    if (!periodType) {
+      setConfirmations(null);
+      return;
+    }
+    const res = await fetch(`/api/payroll/branch-confirmations?periodType=${periodType}&month=${month}`);
+    const data = await res.json();
+    if (res.ok) setConfirmations({ rows: data.rows, allConfirmed: data.allConfirmed });
+  }, [periodType, month]);
+
+  useEffect(() => {
+    load();
+    loadConfirmations();
+  }, [load, loadConfirmations]);
+
+  useEffect(() => {
+    if (!closed || !payrollRunId) {
+      setMissingBankDetails([]);
+      return;
+    }
+    fetch(`/api/payroll/periods/${payrollRunId}`)
+      .then((r) => r.json())
+      .then((data) => setMissingBankDetails(data.missingBankDetails ?? []));
+  }, [closed, payrollRunId]);
+
+  function preset(s: number, e: number) {
+    setStartDay(s);
+    setEndDay(e);
+  }
+
+  const confirmedCount = confirmations?.rows.filter((r) => r.confirmed).length ?? 0;
+  const totalBranches = confirmations?.rows.length ?? 0;
+  const allConfirmed = confirmations?.allConfirmed ?? false;
+
+  return (
+    <div>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">คำนวณเงินเดือน/ค่าแรง (พนักงานสาขา)</h1>
+      <p className="mb-4 text-sm text-gray-500">
+        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ)
+      </p>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button onClick={() => setMode("period1")} className={clsx("rounded-full px-4 py-2 text-sm font-bold", mode === "period1" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+          งวดที่ 1 (1-15) จ่าย 20
+        </button>
+        <button onClick={() => setMode("period2")} className={clsx("rounded-full px-4 py-2 text-sm font-bold", mode === "period2" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+          งวดที่ 2 (16-สิ้นเดือน) จ่าย 5 เดือนถัดไป
+        </button>
+        <button onClick={() => setMode("custom")} className={clsx("rounded-full px-4 py-2 text-sm font-bold", mode === "custom" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+          กำหนดเอง
+        </button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="text-sm font-bold text-gray-700">เดือน</label>
+        <input
+          type="month"
+          value={month}
+          onChange={(e) => setMonth(e.target.value)}
+          className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
+        />
+
+        {mode === "custom" && (
+          <>
+            <div className="flex gap-1">
+              <button onClick={() => preset(1, 7)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === 7 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+                1-7
+              </button>
+              <button onClick={() => preset(1, 15)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === 15 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+                1-15
+              </button>
+              <button onClick={() => preset(16, 30)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 16 && endDay === 30 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+                16-30
+              </button>
+              <button
+                onClick={() => preset(1, totalMonthDays)}
+                className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === totalMonthDays ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}
+              >
+                เต็มเดือน
+              </button>
+            </div>
+            <div className="flex items-center gap-1 text-sm">
+              <span className="font-medium text-gray-500">กำหนดเอง:</span>
+              <input type="number" min={1} max={totalMonthDays} value={startDay} onChange={(e) => setStartDay(Number(e.target.value))} className="w-14 rounded border border-gray-300 px-1 py-1 text-center text-sm font-bold" />
+              <span>-</span>
+              <input type="number" min={1} max={totalMonthDays} value={endDay} onChange={(e) => setEndDay(Number(e.target.value))} className="w-14 rounded border border-gray-300 px-1 py-1 text-center text-sm font-bold" />
+            </div>
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-500">ช่วงกำหนดเองไม่สามารถปิดรอบได้</span>
+          </>
+        )}
+      </div>
+
+      {mode !== "custom" && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
+          {closed ? (
+            <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
+              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+            </span>
+          ) : (
+            <>
+              <span className={clsx("rounded-full px-4 py-2 text-sm font-extrabold text-white", allConfirmed ? "bg-green-500" : "bg-orange-500")}>
+                {allConfirmed ? `✅ สาขายืนยันครบ ${confirmedCount}/${totalBranches}` : `⏳ รอสาขายืนยัน ${confirmedCount}/${totalBranches}`}
+              </span>
+              {canClose && (
+                <ClosePeriodButton
+                  periodType={periodType!}
+                  month={month}
+                  disabled={!allConfirmed}
+                  disabledReason={!allConfirmed ? "ต้องรอสาขายืนยันข้อมูลครบทุกสาขาก่อน (ดูที่หน้า \"ตรวจสอบข้อมูลสาขา\")" : undefined}
+                  confirmLabel={mode === "period1" ? "งวดที่ 1" : "งวดที่ 2"}
+                  onClosed={() => {
+                    load();
+                    loadConfirmations();
+                  }}
+                />
+              )}
+            </>
+          )}
+          {closed && payrollRunId && canClose && (
+            <a href={`/api/payroll/periods/${payrollRunId}/export`} className="rounded-full bg-brand-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-brand-700">
+              ⬇️ Export CSV ส่งบัญชี
+            </a>
+          )}
+          {closed && missingBankDetails.length > 0 && (
+            <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">⚠ ยังไม่มีเลขบัญชี: {missingBankDetails.join(", ")}</span>
+          )}
+        </div>
+      )}
+
+      {mode === "period2" && transportAdvanceMonth && (
+        <p className="mb-3 text-xs font-medium text-teal-700">
+          คอลัมน์ &quot;ค่ารถ&quot; ด้านล่างคือค่ารถล่วงหน้าสำหรับเดือน {transportAdvanceMonth} (ประมาณจากตารางเวรประจำปัจจุบัน ไม่ใช่ค่ารถจริงของช่วง 16-สิ้นเดือนนี้)
+        </p>
+      )}
+
+      {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
+
+      {loading ? <p className="text-gray-400">กำลังโหลด...</p> : <PayrollResultsTable rows={rows} mode="branch" />}
+    </div>
+  );
+}

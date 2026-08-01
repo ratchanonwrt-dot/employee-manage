@@ -18,6 +18,9 @@ const schema = z.object({
   notes: z.string().optional(),
   allowedBranchIds: z.array(z.string()).optional(), // branches this person can be sent to, beyond their home branch
   roomId: z.string().optional(), // company dorm room — ROTATING only
+  bankName: z.string().optional(),
+  bankAccountNumber: z.string().optional(),
+  bankAccountName: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -47,6 +50,9 @@ export async function POST(req: NextRequest) {
         minDaysOffPerMonth: parsed.data.minDaysOffPerMonth ?? 4,
         notes: parsed.data.notes,
         roomId: parsed.data.roomId,
+        bankName: parsed.data.bankName,
+        bankAccountNumber: parsed.data.bankAccountNumber,
+        bankAccountName: parsed.data.bankAccountName,
       },
     });
     if (parsed.data.allowedBranchIds?.length) {

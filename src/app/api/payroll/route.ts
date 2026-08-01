@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
-import { datesOfMonth, dateKey, resolveForDate, OT_RATE_PER_DAY, HALF_DAY_RATE } from "@/lib/shiftCoverage";
+import { datesOfMonth, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
+import { computeBranchPayrollRows, estimateTransportAdvance, nextMonthStr, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -9,31 +10,91 @@ function parseDate(s: string) {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-// Company covers this much of a dorm room's monthly bill; the remainder is
-// split evenly among the room's current occupants — same rule as the
-// factory-worker housing module.
-const COMPANY_UTILITY_ALLOWANCE = 500;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export async function GET(req: NextRequest) {
   const staff = await requirePermission("report.payroll.view");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
-  const startStr = req.nextUrl.searchParams.get("start");
-  const endStr = req.nextUrl.searchParams.get("end");
-  if (!startStr || !endStr || !DATE_RE.test(startStr) || !DATE_RE.test(endStr)) {
-    return NextResponse.json({ error: "กรุณาระบุวันที่เริ่ม-สิ้นสุด (YYYY-MM-DD)" }, { status: 400 });
-  }
-  if (startStr.slice(0, 7) !== endStr.slice(0, 7)) {
-    return NextResponse.json({ error: "ช่วงวันที่ต้องอยู่ในเดือนเดียวกัน" }, { status: 400 });
-  }
-  const rangeStart = parseDate(startStr);
-  const rangeEnd = parseDate(endStr);
-  if (rangeStart > rangeEnd) {
-    return NextResponse.json({ error: "วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด" }, { status: 400 });
+  const periodTypeParam = req.nextUrl.searchParams.get("periodType");
+
+  let rangeStart: Date, rangeEnd: Date, startStr: string, endStr: string, month: string;
+  let periodType: "BRANCH_PERIOD_1" | "BRANCH_PERIOD_2" | null = null;
+
+  if (periodTypeParam) {
+    if (periodTypeParam !== "BRANCH_PERIOD_1" && periodTypeParam !== "BRANCH_PERIOD_2") {
+      return NextResponse.json({ error: "periodType ไม่ถูกต้อง" }, { status: 400 });
+    }
+    periodType = periodTypeParam;
+    month = req.nextUrl.searchParams.get("month") ?? "";
+    if (!MONTH_RE.test(month)) return NextResponse.json({ error: "กรุณาระบุเดือน (YYYY-MM)" }, { status: 400 });
+    const monthDatesForRange = datesOfMonth(month);
+    if (periodType === "BRANCH_PERIOD_1") {
+      rangeStart = monthDatesForRange[0];
+      rangeEnd = monthDatesForRange[14]; // day 15
+    } else {
+      rangeStart = monthDatesForRange[15]; // day 16
+      rangeEnd = monthDatesForRange[monthDatesForRange.length - 1];
+    }
+    startStr = rangeStart.toISOString().slice(0, 10);
+    endStr = rangeEnd.toISOString().slice(0, 10);
+  } else {
+    const s = req.nextUrl.searchParams.get("start");
+    const e = req.nextUrl.searchParams.get("end");
+    if (!s || !e || !DATE_RE.test(s) || !DATE_RE.test(e)) {
+      return NextResponse.json({ error: "กรุณาระบุวันที่เริ่ม-สิ้นสุด (YYYY-MM-DD)" }, { status: 400 });
+    }
+    if (s.slice(0, 7) !== e.slice(0, 7)) {
+      return NextResponse.json({ error: "ช่วงวันที่ต้องอยู่ในเดือนเดียวกัน" }, { status: 400 });
+    }
+    rangeStart = parseDate(s);
+    rangeEnd = parseDate(e);
+    if (rangeStart > rangeEnd) {
+      return NextResponse.json({ error: "วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด" }, { status: 400 });
+    }
+    startStr = s;
+    endStr = e;
+    month = s.slice(0, 7);
   }
 
-  const month = startStr.slice(0, 7);
+  // A closed period always wins — never recompute live once it's locked.
+  if (periodType) {
+    const existingRun = await prisma.payrollRun.findUnique({
+      where: { periodType_periodStart: { periodType, periodStart: rangeStart } },
+      include: { lines: true, closedByUser: { select: { name: true } } },
+    });
+    if (existingRun) {
+      return NextResponse.json({
+        start: startStr,
+        end: endStr,
+        otRate: Number(existingRun.otRate),
+        periodType,
+        closed: true,
+        payrollRunId: existingRun.id,
+        closedAt: existingRun.closedAt,
+        closedByName: existingRun.closedByUser.name,
+        transportAdvanceMonth: existingRun.transportAdvanceMonth,
+        rows: existingRun.lines.map((l) => ({
+          id: l.employeeId,
+          name: l.employeeName,
+          employeeType: l.employeeType,
+          salary: Number(l.salary),
+          monthlyWorkDays: l.monthlyWorkDays,
+          rangeWorkDays: l.rangeWorkDays,
+          rangeOffDays: l.rangeOffDays,
+          otDays: l.otDays,
+          halfDays: l.halfDays,
+          basePay: Number(l.basePay),
+          otPay: Number(l.otPay),
+          transportTotal: Number(l.transportTotal),
+          utilityDeduction: Number(l.utilityDeduction),
+          utilityBillEntered: true,
+          totalPay: Number(l.totalPay),
+        })),
+      });
+    }
+  }
+
   const monthDates = datesOfMonth(month);
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
@@ -51,96 +112,49 @@ export async function GET(req: NextRequest) {
     prisma.staffRoomUtilityBill.findMany({ where: { month } }),
   ]);
 
-  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>>();
+  const weeklyByStaff: WeeklyPatternMap = new Map();
   for (const a of assignments) {
     const m = weeklyByStaff.get(a.employeeId) ?? {};
-    m[a.day] = { status: a.status, branchId: a.branchId, shiftLength: a.shiftLength };
+    m[a.day as Weekday] = { status: a.status as ShiftStatus, branchId: a.branchId, shiftLength: a.shiftLength as ShiftLength };
     weeklyByStaff.set(a.employeeId, m);
   }
-  const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
-  const branchById = new Map(branches.map((b) => [b.id, b]));
-  const roomById = new Map(rooms.map((r) => [r.id, r]));
-  const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, b]));
+  const overrideByKey: OverrideMap = new Map(
+    overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }])
+  );
+  const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
+  const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
+  const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
+  const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
 
-  const rows = staffList.map((s) => {
-    const weekly = weeklyByStaff.get(s.id) ?? {};
+  let transportAdvanceMonth: string | null = null;
+  const transportMode =
+    periodType === "BRANCH_PERIOD_1"
+      ? ({ kind: "zero" } as const)
+      : periodType === "BRANCH_PERIOD_2"
+        ? (() => {
+            transportAdvanceMonth = nextMonthStr(month);
+            const amounts = estimateTransportAdvance({
+              targetMonthDates: datesOfMonth(transportAdvanceMonth),
+              staffList: staffInputs,
+              weeklyByStaff,
+              branchById,
+            });
+            return { kind: "advance", amounts } as const;
+          })()
+        : ({ kind: "actual", branchById } as const);
 
-    // Total actual work days across the WHOLE month — the denominator for prorating salary.
-    let monthlyWorkDays = 0;
-    for (const d of monthDates) {
-      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
-      if (resolveForDate(d, weekly, override).status === "WORKING") monthlyWorkDays++;
-    }
-
-    let rangeWorkDays = 0;
-    let rangeOffDays = 0;
-    let otDays = 0;
-    let halfDays = 0;
-    let transportTotal = 0;
-    for (const d of monthDates) {
-      if (d < rangeStart || d > rangeEnd) continue;
-      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
-      const actual = resolveForDate(d, weekly, override);
-      if (actual.status === "WORKING") {
-        rangeWorkDays++;
-        if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
-        const branch = actual.branchId ? branchById.get(actual.branchId) : null;
-        if (s.employeeType === "ROTATING" && branch?.transportPerTrip != null) {
-          transportTotal += Number(branch.transportPerTrip) * 2;
-        }
-        // OT = originally scheduled OFF (per the weekly pattern, ignoring the override)
-        // but actually worked today because of the override.
-        const scheduled = resolveForDate(d, weekly, null);
-        if (s.employeeType !== "PART_TIME" && scheduled.status === "OFF") otDays++;
-      } else if (actual.status === "OFF") {
-        rangeOffDays++;
-      }
-    }
-
-    const salary = s.salary != null ? Number(s.salary) : 0;
-    let basePay: number;
-    if (s.employeeType === "PART_TIME") {
-      // salary field = full-day rate; half-day shifts ("เข้า 15:00 ถึงปิดร้าน") pay a flat rate instead.
-      const fullDays = rangeWorkDays - halfDays;
-      basePay = salary * fullDays + HALF_DAY_RATE * halfDays;
-    } else {
-      basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
-    }
-    const otPay = s.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
-
-    let utilityDeduction = 0;
-    let utilityBillEntered = true;
-    const room = s.roomId ? roomById.get(s.roomId) : null;
-    if (room) {
-      const bill = billByRoomId.get(room.id);
-      const occupantCount = room.occupants.length;
-      if (bill && occupantCount > 0) {
-        utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
-      } else {
-        utilityBillEntered = false;
-      }
-    }
-
-    const totalPay = basePay + otPay + transportTotal - utilityDeduction;
-
-    return {
-      id: s.id,
-      name: s.name,
-      employeeType: s.employeeType,
-      salary,
-      monthlyWorkDays,
-      rangeWorkDays,
-      rangeOffDays,
-      otDays,
-      halfDays,
-      basePay: Math.round(basePay * 100) / 100,
-      otPay,
-      transportTotal,
-      utilityDeduction: Math.round(utilityDeduction * 100) / 100,
-      utilityBillEntered,
-      totalPay: Math.round(totalPay * 100) / 100,
-    };
+  const rows = computeBranchPayrollRows({
+    monthDates,
+    rangeStart,
+    rangeEnd,
+    staffList: staffInputs,
+    weeklyByStaff,
+    overrideByKey,
+    roomById,
+    billByRoomId,
+    transportMode,
+    applyUtilityDeduction: periodType === "BRANCH_PERIOD_2" || periodType === null,
   });
 
-  return NextResponse.json({ start: startStr, end: endStr, otRate: OT_RATE_PER_DAY, rows });
+  return NextResponse.json({ start: startStr, end: endStr, otRate: OT_RATE_PER_DAY, periodType, closed: false, transportAdvanceMonth, rows });
 }

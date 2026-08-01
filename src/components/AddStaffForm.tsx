@@ -29,6 +29,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
   const [notes, setNotes] = useState("");
   const [allowedBranches, setAllowedBranches] = useState<string[]>([]);
   const [roomId, setRoomId] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankAccountName, setBankAccountName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -56,6 +59,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         notes: notes || undefined,
         allowedBranchIds: employeeType !== "ROTATING" ? allowedBranches : undefined,
         roomId: employeeType === "ROTATING" && roomId ? roomId : undefined,
+        bankName: bankName || undefined,
+        bankAccountNumber: bankAccountNumber || undefined,
+        bankAccountName: bankAccountName || undefined,
       }),
     });
     const data = await res.json();
@@ -71,6 +77,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
     setNotes("");
     setAllowedBranches([]);
     setRoomId("");
+    setBankName("");
+    setBankAccountNumber("");
+    setBankAccountName("");
     router.refresh();
   }
 
@@ -111,6 +120,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         มีรถส่วนตัว
       </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       {employeeType === "ROTATING" && (
         <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
           <option value="">ยังไม่ระบุห้องพัก</option>

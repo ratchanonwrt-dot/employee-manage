@@ -21,6 +21,9 @@ const schema = z.object({
   notes: z.string().nullable().optional(),
   allowedBranchIds: z.array(z.string()).optional(), // replaces the whole set
   roomId: z.string().nullable().optional(), // company dorm room — ROTATING only
+  bankName: z.string().nullable().optional(),
+  bankAccountNumber: z.string().nullable().optional(),
+  bankAccountName: z.string().nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -53,6 +56,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
   if (parsed.data.branchId !== undefined && canEdit("branchId")) data.branchId = parsed.data.branchId;
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
+  if (parsed.data.bankName !== undefined && canEdit("bankName")) data.bankName = parsed.data.bankName;
+  if (parsed.data.bankAccountNumber !== undefined && canEdit("bankAccountNumber")) data.bankAccountNumber = parsed.data.bankAccountNumber;
+  if (parsed.data.bankAccountName !== undefined && canEdit("bankAccountName")) data.bankAccountName = parsed.data.bankAccountName;
 
   const canEditAllowedBranches = parsed.data.allowedBranchIds !== undefined && canEdit("allowedBranchIds");
 

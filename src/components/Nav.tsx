@@ -82,6 +82,8 @@ export default function Nav({
   const branchGroupLinks = [
     ...branchLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
+    ...(permissions["report.payroll.view"] ? [{ href: "/payroll/pt", label: "เงินเดือน PT (รายสัปดาห์)", icon: "🗓️" }] : []),
+    ...(permissions["payroll.branchReview.confirm"] ? [{ href: "/payroll/review", label: "ตรวจสอบข้อมูลสาขา", icon: "✅" }] : []),
   ];
   const factoryGroupLinks = [
     ...factoryLinks,

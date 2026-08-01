@@ -1,0 +1,279 @@
+// Shared payroll math, extracted so the live-preview routes and the
+// close-period route run the exact same calculation — a closed period's
+// frozen numbers must always match what was last previewed before closing.
+import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType } from "@prisma/client";
+import { resolveForDate, dateKey, datesOfMonth, OT_RATE_PER_DAY, HALF_DAY_RATE } from "@/lib/shiftCoverage";
+
+export const COMPANY_UTILITY_ALLOWANCE = 500;
+
+/** "YYYY-MM" of the calendar month right after the given one. */
+export function nextMonthStr(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m, 1)); // m is 1-based, so this lands on the 1st of the following month
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export interface PeriodDates {
+  periodStart: Date;
+  periodEnd: Date;
+  payDate: Date;
+}
+
+/** Derives the exact (periodStart, periodEnd, payDate) for a period type, per
+ * the confirmed pay calendar: branch Period 1 = days 1-15, paid the 20th of
+ * the same month; Period 2 = day 16-end, paid the 5th of next month; PT
+ * weekly = Mon-Sun, paid the following Monday. */
+export function derivePeriodDates(periodType: PayrollPeriodType, opts: { month?: string; weekStart?: string }): PeriodDates {
+  if (periodType === "PART_TIME_WEEKLY") {
+    if (!opts.weekStart) throw new Error("weekStart required for PART_TIME_WEEKLY");
+    const periodStart = new Date(`${opts.weekStart}T00:00:00.000Z`);
+    const periodEnd = new Date(periodStart.getTime() + 6 * 86400000);
+    const payDate = new Date(periodStart.getTime() + 7 * 86400000); // following Monday
+    return { periodStart, periodEnd, payDate };
+  }
+  if (!opts.month) throw new Error("month required for branch period types");
+  const monthDates = datesOfMonth(opts.month);
+  if (periodType === "BRANCH_PERIOD_1") {
+    const periodStart = monthDates[0];
+    const periodEnd = monthDates[14];
+    const payDate = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), 20));
+    return { periodStart, periodEnd, payDate };
+  }
+  // BRANCH_PERIOD_2
+  const periodStart = monthDates[15];
+  const periodEnd = monthDates[monthDates.length - 1];
+  const nextMonth = nextMonthStr(opts.month);
+  const [ny, nm] = nextMonth.split("-").map(Number);
+  const payDate = new Date(Date.UTC(ny, nm - 1, 5));
+  return { periodStart, periodEnd, payDate };
+}
+
+export interface PayrollStaffInput {
+  id: string;
+  name: string;
+  employeeType: EmployeeType;
+  salary: number;
+  roomId: string | null;
+}
+
+export type WeeklyPatternMap = Map<
+  string,
+  Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>
+>;
+export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>;
+
+export interface BranchLike {
+  id: string;
+  transportPerTrip: number | null;
+}
+
+export interface RoomLike {
+  id: string;
+  occupantCount: number;
+}
+
+export interface BranchPayrollRow {
+  id: string;
+  name: string;
+  employeeType: EmployeeType;
+  salary: number;
+  monthlyWorkDays: number;
+  rangeWorkDays: number;
+  rangeOffDays: number;
+  otDays: number;
+  halfDays: number;
+  basePay: number;
+  otPay: number;
+  transportTotal: number;
+  utilityDeduction: number;
+  utilityBillEntered: boolean;
+  totalPay: number;
+}
+
+/** How transport should be priced for this calculation:
+ * - "actual": sum the actually-worked branch's transportPerTrip per day in range (legacy free-range mode).
+ * - "zero": no transport line at all (BRANCH_PERIOD_1 — all transport moves through the Period 2 advance).
+ * - "advance": use a precomputed next-month estimate per employee, ignoring actual attendance in range (BRANCH_PERIOD_2). */
+export type TransportMode =
+  | { kind: "actual"; branchById: Map<string, BranchLike> }
+  | { kind: "zero" }
+  | { kind: "advance"; amounts: Map<string, number> };
+
+export interface ComputeBranchPayrollParams {
+  monthDates: Date[];
+  rangeStart: Date;
+  rangeEnd: Date;
+  staffList: PayrollStaffInput[];
+  weeklyByStaff: WeeklyPatternMap;
+  overrideByKey: OverrideMap; // key: `${employeeId}:${dateKey}`
+  roomById: Map<string, RoomLike>;
+  billByRoomId: Map<string, { totalBill: number }>;
+  transportMode: TransportMode;
+  applyUtilityDeduction: boolean;
+}
+
+export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
+  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, roomById, billByRoomId, transportMode, applyUtilityDeduction } = params;
+
+  return staffList.map((s) => {
+    const weekly = weeklyByStaff.get(s.id) ?? {};
+
+    // Total actual work days across the WHOLE month — the denominator for prorating salary.
+    let monthlyWorkDays = 0;
+    for (const d of monthDates) {
+      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
+      if (resolveForDate(d, weekly, override).status === "WORKING") monthlyWorkDays++;
+    }
+
+    let rangeWorkDays = 0;
+    let rangeOffDays = 0;
+    let otDays = 0;
+    let halfDays = 0;
+    let actualTransportTotal = 0;
+    for (const d of monthDates) {
+      if (d < rangeStart || d > rangeEnd) continue;
+      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
+      const actual = resolveForDate(d, weekly, override);
+      if (actual.status === "WORKING") {
+        rangeWorkDays++;
+        if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
+        if (transportMode.kind === "actual" && s.employeeType === "ROTATING" && actual.branchId) {
+          const branch = transportMode.branchById.get(actual.branchId);
+          if (branch?.transportPerTrip != null) actualTransportTotal += Number(branch.transportPerTrip) * 2;
+        }
+        // OT = originally scheduled OFF (per the weekly pattern, ignoring the override)
+        // but actually worked today because of the override.
+        const scheduled = resolveForDate(d, weekly, null);
+        if (s.employeeType !== "PART_TIME" && scheduled.status === "OFF") otDays++;
+      } else if (actual.status === "OFF") {
+        rangeOffDays++;
+      }
+    }
+
+    const salary = s.salary;
+    let basePay: number;
+    if (s.employeeType === "PART_TIME") {
+      // salary field = full-day rate; half-day shifts pay a flat rate instead.
+      const fullDays = rangeWorkDays - halfDays;
+      basePay = salary * fullDays + HALF_DAY_RATE * halfDays;
+    } else {
+      basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
+    }
+    const otPay = s.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
+
+    const transportTotal =
+      transportMode.kind === "actual" ? actualTransportTotal : transportMode.kind === "advance" ? (transportMode.amounts.get(s.id) ?? 0) : 0;
+
+    let utilityDeduction = 0;
+    let utilityBillEntered = true;
+    if (applyUtilityDeduction) {
+      const room = s.roomId ? roomById.get(s.roomId) : null;
+      if (room) {
+        const bill = billByRoomId.get(room.id);
+        const occupantCount = room.occupantCount;
+        if (bill && occupantCount > 0) {
+          utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
+        } else {
+          utilityBillEntered = false;
+        }
+      }
+    }
+
+    const totalPay = basePay + otPay + transportTotal - utilityDeduction;
+
+    return {
+      id: s.id,
+      name: s.name,
+      employeeType: s.employeeType,
+      salary,
+      monthlyWorkDays,
+      rangeWorkDays,
+      rangeOffDays,
+      otDays,
+      halfDays,
+      basePay: Math.round(basePay * 100) / 100,
+      otPay,
+      transportTotal: Math.round(transportTotal * 100) / 100,
+      utilityDeduction: Math.round(utilityDeduction * 100) / 100,
+      utilityBillEntered,
+      totalPay: Math.round(totalPay * 100) / 100,
+    };
+  });
+}
+
+export interface EstimateTransportAdvanceParams {
+  targetMonthDates: Date[]; // datesOfMonth(upcoming "YYYY-MM")
+  staffList: PayrollStaffInput[]; // only ROTATING rows matter, but harmless to pass all
+  weeklyByStaff: WeeklyPatternMap; // CURRENT weekly pattern — the future month has no overrides yet
+  branchById: Map<string, BranchLike>;
+}
+
+/** Projects each ROTATING employee's current weekly pattern across a future month's
+ * calendar to estimate next month's transport cost — a one-shot estimate, never
+ * reconciled later against what actually happens that month. */
+export function estimateTransportAdvance(params: EstimateTransportAdvanceParams): Map<string, number> {
+  const { targetMonthDates, staffList, weeklyByStaff, branchById } = params;
+  const result = new Map<string, number>();
+  for (const s of staffList) {
+    if (s.employeeType !== "ROTATING") continue;
+    const weekly = weeklyByStaff.get(s.id) ?? {};
+    let total = 0;
+    for (const d of targetMonthDates) {
+      const resolved = resolveForDate(d, weekly, null);
+      if (resolved.status !== "WORKING" || !resolved.branchId) continue;
+      const branch = branchById.get(resolved.branchId);
+      if (branch?.transportPerTrip != null) total += Number(branch.transportPerTrip) * 2;
+    }
+    if (total > 0) result.set(s.id, Math.round(total * 100) / 100);
+  }
+  return result;
+}
+
+export interface PtPayrollRow {
+  id: string;
+  name: string;
+  salary: number;
+  rangeWorkDays: number;
+  halfDays: number;
+  basePay: number;
+  totalPay: number;
+}
+
+export interface ComputePtWeeklyParams {
+  weekDates: Date[]; // exactly 7 dates, Mon..Sun — may cross a calendar-month boundary
+  staffList: PayrollStaffInput[]; // PART_TIME only
+  weeklyByStaff: WeeklyPatternMap;
+  overrideByKey: OverrideMap;
+}
+
+/** Same PT math as computeBranchPayrollRows' PART_TIME branch (salary*fullDays +
+ * HALF_DAY_RATE*halfDays, no monthlyWorkDays denominator, no OT) but looped over
+ * an arbitrary 7-date week instead of a calendar month, so a week spanning two
+ * months works with no special-casing. */
+export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPayrollRow[] {
+  const { weekDates, staffList, weeklyByStaff, overrideByKey } = params;
+  return staffList.map((s) => {
+    const weekly = weeklyByStaff.get(s.id) ?? {};
+    let rangeWorkDays = 0;
+    let halfDays = 0;
+    for (const d of weekDates) {
+      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
+      const actual = resolveForDate(d, weekly, override);
+      if (actual.status === "WORKING") {
+        rangeWorkDays++;
+        if (actual.shiftLength === "HALF_DAY") halfDays++;
+      }
+    }
+    const fullDays = rangeWorkDays - halfDays;
+    const basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays;
+    return {
+      id: s.id,
+      name: s.name,
+      salary: s.salary,
+      rangeWorkDays,
+      halfDays,
+      basePay: Math.round(basePay * 100) / 100,
+      totalPay: Math.round(basePay * 100) / 100,
+    };
+  });
+}
