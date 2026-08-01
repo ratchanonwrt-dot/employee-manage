@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/PayrollResultsTable";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
 
 type Mode = "period1" | "period2" | "custom";
 
@@ -38,7 +39,6 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
   const [closedAt, setClosedAt] = useState<string | null>(null);
   const [closedByName, setClosedByName] = useState<string | null>(null);
   const [transportAdvanceMonth, setTransportAdvanceMonth] = useState<string | null>(null);
-  const [missingBankDetails, setMissingBankDetails] = useState<string[]>([]);
   const [confirmations, setConfirmations] = useState<{ rows: BranchConfirmationRow[]; allConfirmed: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,16 +84,6 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
     load();
     loadConfirmations();
   }, [load, loadConfirmations]);
-
-  useEffect(() => {
-    if (!closed || !payrollRunId) {
-      setMissingBankDetails([]);
-      return;
-    }
-    fetch(`/api/payroll/periods/${payrollRunId}`)
-      .then((r) => r.json())
-      .then((data) => setMissingBankDetails(data.missingBankDetails ?? []));
-  }, [closed, payrollRunId]);
 
   function preset(s: number, e: number) {
     setStartDay(s);
@@ -193,9 +183,7 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
               ⬇️ Export CSV ส่งบัญชี
             </a>
           )}
-          {closed && missingBankDetails.length > 0 && (
-            <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">⚠ ยังไม่มีเลขบัญชี: {missingBankDetails.join(", ")}</span>
-          )}
+          {closed && payrollRunId && <ClosedPeriodBankPanel payrollRunId={payrollRunId} />}
         </div>
       )}
 

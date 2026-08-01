@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -78,6 +79,12 @@ export default function Nav({
 }) {
   const pathname = usePathname();
   const isMaster = role === "MASTER";
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Close the drawer automatically after navigating to a new page on mobile.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   const branchGroupLinks = [
     ...branchLinks,
@@ -95,29 +102,56 @@ export default function Nav({
   ];
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-gray-200 bg-white px-4 py-6">
-      <div className="mb-2 px-2">
+    <>
+      {/* Mobile top bar — the sidebar below is off-screen by default on small
+          screens, so this is the only way to reach the menu on a phone. */}
+      <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 md:hidden">
         <p className="text-lg font-extrabold tracking-tight text-brand-700">Employee Manage</p>
-        <p className="text-xs text-gray-400">ระบบตารางเวร 21 สาขา</p>
+        <button
+          onClick={() => setMobileOpen(true)}
+          aria-label="เปิดเมนู"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-xl text-gray-600"
+        >
+          ☰
+        </button>
       </div>
 
-      <div className="mb-6 rounded-xl bg-brand-50 px-3 py-2">
-        <p className="text-sm font-bold text-gray-800">{name}</p>
-        <p className="text-xs font-medium text-brand-700">{roleLabel[role] ?? role}</p>
-      </div>
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setMobileOpen(false)} />}
 
-      <nav className="flex flex-1 flex-col overflow-y-auto">
-        <NavGroup links={overviewLinks} pathname={pathname} />
-        <NavGroup title="พนักงานสาขา" links={branchGroupLinks} pathname={pathname} />
-        <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
-        <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
-      </nav>
-      <button
-        onClick={() => signOut({ callbackUrl: "/login" })}
-        className="rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-400 hover:bg-red-50 hover:text-red-600"
+      <aside
+        className={clsx(
+          "fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col overflow-y-auto border-r border-gray-200 bg-white px-4 py-6 transition-transform duration-200 md:static md:z-auto md:w-60 md:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        )}
       >
-        ⎋ ออกจากระบบ
-      </button>
-    </aside>
+        <div className="mb-2 flex items-center justify-between px-2">
+          <div>
+            <p className="text-lg font-extrabold tracking-tight text-brand-700">Employee Manage</p>
+            <p className="text-xs text-gray-400">ระบบตารางเวร 21 สาขา</p>
+          </div>
+          <button onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู" className="rounded-lg px-2 py-1 text-2xl text-gray-400 md:hidden">
+            ✕
+          </button>
+        </div>
+
+        <div className="mb-6 rounded-xl bg-brand-50 px-3 py-2">
+          <p className="text-sm font-bold text-gray-800">{name}</p>
+          <p className="text-xs font-medium text-brand-700">{roleLabel[role] ?? role}</p>
+        </div>
+
+        <nav className="flex flex-1 flex-col overflow-y-auto">
+          <NavGroup links={overviewLinks} pathname={pathname} />
+          <NavGroup title="พนักงานสาขา" links={branchGroupLinks} pathname={pathname} />
+          <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
+          <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
+        </nav>
+        <button
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          className="rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-400 hover:bg-red-50 hover:text-red-600"
+        >
+          ⎋ ออกจากระบบ
+        </button>
+      </aside>
+    </>
   );
 }

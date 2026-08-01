@@ -11,12 +11,35 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     where: { id: params.id },
     include: {
       closedByUser: { select: { name: true } },
-      lines: { include: { employee: { select: { bankAccountNumber: true } } } },
+      lines: { include: { employee: { select: { bankName: true, bankAccountNumber: true, bankAccountName: true } } } },
     },
   });
   if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
 
-  const missingBankDetails = run.lines.filter((l) => Number(l.totalPay) > 0 && !l.employee.bankAccountNumber).map((l) => l.employeeName);
+  const payableLines = run.lines.filter((l) => Number(l.totalPay) > 0);
+  const missingBankDetails = payableLines.filter((l) => !l.employee.bankAccountNumber).map((l) => l.employeeName);
+
+  // Multiple employees sometimes share one bank account (a group receives it and
+  // splits it themselves) — consolidate so accounting sees exactly how much to
+  // transfer per account instead of several redundant line items.
+  const accountGroups = new Map<string, { bankName: string; bankAccountNumber: string; bankAccountName: string; total: number; members: { name: string; amount: number }[] }>();
+  for (const l of payableLines) {
+    if (!l.employee.bankAccountNumber) continue;
+    const key = l.employee.bankAccountNumber;
+    const group = accountGroups.get(key) ?? {
+      bankName: l.employee.bankName ?? "",
+      bankAccountNumber: l.employee.bankAccountNumber,
+      bankAccountName: l.employee.bankAccountName ?? "",
+      total: 0,
+      members: [],
+    };
+    group.total += Number(l.totalPay);
+    group.members.push({ name: l.employeeName, amount: Number(l.totalPay) });
+    accountGroups.set(key, group);
+  }
+  const accountSummary = Array.from(accountGroups.values())
+    .map((g) => ({ ...g, total: Math.round(g.total * 100) / 100 }))
+    .sort((a, b) => b.total - a.total);
 
   return NextResponse.json({
     id: run.id,
@@ -29,6 +52,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     closedByName: run.closedByUser.name,
     note: run.note,
     missingBankDetails,
+    accountSummary,
     lines: run.lines.map((l) => ({
       id: l.employeeId,
       name: l.employeeName,

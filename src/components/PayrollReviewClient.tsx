@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import clsx from "clsx";
 
 type Mode = "period1" | "period2" | "pt";
@@ -14,6 +13,22 @@ interface BranchConfirmationRow {
   confirmedByName: string | null;
   confirmedAt: string | null;
 }
+
+interface RosterEmployee {
+  id: string;
+  name: string;
+  employeeType: "ROTATING" | "FIXED" | "PART_TIME";
+  dates: { date: string; shiftLength: "FULL_DAY" | "HALF_DAY" }[];
+}
+
+interface RosterData {
+  branchName: string;
+  periodStart: string;
+  periodEnd: string;
+  roster: RosterEmployee[];
+}
+
+const typeShort: Record<RosterEmployee["employeeType"], string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
@@ -41,6 +56,9 @@ export default function PayrollReviewClient() {
   const [rows, setRows] = useState<BranchConfirmationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null);
+  const [rosterCache, setRosterCache] = useState<Record<string, RosterData>>({});
+  const [rosterLoadingId, setRosterLoadingId] = useState<string | null>(null);
 
   const periodType = mode === "period1" ? "BRANCH_PERIOD_1" : mode === "period2" ? "BRANCH_PERIOD_2" : "PART_TIME_WEEKLY";
   const periodLabel = mode === "period1" ? `งวดที่ 1 เดือน ${month} (1-15)` : mode === "period2" ? `งวดที่ 2 เดือน ${month} (16-สิ้นเดือน)` : `สัปดาห์ ${weekStart}`;
@@ -56,7 +74,26 @@ export default function PayrollReviewClient() {
 
   useEffect(() => {
     load();
+    // Roster data is specific to the period being viewed — drop the cache and
+    // close any expanded card when the period selection changes.
+    setRosterCache({});
+    setExpandedBranchId(null);
   }, [load]);
+
+  async function toggleRoster(branchId: string) {
+    if (expandedBranchId === branchId) {
+      setExpandedBranchId(null);
+      return;
+    }
+    setExpandedBranchId(branchId);
+    if (rosterCache[branchId]) return;
+    setRosterLoadingId(branchId);
+    const qs = mode === "pt" ? `weekStart=${weekStart}` : `month=${month}`;
+    const res = await fetch(`/api/payroll/branch-detail?branchId=${branchId}&periodType=${periodType}&${qs}`);
+    const data = await res.json();
+    setRosterLoadingId(null);
+    if (res.ok) setRosterCache((prev) => ({ ...prev, [branchId]: data }));
+  }
 
   async function confirm(branchId: string) {
     setConfirmingId(branchId);
@@ -121,10 +158,36 @@ export default function PayrollReviewClient() {
                     {confirmingId === b.branchId ? "กำลังบันทึก..." : "✅ ยืนยันข้อมูลถูกต้อง"}
                   </button>
                 )}
-                <Link href="/summary" className="w-full rounded-xl bg-gray-100 px-4 py-2 text-center text-sm font-bold text-gray-600 hover:bg-gray-200">
-                  ดูสรุปประจำเดือน
-                </Link>
+                <button
+                  onClick={() => toggleRoster(b.branchId)}
+                  className="w-full rounded-xl bg-gray-100 px-4 py-2 text-center text-sm font-bold text-gray-600 hover:bg-gray-200"
+                >
+                  {expandedBranchId === b.branchId ? "ซ่อนรายชื่อ ▲" : "👀 ดูว่าใครเข้าบ้าง ▼"}
+                </button>
               </div>
+
+              {expandedBranchId === b.branchId && (
+                <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3">
+                  {rosterLoadingId === b.branchId ? (
+                    <p className="text-sm text-gray-400">กำลังโหลด...</p>
+                  ) : !rosterCache[b.branchId] || rosterCache[b.branchId].roster.length === 0 ? (
+                    <p className="text-sm font-bold text-orange-600">⚠ ไม่มีพนักงานเข้าสาขานี้ในช่วงนี้เลย</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {rosterCache[b.branchId].roster.map((emp) => (
+                        <li key={emp.id} className="text-sm">
+                          <span className="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-bold text-gray-500">{typeShort[emp.employeeType]}</span>
+                          <span className="font-bold text-gray-800">{emp.name}</span>
+                          <span className="text-gray-500"> — {emp.dates.length} วัน: </span>
+                          <span className="text-xs text-gray-600">
+                            {emp.dates.map((d) => d.date.slice(5) + (d.shiftLength === "HALF_DAY" ? "½" : "")).join(", ")}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/PayrollResultsTable";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
 
 interface BranchConfirmationRow {
   branchId: string;
@@ -33,7 +34,6 @@ export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
   const [closedByName, setClosedByName] = useState<string | null>(null);
-  const [missingBankDetails, setMissingBankDetails] = useState<string[]>([]);
   const [confirmations, setConfirmations] = useState<{ rows: BranchConfirmationRow[]; allConfirmed: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,16 +67,6 @@ export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
     load();
     loadConfirmations();
   }, [load, loadConfirmations]);
-
-  useEffect(() => {
-    if (!closed || !payrollRunId) {
-      setMissingBankDetails([]);
-      return;
-    }
-    fetch(`/api/payroll/periods/${payrollRunId}`)
-      .then((r) => r.json())
-      .then((data) => setMissingBankDetails(data.missingBankDetails ?? []));
-  }, [closed, payrollRunId]);
 
   const confirmedCount = confirmations?.rows.filter((r) => r.confirmed).length ?? 0;
   const totalBranches = confirmations?.rows.length ?? 0;
@@ -138,9 +128,7 @@ export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
             ⬇️ Export CSV ส่งบัญชี
           </a>
         )}
-        {closed && missingBankDetails.length > 0 && (
-          <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">⚠ ยังไม่มีเลขบัญชี: {missingBankDetails.join(", ")}</span>
-        )}
+        {closed && payrollRunId && <ClosedPeriodBankPanel payrollRunId={payrollRunId} />}
       </div>
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
