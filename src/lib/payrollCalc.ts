@@ -85,19 +85,46 @@ export interface BranchPayrollRow {
   basePay: number;
   otPay: number;
   transportTotal: number;
+  transportActual: number;
+  transportAlreadyAdvanced: number;
+  transportShortfall: number;
   utilityDeduction: number;
   utilityBillEntered: boolean;
   totalPay: number;
 }
 
 /** How transport should be priced for this calculation:
- * - "actual": sum the actually-worked branch's transportPerTrip per day in range (legacy free-range mode).
- * - "zero": no transport line at all (BRANCH_PERIOD_1 — all transport moves through the Period 2 advance).
- * - "advance": use a precomputed next-month estimate per employee, ignoring actual attendance in range (BRANCH_PERIOD_2). */
-export type TransportMode =
-  | { kind: "actual"; branchById: Map<string, BranchLike> }
-  | { kind: "zero" }
-  | { kind: "advance"; amounts: Map<string, number> };
+ * - "actual": sum the actually-worked branch's transportPerTrip per day in range (legacy free-range mode) — already true cost, no advance reconciliation applies.
+ * - "zero": no transport line at all (BRANCH_PERIOD_1) EXCEPT for a shortfall reconciliation (see below).
+ * - "advance": a precomputed next-month estimate per employee, ignoring actual attendance in range (BRANCH_PERIOD_2), PLUS a shortfall reconciliation for this range. */
+export type TransportMode = { kind: "actual" } | { kind: "zero" } | { kind: "advance"; amounts: Map<string, number> };
+
+export interface TransportAdvanceRecord {
+  amount: number;
+  coverStart: Date;
+  coverEnd: Date;
+}
+export type AdvancePaymentMap = Map<string, TransportAdvanceRecord[]>; // employeeId -> records
+
+/** Prorates each advance record's amount evenly across the days it covers, and
+ * sums the portion that falls within [rangeStart, rangeEnd] — so a single
+ * advance spanning a whole month splits correctly between Period 1 and Period 2
+ * instead of being counted as "already paid" in both. */
+function advanceAlreadyPaidInRange(records: TransportAdvanceRecord[] | undefined, rangeStart: Date, rangeEnd: Date): number {
+  if (!records || records.length === 0) return 0;
+  let total = 0;
+  for (const rec of records) {
+    const totalDays = Math.round((rec.coverEnd.getTime() - rec.coverStart.getTime()) / 86400000) + 1;
+    if (totalDays <= 0) continue;
+    const perDay = rec.amount / totalDays;
+    const overlapStart = rec.coverStart > rangeStart ? rec.coverStart : rangeStart;
+    const overlapEnd = rec.coverEnd < rangeEnd ? rec.coverEnd : rangeEnd;
+    if (overlapStart > overlapEnd) continue;
+    const overlapDays = Math.round((overlapEnd.getTime() - overlapStart.getTime()) / 86400000) + 1;
+    total += perDay * overlapDays;
+  }
+  return total;
+}
 
 export interface ComputeBranchPayrollParams {
   monthDates: Date[];
@@ -108,12 +135,15 @@ export interface ComputeBranchPayrollParams {
   overrideByKey: OverrideMap; // key: `${employeeId}:${dateKey}`
   roomById: Map<string, RoomLike>;
   billByRoomId: Map<string, { totalBill: number }>;
+  branchById: Map<string, BranchLike>;
+  advancePayments: AdvancePaymentMap;
   transportMode: TransportMode;
   applyUtilityDeduction: boolean;
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, roomById, billByRoomId, transportMode, applyUtilityDeduction } = params;
+  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, roomById, billByRoomId, branchById, advancePayments, transportMode, applyUtilityDeduction } =
+    params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -137,8 +167,8 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       if (actual.status === "WORKING") {
         rangeWorkDays++;
         if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
-        if (transportMode.kind === "actual" && s.employeeType === "ROTATING" && actual.branchId) {
-          const branch = transportMode.branchById.get(actual.branchId);
+        if (s.employeeType === "ROTATING" && actual.branchId) {
+          const branch = branchById.get(actual.branchId);
           if (branch?.transportPerTrip != null) actualTransportTotal += Number(branch.transportPerTrip) * 2;
         }
         // OT = originally scheduled OFF (per the weekly pattern, ignoring the override)
@@ -161,8 +191,15 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     }
     const otPay = s.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
 
-    const transportTotal =
-      transportMode.kind === "actual" ? actualTransportTotal : transportMode.kind === "advance" ? (transportMode.amounts.get(s.id) ?? 0) : 0;
+    // "actual" mode already pays the true cost for this range, so no advance
+    // reconciliation applies there. "zero"/"advance" modes only ever pay part
+    // (or none) of the true cost directly, so top them up with whatever's left
+    // after netting out any advance already recorded for these dates.
+    const alreadyAdvanced = s.employeeType === "ROTATING" ? advanceAlreadyPaidInRange(advancePayments.get(s.id), rangeStart, rangeEnd) : 0;
+    const transportShortfall = transportMode.kind === "actual" ? 0 : Math.max(0, actualTransportTotal - alreadyAdvanced);
+
+    const baseTransportTotal = transportMode.kind === "actual" ? actualTransportTotal : transportMode.kind === "advance" ? (transportMode.amounts.get(s.id) ?? 0) : 0;
+    const transportTotal = baseTransportTotal + transportShortfall;
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -194,6 +231,9 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       basePay: Math.round(basePay * 100) / 100,
       otPay,
       transportTotal: Math.round(transportTotal * 100) / 100,
+      transportActual: Math.round(actualTransportTotal * 100) / 100,
+      transportAlreadyAdvanced: Math.round(alreadyAdvanced * 100) / 100,
+      transportShortfall: Math.round(transportShortfall * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,
       totalPay: Math.round(totalPay * 100) / 100,

@@ -1,3 +1,8 @@
+"use client";
+
+import { Fragment, useState } from "react";
+import TransportAdvancePanel from "@/components/TransportAdvancePanel";
+
 export interface PayrollDisplayRow {
   id: string;
   name: string;
@@ -10,6 +15,9 @@ export interface PayrollDisplayRow {
   basePay: number;
   otPay?: number;
   transportTotal?: number;
+  transportActual?: number;
+  transportAlreadyAdvanced?: number;
+  transportShortfall?: number;
   utilityDeduction?: number;
   utilityBillEntered?: boolean;
   totalPay: number;
@@ -17,7 +25,18 @@ export interface PayrollDisplayRow {
 
 const typeShort: Record<string, string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
-export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDisplayRow[]; mode: "branch" | "pt" }) {
+export default function PayrollResultsTable({
+  rows,
+  mode,
+  canEditTransportAdvance = false,
+  onRefresh,
+}: {
+  rows: PayrollDisplayRow[];
+  mode: "branch" | "pt";
+  canEditTransportAdvance?: boolean;
+  onRefresh?: () => void;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
   const colCount = mode === "branch" ? 10 : 6;
 
@@ -46,47 +65,83 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
               </td>
             </tr>
           ) : (
-            rows.map((r) => (
-              <tr key={r.id} className="border-t border-gray-100">
-                <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
-                {mode === "branch" && (
-                  <td className="px-3 py-2">
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600">{typeShort[r.employeeType ?? ""] ?? "-"}</span>
-                  </td>
-                )}
-                <td className="px-3 py-2 text-center text-gray-600">
-                  {r.salary.toLocaleString()}
-                  {r.employeeType === "PART_TIME" || mode === "pt" ? "/วัน" : "/ด."}
-                </td>
-                <td className="px-3 py-2 text-center font-bold text-gray-700">
-                  {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
-                  {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
-                </td>
-                {mode === "branch" && (
-                  <td className="px-3 py-2 text-center">
-                    {(r.otDays ?? 0) > 0 ? (
-                      <span className="rounded-full bg-purple-100 px-2 py-0.5 font-bold text-purple-700">{r.otDays}</span>
-                    ) : (
-                      <span className="text-gray-300">0</span>
+            rows.map((r) => {
+              const showTransportDetail = mode === "branch" && r.employeeType === "ROTATING";
+              const shortfall = r.transportShortfall ?? 0;
+              const isExpanded = expandedId === r.id;
+              return (
+                <Fragment key={r.id}>
+                  <tr className="border-t border-gray-100">
+                    <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
+                    {mode === "branch" && (
+                      <td className="px-3 py-2">
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600">{typeShort[r.employeeType ?? ""] ?? "-"}</span>
+                      </td>
                     )}
-                  </td>
-                )}
-                <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
-                {mode === "branch" && (
-                  <td className="px-3 py-2 text-right font-medium text-purple-700">{(r.otPay ?? 0) > 0 ? `${r.otPay!.toLocaleString()} ฿` : "-"}</td>
-                )}
-                {mode === "branch" && (
-                  <td className="px-3 py-2 text-right font-medium text-gray-700">{(r.transportTotal ?? 0) > 0 ? `${r.transportTotal!.toLocaleString()} ฿` : "-"}</td>
-                )}
-                {mode === "branch" && (
-                  <td className="px-3 py-2 text-right font-medium">
-                    {(r.utilityDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.utilityDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
-                    {r.utilityBillEntered === false && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
-                  </td>
-                )}
-                <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
-              </tr>
-            ))
+                    <td className="px-3 py-2 text-center text-gray-600">
+                      {r.salary.toLocaleString()}
+                      {r.employeeType === "PART_TIME" || mode === "pt" ? "/วัน" : "/ด."}
+                    </td>
+                    <td className="px-3 py-2 text-center font-bold text-gray-700">
+                      {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
+                      {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
+                    </td>
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-center">
+                        {(r.otDays ?? 0) > 0 ? (
+                          <span className="rounded-full bg-purple-100 px-2 py-0.5 font-bold text-purple-700">{r.otDays}</span>
+                        ) : (
+                          <span className="text-gray-300">0</span>
+                        )}
+                      </td>
+                    )}
+                    <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium text-purple-700">{(r.otPay ?? 0) > 0 ? `${r.otPay!.toLocaleString()} ฿` : "-"}</td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right">
+                        <div className="font-medium text-gray-700">{(r.transportTotal ?? 0) > 0 ? `${r.transportTotal!.toLocaleString()} ฿` : "-"}</div>
+                        {showTransportDetail && (
+                          <div className="mt-0.5 flex items-center justify-end gap-1">
+                            {shortfall > 0 && (
+                              <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">ขาด +{shortfall.toLocaleString()}</span>
+                            )}
+                            <button
+                              onClick={() => setExpandedId(isExpanded ? null : r.id)}
+                              className="text-[11px] font-bold text-brand-600 underline hover:text-brand-700"
+                            >
+                              {isExpanded ? "ซ่อน" : "รายละเอียด"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium">
+                        {(r.utilityDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.utilityDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                        {r.utilityBillEntered === false && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
+                      </td>
+                    )}
+                    <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
+                  </tr>
+                  {isExpanded && showTransportDetail && (
+                    <tr className="border-t border-gray-100 bg-gray-50">
+                      <td colSpan={colCount} className="px-4 py-3">
+                        <TransportAdvancePanel
+                          employeeId={r.id}
+                          canEdit={canEditTransportAdvance}
+                          actual={r.transportActual ?? 0}
+                          alreadyAdvanced={r.transportAlreadyAdvanced ?? 0}
+                          shortfall={shortfall}
+                          onRefresh={() => onRefresh?.()}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })
           )}
         </tbody>
         {rows.length > 0 && (

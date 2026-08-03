@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
-import { computeBranchPayrollRows, estimateTransportAdvance, nextMonthStr, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
+import { computeBranchPayrollRows, estimateTransportAdvance, nextMonthStr, type WeeklyPatternMap, type OverrideMap, type AdvancePaymentMap } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -87,6 +87,9 @@ export async function GET(req: NextRequest) {
           basePay: Number(l.basePay),
           otPay: Number(l.otPay),
           transportTotal: Number(l.transportTotal),
+          transportActual: 0,
+          transportAlreadyAdvanced: 0,
+          transportShortfall: 0,
           utilityDeduction: Number(l.utilityDeduction),
           utilityBillEntered: true,
           totalPay: Number(l.totalPay),
@@ -99,7 +102,7 @@ export async function GET(req: NextRequest) {
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
 
-  const [staffList, branches, assignments, overrides, rooms, utilityBills] = await Promise.all([
+  const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true },
       select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
@@ -110,6 +113,7 @@ export async function GET(req: NextRequest) {
     prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
     prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
     prisma.staffRoomUtilityBill.findMany({ where: { month } }),
+    prisma.transportAdvancePayment.findMany(),
   ]);
 
   const weeklyByStaff: WeeklyPatternMap = new Map();
@@ -126,6 +130,13 @@ export async function GET(req: NextRequest) {
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
   const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
 
+  const advancePayments: AdvancePaymentMap = new Map();
+  for (const p of advancePaymentRows) {
+    const list = advancePayments.get(p.employeeId) ?? [];
+    list.push({ amount: Number(p.amount), coverStart: p.coverStart, coverEnd: p.coverEnd });
+    advancePayments.set(p.employeeId, list);
+  }
+
   let transportAdvanceMonth: string | null = null;
   const transportMode =
     periodType === "BRANCH_PERIOD_1"
@@ -141,7 +152,7 @@ export async function GET(req: NextRequest) {
             });
             return { kind: "advance", amounts } as const;
           })()
-        : ({ kind: "actual", branchById } as const);
+        : ({ kind: "actual" } as const);
 
   const rows = computeBranchPayrollRows({
     monthDates,
@@ -152,6 +163,8 @@ export async function GET(req: NextRequest) {
     overrideByKey,
     roomById,
     billByRoomId,
+    branchById,
+    advancePayments,
     transportMode,
     applyUtilityDeduction: periodType === "BRANCH_PERIOD_2" || periodType === null,
   });

@@ -95,6 +95,7 @@ export const PERMISSIONS: PermissionDef[] = [
   // การจ่ายเงินเดือน
   { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },
   { key: "payroll.period.close", label: "ปิดรอบจ่ายเงินเดือน + Export (ล็อกยอดถาวร)", category: "payroll" },
+  { key: "payroll.transportAdvance.edit", label: "บันทึก/ลบ ค่ารถล่วงหน้าที่จ่ายไปแล้ว", category: "payroll" },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);

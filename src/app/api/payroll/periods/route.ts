@@ -11,6 +11,7 @@ import {
   nextMonthStr,
   type WeeklyPatternMap,
   type OverrideMap,
+  type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
 
@@ -91,6 +92,11 @@ export async function POST(req: NextRequest) {
     totalPay: number;
   }[];
   let transportAdvanceMonth: string | null = null;
+  // Set only for BRANCH_PERIOD_2 — used after the transaction commits to
+  // auto-record "we advanced this much for next month" per employee, so a
+  // future period can reconcile actual attendance against it without HR
+  // having to re-enter what the system already calculated.
+  let nextMonthAdvanceAmounts: Map<string, number> | null = null;
 
   if (periodType === "PART_TIME_WEEKLY") {
     const weekDates = datesOfWeek(dateKey(periodStart));
@@ -132,7 +138,7 @@ export async function POST(req: NextRequest) {
     const monthDates = datesOfMonth(month);
     const first = monthDates[0];
     const last = monthDates[monthDates.length - 1];
-    const [staffList, branches, assignments, overrides, rooms, utilityBills] = await Promise.all([
+    const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows] = await Promise.all([
       prisma.employee.findMany({
         where: { isActive: true },
         select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
@@ -142,6 +148,7 @@ export async function POST(req: NextRequest) {
       prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
       prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
       prisma.staffRoomUtilityBill.findMany({ where: { month } }),
+      prisma.transportAdvancePayment.findMany(),
     ]);
     const weeklyByStaff: WeeklyPatternMap = new Map();
     for (const a of assignments) {
@@ -155,12 +162,20 @@ export async function POST(req: NextRequest) {
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
     const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
 
+    const advancePayments: AdvancePaymentMap = new Map();
+    for (const p of advancePaymentRows) {
+      const list = advancePayments.get(p.employeeId) ?? [];
+      list.push({ amount: Number(p.amount), coverStart: p.coverStart, coverEnd: p.coverEnd });
+      advancePayments.set(p.employeeId, list);
+    }
+
     const transportMode =
       periodType === "BRANCH_PERIOD_1"
         ? ({ kind: "zero" } as const)
         : (() => {
             transportAdvanceMonth = nextMonthStr(month);
             const amounts = estimateTransportAdvance({ targetMonthDates: datesOfMonth(transportAdvanceMonth), staffList: staffInputs, weeklyByStaff, branchById });
+            nextMonthAdvanceAmounts = amounts;
             return { kind: "advance", amounts } as const;
           })();
 
@@ -173,6 +188,8 @@ export async function POST(req: NextRequest) {
       overrideByKey,
       roomById,
       billByRoomId,
+      branchById,
+      advancePayments,
       transportMode,
       applyUtilityDeduction: periodType === "BRANCH_PERIOD_2",
     });
@@ -211,6 +228,23 @@ export async function POST(req: NextRequest) {
       await tx.payrollRunLine.createMany({
         data: lines.map((l) => ({ ...l, payrollRunId: created.id })),
       });
+      if (nextMonthAdvanceAmounts && transportAdvanceMonth) {
+        const advanceMonthDates = datesOfMonth(transportAdvanceMonth);
+        const coverStart = advanceMonthDates[0];
+        const coverEnd = advanceMonthDates[advanceMonthDates.length - 1];
+        for (const [employeeId, amount] of nextMonthAdvanceAmounts) {
+          await tx.transportAdvancePayment.create({
+            data: {
+              employeeId,
+              amount,
+              coverStart,
+              coverEnd,
+              note: `สร้างอัตโนมัติจากปิดรอบงวด 2 (ค่ารถล่วงหน้าเดือน ${transportAdvanceMonth})`,
+              recordedByUserId: staff.accountId,
+            },
+          });
+        }
+      }
       return created;
     });
     return NextResponse.json({ ok: true, payrollRunId: run.id });

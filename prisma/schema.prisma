@@ -146,6 +146,7 @@ model UserAccount {
   factoryAttendanceRecorded  FactoryDailyAttendance[]   @relation("FactoryAttendanceRecordedBy")
   payrollRunsClosed          PayrollRun[]               @relation("PayrollRunClosedBy")
   branchPeriodConfirmations  BranchPeriodConfirmation[] @relation("BranchPeriodConfirmedBy")
+  transportAdvancesRecorded  TransportAdvancePayment[]  @relation("TransportAdvanceRecordedBy")
 
   @@map("user_accounts")
 }
@@ -209,6 +210,7 @@ model Employee {
   allowedBranches   EmployeeAllowedBranch[]
   changeLogs        EmployeeChangeLog[]
   payrollRunLines   PayrollRunLine[]
+  transportAdvancePayments TransportAdvancePayment[]
 
   @@index([branchId])
   @@map("employees")
@@ -517,4 +519,27 @@ model BranchPeriodConfirmation {
 
   @@unique([branchId, periodType, periodStart])
   @@map("branch_period_confirmations")
+}
+
+// Manual record of a transport advance already paid to a ROTATING employee,
+// covering a specific date range. Auto-created whenever a BRANCH_PERIOD_2 run
+// closes (one row per employee, covering the whole upcoming month that was
+// advanced), and also enterable by hand for advances paid outside the system
+// (e.g. before this feature existed, or an ad hoc cash advance). This is what
+// lets payroll reconcile "actual transport cost for a period" against "what
+// was already advanced" so only the shortfall gets added to pay.
+model TransportAdvancePayment {
+  id               String      @id @default(cuid())
+  employeeId       String
+  employee         Employee    @relation(fields: [employeeId], references: [id])
+  amount           Decimal     @db.Decimal(10, 2)
+  coverStart       DateTime    @db.Date
+  coverEnd         DateTime    @db.Date
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount @relation("TransportAdvanceRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime    @default(now())
+
+  @@index([employeeId])
+  @@map("transport_advance_payments")
 }
