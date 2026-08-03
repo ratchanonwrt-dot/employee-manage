@@ -23,6 +23,7 @@ const overviewLinks = [{ href: "/dashboard", label: "ภาพรวม", icon: 
 const branchLinks = [
   { href: "/branches", label: "สาขา", icon: "🏬" },
   { href: "/staff", label: "พนักงานสาขา", icon: "👥" },
+  { href: "/staff/log", label: "Log เข้า-ย้ายสาขา", icon: "🧾" },
   { href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/today", label: "วันนี้", icon: "☀️" },
