@@ -61,6 +61,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       monthlyWorkDays: l.monthlyWorkDays,
       rangeWorkDays: l.rangeWorkDays,
       rangeOffDays: l.rangeOffDays,
+      paidLeaveDays: l.paidLeaveDays,
       otDays: l.otDays,
       halfDays: l.halfDays,
       basePay: Number(l.basePay),

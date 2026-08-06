@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
-import { datesOfMonth, dateKey, resolveForDate, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
+import { datesOfMonth, dateKey, resolveForDate } from "@/lib/shiftCoverage";
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -41,11 +41,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     let offDays = 0;
     let availableDays = 0;
     let otDays = 0;
+    let otPay = 0;
     let transportTotal = 0;
 
     for (const d of dates) {
       const override = overrideByDate.get(dateKey(d)) ?? null;
       const actual = resolveForDate(d, weekly, override);
+      const otAmount = override ? Number(override.otAmount) : 0;
+      if (otAmount > 0) {
+        otDays++;
+        otPay += otAmount;
+      }
       if (actual.status === "WORKING") {
         workDays++;
         const branch = actual.branchId ? branchById.get(actual.branchId) : null;
@@ -53,8 +59,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         if (employee.employeeType === "ROTATING" && branch?.transportPerTrip != null) {
           transportTotal += Number(branch.transportPerTrip) * 2;
         }
-        const scheduled = resolveForDate(d, weekly, null);
-        if (employee.employeeType !== "PART_TIME" && scheduled.status === "OFF") otDays++;
       } else if (actual.status === "OFF") {
         offDays++;
       } else if (actual.status === "AVAILABLE") {
@@ -63,7 +67,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     const basePay = employee.employeeType === "PART_TIME" ? salary * workDays : salary; // full month = full salary
-    const otPay = employee.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
     const totalPay = basePay + otPay + transportTotal;
 
     return {

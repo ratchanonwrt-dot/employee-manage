@@ -76,15 +76,21 @@ export async function GET(req: NextRequest) {
     date: date.toISOString().slice(0, 10),
     weekday,
     coverage: coverageWithCandidates,
-    staff: resolved.map((r) => ({
-      id: r.id,
-      name: r.name,
-      employeeType: r.employeeType,
-      status: r.status,
-      branchName: r.workBranchId ? (branchName.get(r.workBranchId) ?? null) : null,
-      shiftLength: r.shiftLength,
-      fromOverride: r.fromOverride,
-    })),
+    staff: resolved.map((r) => {
+      const override = overrideByEmployee.get(r.id);
+      return {
+        id: r.id,
+        name: r.name,
+        employeeType: r.employeeType,
+        status: r.status,
+        branchId: r.workBranchId,
+        branchName: r.workBranchId ? (branchName.get(r.workBranchId) ?? null) : null,
+        shiftLength: r.shiftLength,
+        fromOverride: r.fromOverride,
+        otAmount: override ? Number(override.otAmount) : 0,
+        isPaidLeave: override?.isPaidLeave ?? false,
+      };
+    }),
     available: resolved.filter((r) => r.status === "AVAILABLE").map((r) => r.name),
     off: resolved.filter((r) => r.status === "OFF").map((r) => r.name),
     branches: branches.map((b) => ({ id: b.id, code: b.code, name: b.name, canRotate: b.canRotate })),
@@ -98,6 +104,8 @@ const postSchema = z.object({
   branchId: z.string().nullable().optional(),
   shiftLength: z.enum(["FULL_DAY", "HALF_DAY"]).optional(),
   note: z.string().optional(),
+  otAmount: z.number().min(0).optional(),
+  isPaidLeave: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -120,6 +128,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
   }
   const date = parseDate(parsed.data.date)!;
+  const otAmount = parsed.data.otAmount ?? 0;
+  // Only meaningful for an absence — force false otherwise, same pattern as
+  // shiftLength being forced back to FULL_DAY for non-WORKING statuses above.
+  const isPaidLeave = parsed.data.status === "OFF" ? (parsed.data.isPaidLeave ?? false) : false;
 
   const override = await prisma.dailyShiftOverride.upsert({
     where: { employeeId_date: { employeeId: parsed.data.staffId, date } },
@@ -130,6 +142,8 @@ export async function POST(req: NextRequest) {
       branchId,
       shiftLength,
       note: parsed.data.note,
+      otAmount,
+      isPaidLeave,
       recordedByUserId: staff.accountId,
     },
     update: {
@@ -137,6 +151,8 @@ export async function POST(req: NextRequest) {
       branchId,
       shiftLength,
       note: parsed.data.note,
+      otAmount,
+      isPaidLeave,
       recordedByUserId: staff.accountId,
     },
   });

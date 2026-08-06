@@ -11,6 +11,7 @@ import {
   nextMonthStr,
   type WeeklyPatternMap,
   type OverrideMap,
+  type OtLeaveMap,
   type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
     monthlyWorkDays: number;
     rangeWorkDays: number;
     rangeOffDays: number;
+    paidLeaveDays: number;
     otDays: number;
     halfDays: number;
     basePay: number;
@@ -125,6 +127,7 @@ export async function POST(req: NextRequest) {
       monthlyWorkDays: 0,
       rangeWorkDays: r.rangeWorkDays,
       rangeOffDays: 0,
+      paidLeaveDays: 0,
       otDays: 0,
       halfDays: r.halfDays,
       basePay: r.basePay,
@@ -157,6 +160,7 @@ export async function POST(req: NextRequest) {
       weeklyByStaff.set(a.employeeId, m);
     }
     const overrideByKey: OverrideMap = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }]));
+    const otLeaveByKey: OtLeaveMap = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, { otAmount: Number(o.otAmount), isPaidLeave: o.isPaidLeave }]));
     const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
@@ -186,6 +190,7 @@ export async function POST(req: NextRequest) {
       staffList: staffInputs,
       weeklyByStaff,
       overrideByKey,
+      otLeaveByKey,
       roomById,
       billByRoomId,
       branchById,
@@ -201,6 +206,7 @@ export async function POST(req: NextRequest) {
       monthlyWorkDays: r.monthlyWorkDays,
       rangeWorkDays: r.rangeWorkDays,
       rangeOffDays: r.rangeOffDays,
+      paidLeaveDays: r.paidLeaveDays,
       otDays: r.otDays,
       halfDays: r.halfDays,
       basePay: r.basePay,

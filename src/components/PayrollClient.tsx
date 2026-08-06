@@ -33,7 +33,6 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
   const [startDay, setStartDay] = useState(1);
   const [endDay, setEndDay] = useState(7);
   const [rows, setRows] = useState<PayrollDisplayRow[]>([]);
-  const [otRate, setOtRate] = useState(500);
   const [closed, setClosed] = useState(false);
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
@@ -62,7 +61,6 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
     const data = await res.json();
     if (res.ok) {
       setRows(data.rows);
-      setOtRate(data.otRate ?? 500);
       setClosed(data.closed ?? false);
       setPayrollRunId(data.payrollRunId ?? null);
       setClosedAt(data.closedAt ?? null);
@@ -104,7 +102,7 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">คำนวณเงินเดือน/ค่าแรง (พนักงานสาขา)</h1>
       <p className="mb-4 text-sm text-gray-500">
-        พนักงานประจำ: หารตามวันทำงานจริง + OT {otRate.toLocaleString()} บาท/วัน (ถูกเรียกมาทำวันที่ควรหยุด) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ)
+        พนักงานประจำ: หารตามวันทำงานจริง + OT บันทึกเป็นยอดเงินต่อวันโดยผู้จัดการ (ดูรายละเอียดที่หน้า &quot;เช็คสถานะรายวัน&quot;) · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

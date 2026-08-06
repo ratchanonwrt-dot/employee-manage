@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
-import { computeBranchPayrollRows, estimateTransportAdvance, nextMonthStr, type WeeklyPatternMap, type OverrideMap, type AdvancePaymentMap } from "@/lib/payrollCalc";
+import {
+  computeBranchPayrollRows,
+  estimateTransportAdvance,
+  nextMonthStr,
+  type WeeklyPatternMap,
+  type OverrideMap,
+  type OtLeaveMap,
+  type AdvancePaymentMap,
+} from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -82,6 +90,7 @@ export async function GET(req: NextRequest) {
           monthlyWorkDays: l.monthlyWorkDays,
           rangeWorkDays: l.rangeWorkDays,
           rangeOffDays: l.rangeOffDays,
+          paidLeaveDays: l.paidLeaveDays,
           otDays: l.otDays,
           halfDays: l.halfDays,
           basePay: Number(l.basePay),
@@ -125,6 +134,9 @@ export async function GET(req: NextRequest) {
   const overrideByKey: OverrideMap = new Map(
     overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }])
   );
+  const otLeaveByKey: OtLeaveMap = new Map(
+    overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { otAmount: Number(o.otAmount), isPaidLeave: o.isPaidLeave }])
+  );
   const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
   const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
@@ -161,6 +173,7 @@ export async function GET(req: NextRequest) {
     staffList: staffInputs,
     weeklyByStaff,
     overrideByKey,
+    otLeaveByKey,
     roomById,
     billByRoomId,
     branchById,

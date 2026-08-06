@@ -60,24 +60,48 @@ export async function GET(req: NextRequest) {
   const rows = employees.map((e) => {
     const records = attendanceByEmployee.get(e.id) ?? [];
 
+    // "Paid" days = WORKING or LEAVE (paid leave doesn't deduct pay); OFF does.
     let monthlyWorkDays = 0;
+    let monthlyPaidDays = 0;
     for (const r of records) {
-      if (r.status === "WORKING") monthlyWorkDays++;
+      if (r.status === "WORKING") {
+        monthlyWorkDays++;
+        monthlyPaidDays++;
+      } else if (r.status === "LEAVE") {
+        monthlyPaidDays++;
+      }
     }
 
     let rangeWorkDays = 0;
     let rangeOffDays = 0;
+    let rangePaidDays = 0;
+    let paidLeaveDays = 0;
     let otHoursInRange = 0;
+    let otAmountInRange = 0;
+    let otDays = 0;
     for (const r of records) {
       if (r.date < rangeStart || r.date > rangeEnd) continue;
-      if (r.status === "WORKING") rangeWorkDays++;
-      else if (r.status === "OFF") rangeOffDays++;
+      if (r.status === "WORKING") {
+        rangeWorkDays++;
+        rangePaidDays++;
+      } else if (r.status === "LEAVE") {
+        paidLeaveDays++;
+        rangePaidDays++;
+      } else if (r.status === "OFF") {
+        rangeOffDays++;
+      }
       otHoursInRange += Number(r.otHours);
+      if (Number(r.otAmount) > 0) {
+        otDays++;
+        otAmountInRange += Number(r.otAmount);
+      }
     }
 
     const salary = e.salary != null ? Number(e.salary) : 0;
-    const basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
-    const otPay = otHoursInRange * (e.otHourlyRate != null ? Number(e.otHourlyRate) : 0);
+    const basePay = monthlyPaidDays > 0 ? salary * (rangePaidDays / monthlyPaidDays) : 0;
+    // OT pay is whatever the manager typed directly (otAmount) — no longer
+    // otHours * otHourlyRate. otHours/otHourlyRate stay as descriptive-only fields.
+    const otPay = otAmountInRange;
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -102,7 +126,9 @@ export async function GET(req: NextRequest) {
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
+      paidLeaveDays,
       otHours: otHoursInRange,
+      otDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay: Math.round(otPay * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,

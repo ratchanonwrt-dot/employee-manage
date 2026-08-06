@@ -9,3 +9,13 @@ html {
 body {
   @apply bg-gray-50 text-gray-900;
 }
+
+/* Hide the app chrome (sidebar/nav lives in a single <aside> shared by every
+   protected page) whenever a page is printed — used by the OT/leave slip. */
+@media print {
+  nav,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+}

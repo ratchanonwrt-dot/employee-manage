@@ -72,6 +72,7 @@ enum RoomLocation {
 enum FactoryAttendanceStatus {
   WORKING
   OFF
+  LEAVE // paid leave — does not deduct pay, unlike OFF
 }
 
 enum StaffRoomBuilding {
@@ -300,6 +301,12 @@ model DailyShiftOverride {
   branch           Branch?     @relation(fields: [branchId], references: [id])
   shiftLength      ShiftLength @default(FULL_DAY)
   note             String?
+  // The actual OT pay, typed directly by the manager in baht — replaces the old
+  // "scheduled OFF but actually worked" auto-detection at a flat rate.
+  otAmount         Decimal     @default(0) @db.Decimal(10, 2)
+  // Only meaningful when status = OFF: true means this absence does NOT deduct
+  // pay (paid leave), even though it still shows as OFF for scheduling/coverage.
+  isPaidLeave      Boolean     @default(false)
   recordedByUserId String
   recordedByUser   UserAccount @relation("OverrideRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime    @default(now())
@@ -404,7 +411,10 @@ model FactoryDailyAttendance {
   employee         FactoryEmployee         @relation(fields: [employeeId], references: [id])
   date             DateTime                @db.Date
   status           FactoryAttendanceStatus
-  otHours          Decimal                 @default(0) @db.Decimal(4, 1) // half-hour increments
+  otHours          Decimal                 @default(0) @db.Decimal(4, 1) // descriptive only ("4 ชั่วโมง" on the printed slip) — no longer feeds pay
+  // The actual OT pay, typed directly by the manager in baht — replaces the old
+  // otHours * FactoryEmployee.otHourlyRate multiplication.
+  otAmount         Decimal                 @default(0) @db.Decimal(10, 2)
   note             String?
   recordedByUserId String
   recordedByUser   UserAccount             @relation("FactoryAttendanceRecordedBy", fields: [recordedByUserId], references: [id])
@@ -520,7 +530,8 @@ model PayrollRunLine {
   monthlyWorkDays  Int // 0 for PART_TIME_WEEKLY
   rangeWorkDays    Int
   rangeOffDays     Int
-  otDays           Int // 0 for PART_TIME_WEEKLY
+  paidLeaveDays    Int @default(0) // OFF days flagged isPaidLeave — don't reduce basePay, unlike rangeOffDays
+  otDays           Int // count of days with otAmount > 0 (informational only; otPay is the actual sum)
   halfDays         Int
   basePay          Decimal @db.Decimal(10, 2)
   otPay            Decimal @db.Decimal(10, 2)

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 type ShiftLength = "FULL_DAY" | "HALF_DAY";
@@ -20,9 +21,12 @@ interface StaffToday {
   name: string;
   employeeType: "ROTATING" | "FIXED" | "PART_TIME";
   status: ShiftStatus;
+  branchId: string | null;
   branchName: string | null;
   shiftLength: ShiftLength;
   fromOverride: boolean;
+  otAmount: number;
+  isPaidLeave: boolean;
 }
 
 interface BranchItem {
@@ -58,6 +62,8 @@ export default function TodayPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [overrideValue, setOverrideValue] = useState("OFF");
   const [overrideNote, setOverrideNote] = useState("");
+  const [otAmountValue, setOtAmountValue] = useState("0");
+  const [isPaidLeaveValue, setIsPaidLeaveValue] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -79,6 +85,21 @@ export default function TodayPage() {
     load();
   }, [load]);
 
+  // Always seed the edit form from this row's CURRENT resolved status/branch —
+  // without this, a stale value from a previous edit could get silently
+  // resaved alongside a new OT amount, corrupting that day's schedule/coverage.
+  function startEdit(s: StaffToday) {
+    setEditingId(s.id);
+    if (s.status === "WORKING" && s.branchId) {
+      setOverrideValue(`${s.shiftLength === "HALF_DAY" ? "H" : "B"}:${s.branchId}`);
+    } else {
+      setOverrideValue(s.status);
+    }
+    setOverrideNote("");
+    setOtAmountValue(String(s.otAmount ?? 0));
+    setIsPaidLeaveValue(s.isPaidLeave ?? false);
+  }
+
   async function saveOverride(staffId: string) {
     setError(null);
     let status: ShiftStatus;
@@ -97,7 +118,16 @@ export default function TodayPage() {
     const res = await fetch("/api/today", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ staffId, date, status, branchId, shiftLength, note: overrideNote || undefined }),
+      body: JSON.stringify({
+        staffId,
+        date,
+        status,
+        branchId,
+        shiftLength,
+        note: overrideNote || undefined,
+        otAmount: otAmountValue ? Number(otAmountValue) : 0,
+        isPaidLeave: status === "OFF" ? isPaidLeaveValue : false,
+      }),
     });
     if (!res.ok) {
       const data = await res.json();
@@ -232,10 +262,14 @@ export default function TodayPage() {
                             แก้แล้ว
                           </span>
                         )}
+                        {s.otAmount > 0 && (
+                          <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700">+OT {s.otAmount.toLocaleString()} ฿</span>
+                        )}
+                        {s.isPaidLeave && <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700">ลา (ไม่หักเงิน)</span>}
                       </td>
                       <td className="px-4 py-2 text-right">
                         {editingId === s.id ? (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
                             <select value={overrideValue} onChange={(e) => setOverrideValue(e.target.value)} className="rounded border border-gray-300 px-1 py-1 text-xs">
                               <option value="OFF">หยุด</option>
                               <option value="AVAILABLE">ว่าง</option>
@@ -248,6 +282,22 @@ export default function TodayPage() {
                                   <option key={`half-${b.id}`} value={`H:${b.id}`}>{b.name} (ครึ่งวัน 15:00-ปิด)</option>
                                 ))}
                             </select>
+                            <input
+                              type="number"
+                              min={0}
+                              step="1"
+                              placeholder="OT (บาท)"
+                              value={otAmountValue}
+                              onChange={(e) => setOtAmountValue(e.target.value)}
+                              className="w-20 rounded border border-gray-300 px-1 py-1 text-xs"
+                              title="ยอด OT (บาท)"
+                            />
+                            {overrideValue === "OFF" && (
+                              <label className="flex items-center gap-1 text-xs text-gray-600">
+                                <input type="checkbox" checked={isPaidLeaveValue} onChange={(e) => setIsPaidLeaveValue(e.target.checked)} />
+                                ลาไม่หักเงิน
+                              </label>
+                            )}
                             <input
                               placeholder="เหตุผล"
                               value={overrideNote}
@@ -262,9 +312,20 @@ export default function TodayPage() {
                             </button>
                           </div>
                         ) : (
-                          <button onClick={() => setEditingId(s.id)} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
-                            แก้เฉพาะวันนี้
-                          </button>
+                          <div className="flex items-center justify-end gap-1">
+                            {(s.otAmount > 0 || s.isPaidLeave) && (
+                              <Link
+                                href={`/print/ot-leave?kind=branch&employeeId=${s.id}&date=${date}`}
+                                target="_blank"
+                                className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-700 hover:bg-amber-200"
+                              >
+                                🖨️ พิมพ์ใบ
+                              </Link>
+                            )}
+                            <button onClick={() => startEdit(s)} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
+                              แก้เฉพาะวันนี้
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

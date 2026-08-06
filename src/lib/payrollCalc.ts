@@ -2,7 +2,7 @@
 // close-period route run the exact same calculation — a closed period's
 // frozen numbers must always match what was last previewed before closing.
 import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType } from "@prisma/client";
-import { resolveForDate, dateKey, datesOfMonth, OT_RATE_PER_DAY, HALF_DAY_RATE } from "@/lib/shiftCoverage";
+import { resolveForDate, dateKey, datesOfMonth, HALF_DAY_RATE } from "@/lib/shiftCoverage";
 
 export const COMPANY_UTILITY_ALLOWANCE = 500;
 
@@ -62,6 +62,12 @@ export type WeeklyPatternMap = Map<
 >;
 export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>;
 
+/** Manager-entered OT pay (baht, typed directly — no hours × rate math) and the
+ * paid-leave flag, per (employeeId, date). Lives alongside `OverrideMap` rather
+ * than inside it because these two concerns — "what actually happened that day"
+ * vs. "how much extra pay / whether an absence deducts pay" — are independent. */
+export type OtLeaveMap = Map<string, { otAmount: number; isPaidLeave: boolean }>;
+
 export interface BranchLike {
   id: string;
   transportPerTrip: number | null;
@@ -80,6 +86,7 @@ export interface BranchPayrollRow {
   monthlyWorkDays: number;
   rangeWorkDays: number;
   rangeOffDays: number;
+  paidLeaveDays: number;
   otDays: number;
   halfDays: number;
   basePay: number;
@@ -133,6 +140,7 @@ export interface ComputeBranchPayrollParams {
   staffList: PayrollStaffInput[];
   weeklyByStaff: WeeklyPatternMap;
   overrideByKey: OverrideMap; // key: `${employeeId}:${dateKey}`
+  otLeaveByKey: OtLeaveMap; // key: `${employeeId}:${dateKey}`
   roomById: Map<string, RoomLike>;
   billByRoomId: Map<string, { totalBill: number }>;
   branchById: Map<string, BranchLike>;
@@ -142,41 +150,76 @@ export interface ComputeBranchPayrollParams {
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, roomById, billByRoomId, branchById, advancePayments, transportMode, applyUtilityDeduction } =
-    params;
+  const {
+    monthDates,
+    rangeStart,
+    rangeEnd,
+    staffList,
+    weeklyByStaff,
+    overrideByKey,
+    otLeaveByKey,
+    roomById,
+    billByRoomId,
+    branchById,
+    advancePayments,
+    transportMode,
+    applyUtilityDeduction,
+  } = params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
 
-    // Total actual work days across the WHOLE month — the denominator for prorating salary.
+    // "Paid" days across the WHOLE month — the denominator for prorating salary.
+    // A day counts as paid if it was actually worked, OR it's an OFF day the
+    // manager flagged as paid leave (isPaidLeave) — kept separate from
+    // monthlyWorkDays (which stays a pure "physically worked" count, still used
+    // for display) so paid leave never gets confused with attendance.
     let monthlyWorkDays = 0;
+    let monthlyPaidDays = 0;
     for (const d of monthDates) {
-      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
-      if (resolveForDate(d, weekly, override).status === "WORKING") monthlyWorkDays++;
+      const key = `${s.id}:${dateKey(d)}`;
+      const override = overrideByKey.get(key) ?? null;
+      const resolved = resolveForDate(d, weekly, override);
+      if (resolved.status === "WORKING") {
+        monthlyWorkDays++;
+        monthlyPaidDays++;
+      } else if (resolved.status === "OFF" && otLeaveByKey.get(key)?.isPaidLeave) {
+        monthlyPaidDays++;
+      }
     }
 
     let rangeWorkDays = 0;
     let rangeOffDays = 0;
+    let rangePaidDays = 0;
+    let paidLeaveDays = 0;
     let otDays = 0;
+    let otAmountTotal = 0;
     let halfDays = 0;
     let actualTransportTotal = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
-      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
+      const key = `${s.id}:${dateKey(d)}`;
+      const override = overrideByKey.get(key) ?? null;
       const actual = resolveForDate(d, weekly, override);
+      const otLeave = otLeaveByKey.get(key);
+      if (otLeave && otLeave.otAmount > 0) {
+        otDays++;
+        otAmountTotal += otLeave.otAmount;
+      }
       if (actual.status === "WORKING") {
         rangeWorkDays++;
+        rangePaidDays++;
         if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
         if (s.employeeType === "ROTATING" && actual.branchId) {
           const branch = branchById.get(actual.branchId);
           if (branch?.transportPerTrip != null) actualTransportTotal += Number(branch.transportPerTrip) * 2;
         }
-        // OT = originally scheduled OFF (per the weekly pattern, ignoring the override)
-        // but actually worked today because of the override.
-        const scheduled = resolveForDate(d, weekly, null);
-        if (s.employeeType !== "PART_TIME" && scheduled.status === "OFF") otDays++;
       } else if (actual.status === "OFF") {
         rangeOffDays++;
+        if (otLeave?.isPaidLeave) {
+          paidLeaveDays++;
+          rangePaidDays++;
+        }
       }
     }
 
@@ -187,9 +230,11 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       const fullDays = rangeWorkDays - halfDays;
       basePay = salary * fullDays + HALF_DAY_RATE * halfDays;
     } else {
-      basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
+      basePay = monthlyPaidDays > 0 ? salary * (rangePaidDays / monthlyPaidDays) : 0;
     }
-    const otPay = s.employeeType === "PART_TIME" ? 0 : otDays * OT_RATE_PER_DAY;
+    // OT pay is whatever the manager typed directly for each day (otAmount) —
+    // no automatic "scheduled OFF but actually worked" detection anymore.
+    const otPay = otAmountTotal;
 
     // "actual" mode already pays the true cost for this range, so no advance
     // reconciliation applies there. "zero"/"advance" modes only ever pay part
@@ -226,6 +271,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
+      paidLeaveDays,
       otDays,
       halfDays,
       basePay: Math.round(basePay * 100) / 100,

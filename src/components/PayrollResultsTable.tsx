@@ -10,6 +10,7 @@ export interface PayrollDisplayRow {
   salary: number;
   monthlyWorkDays?: number;
   rangeWorkDays: number;
+  paidLeaveDays?: number;
   otDays?: number;
   halfDays: number;
   basePay: number;
@@ -85,6 +86,11 @@ export default function PayrollResultsTable({
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
                       {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
                       {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
+                      {(r.paidLeaveDays ?? 0) > 0 && (
+                        <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700" title="ลาไม่หักเงิน">
+                          ลา×{r.paidLeaveDays}
+                        </span>
+                      )}
                     </td>
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-center">
