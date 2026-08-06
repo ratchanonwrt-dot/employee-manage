@@ -12,6 +12,7 @@ const schema = z.object({
   salary: z.number().min(0).nullable().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
   roomId: z.string().optional(),
+  teamId: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
         salary: parsed.data.salary ?? undefined,
         otHourlyRate: parsed.data.otHourlyRate ?? undefined,
         roomId: parsed.data.roomId,
+        teamId: parsed.data.teamId,
         notes: parsed.data.notes,
       },
     });

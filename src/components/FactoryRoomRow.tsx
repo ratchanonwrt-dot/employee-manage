@@ -14,7 +14,7 @@ interface Room {
   capacity: number | null;
   notes: string | null;
   isActive: boolean;
-  occupants: { id: string; name: string }[];
+  occupants: { id: string; name: string; team: { name: string } | null }[];
   headOccupant: { id: string; name: string } | null;
 }
 
@@ -165,13 +165,15 @@ export default function FactoryRoomRow({
   const billNum = bill ? Number(bill) : 0;
   const splitPerPerson = occupantCount > 0 ? Math.max(0, billNum - COMPANY_UTILITY_ALLOWANCE) / occupantCount : 0;
 
+  const hasVacancy = vacancy != null && vacancy > 0;
+
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div className={`rounded-2xl border-2 p-4 shadow-sm ${hasVacancy ? "border-green-300 bg-green-50" : "border-gray-200 bg-white"}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="font-mono text-lg font-extrabold text-brand-700">{room.roomNumber}</span>
         {vacancy != null && (
-          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${vacancy > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-            {vacancy > 0 ? `ว่าง ${vacancy} ที่` : "เต็ม"}
+          <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${hasVacancy ? "bg-green-500 text-white" : "bg-gray-100 text-gray-500"}`}>
+            {hasVacancy ? `🟢 ว่าง ${vacancy} ที่` : "เต็ม"}
           </span>
         )}
         <ToggleActiveButton endpoint={`/api/factory/rooms/${room.id}`} isActive={room.isActive} />
@@ -182,7 +184,7 @@ export default function FactoryRoomRow({
         )}
       </div>
 
-      <div className="mb-2 rounded-lg border border-gray-100 bg-gray-50 p-2">
+      <div className="mb-2 rounded-lg border border-gray-100 bg-white/70 p-2">
         <p className="mb-1 text-xs font-bold text-gray-500">
           ผู้พัก ({occupantCount}
           {room.capacity != null ? `/${room.capacity}` : ""})
@@ -194,7 +196,10 @@ export default function FactoryRoomRow({
             {room.occupants.map((o) => (
               <li key={o.id} className="flex items-center gap-2 rounded bg-white px-2 py-1 text-sm">
                 {room.headOccupant?.id === o.id && <span title="หัวหน้าห้อง">👑</span>}
-                <span className="font-medium text-gray-700">{o.name}</span>
+                <span className="font-medium text-gray-700">
+                  {o.name}
+                  {o.team && <span className="font-normal text-amber-600"> ({o.team.name})</span>}
+                </span>
                 {canAssign && (
                   <button onClick={() => handleRemoveOccupant(o.id)} className="ml-auto rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 hover:bg-red-100">
                     ย้ายออก

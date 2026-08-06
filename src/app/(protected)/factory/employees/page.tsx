@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import AddFactoryEmployeeForm from "@/components/AddFactoryEmployeeForm";
+import AddFactoryTeamForm from "@/components/AddFactoryTeamForm";
 import FactoryEmployeeRow from "@/components/FactoryEmployeeRow";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 
@@ -12,15 +13,16 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
   const showResigned = searchParams.resigned === "1";
   const permissions = await getPermissionMap(role);
 
-  const [employees, activeCount, resignedCount, rooms] = await Promise.all([
+  const [employees, activeCount, resignedCount, rooms, teams] = await Promise.all([
     prisma.factoryEmployee.findMany({
       where: { isActive: !showResigned },
-      include: { room: { select: { roomNumber: true } } },
+      include: { room: { select: { roomNumber: true } }, team: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.factoryEmployee.count({ where: { isActive: true } }),
     prisma.factoryEmployee.count({ where: { isActive: false } }),
     prisma.factoryRoom.findMany({ where: { isActive: true }, orderBy: { roomNumber: "asc" } }),
+    prisma.factoryTeam.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
   ]);
 
   const counts = {
@@ -53,7 +55,8 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
         </Link>
       </div>
 
-      {!showResigned && hasPermission(permissions, "factory.employee.create") && <AddFactoryEmployeeForm rooms={rooms} />}
+      {!showResigned && hasPermission(permissions, "factory.employee.create") && <AddFactoryEmployeeForm rooms={rooms} teams={teams} />}
+      {!showResigned && hasPermission(permissions, "factory.team.create") && <AddFactoryTeamForm teams={teams} />}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
@@ -61,6 +64,7 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
             <tr>
               <th className="px-4 py-3">ชื่อ</th>
               <th className="px-4 py-3">ตำแหน่ง</th>
+              <th className="px-4 py-3">ทีม</th>
               <th className="px-4 py-3">ห้องพัก</th>
               <th className="px-4 py-3">เงินเดือน</th>
               <th className="px-4 py-3">อัตรา OT</th>
@@ -70,7 +74,7 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
           <tbody>
             {employees.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
                   {showResigned ? "ไม่มีพนักงานที่ลาออก" : "ยังไม่มีพนักงานโรงงาน"}
                 </td>
               </tr>
@@ -84,6 +88,7 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
                     otHourlyRate: e.otHourlyRate != null ? Number(e.otHourlyRate) : null,
                   }}
                   rooms={rooms}
+                  teams={teams}
                   permissions={permissions}
                   showResigned={showResigned}
                 />

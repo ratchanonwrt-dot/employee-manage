@@ -10,6 +10,11 @@ interface RoomOption {
   location: "INSIDE_FACTORY" | "OUTSIDE_FACTORY";
 }
 
+interface TeamOption {
+  id: string;
+  name: string;
+}
+
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
 interface FactoryEmployee {
@@ -21,6 +26,8 @@ interface FactoryEmployee {
   otHourlyRate: number | null;
   roomId: string | null;
   room: { roomNumber: string } | null;
+  teamId: string | null;
+  team: { name: string } | null;
   notes: string | null;
   isActive: boolean;
 }
@@ -48,6 +55,7 @@ const changeFieldLabel: Record<string, string> = {
   salary: "เงินเดือน",
   otHourlyRate: "อัตรา OT/ชั่วโมง",
   roomId: "ห้องพัก",
+  teamId: "ทีมงาน",
   notes: "หมายเหตุ",
   isActive: "สถานะการทำงาน",
 };
@@ -67,6 +75,7 @@ const FIELD_PERMISSION: Record<string, string> = {
   salary: "factory.employee.edit.salary",
   otHourlyRate: "factory.employee.edit.otHourlyRate",
   roomId: "factory.employee.edit.room",
+  teamId: "factory.employee.edit.team",
   notes: "factory.employee.edit.notes",
   isActive: "factory.employee.edit.status",
 };
@@ -74,11 +83,13 @@ const FIELD_PERMISSION: Record<string, string> = {
 export default function FactoryEmployeeRow({
   employee,
   rooms,
+  teams,
   permissions,
   showResigned,
 }: {
   employee: FactoryEmployee;
   rooms: RoomOption[];
+  teams: TeamOption[];
   permissions: Record<string, boolean>;
   showResigned: boolean;
 }) {
@@ -95,6 +106,7 @@ export default function FactoryEmployeeRow({
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
   const [otHourlyRate, setOtHourlyRate] = useState(employee.otHourlyRate != null ? String(employee.otHourlyRate) : "");
   const [roomId, setRoomId] = useState(employee.roomId ?? "");
+  const [teamId, setTeamId] = useState(employee.teamId ?? "");
   const [notes, setNotes] = useState(employee.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -106,6 +118,7 @@ export default function FactoryEmployeeRow({
   function formatChangeValue(field: string, value: unknown): string {
     if (value === null || value === undefined) return "-";
     if (field === "roomId") return rooms.find((r) => r.id === value)?.roomNumber ?? String(value);
+    if (field === "teamId") return teams.find((t) => t.id === value)?.name ?? String(value);
     if (field === "position") return positionLabel[value as Position] ?? String(value);
     if (typeof value === "boolean") return value ? "ใช่" : "ไม่ใช่";
     return String(value);
@@ -122,6 +135,7 @@ export default function FactoryEmployeeRow({
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("otHourlyRate")) body.otHourlyRate = otHourlyRate ? Number(otHourlyRate) : null;
     if (canEdit("roomId")) body.roomId = roomId || null;
+    if (canEdit("teamId")) body.teamId = teamId || null;
     if (canEdit("notes")) body.notes = notes || null;
 
     const res = await fetch(`/api/factory/employees/${employee.id}`, {
@@ -181,6 +195,13 @@ export default function FactoryEmployeeRow({
         <td className="px-4 py-2">
           <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">{positionLabel[employee.position]}</span>
         </td>
+        <td className="px-4 py-2">
+          {employee.team ? (
+            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-700">{employee.team.name}</span>
+          ) : (
+            <span className="text-gray-300">-</span>
+          )}
+        </td>
         <td className="px-4 py-2 text-gray-500">{employee.room ? employee.room.roomNumber : "ยังไม่ระบุ"}</td>
         <td className="px-4 py-2 text-gray-500">{employee.salary != null ? `${Number(employee.salary).toLocaleString()}/ด.` : "-"}</td>
         <td className="px-4 py-2 text-gray-500">{employee.otHourlyRate != null ? `${Number(employee.otHourlyRate).toLocaleString()}/ชม.` : "-"}</td>
@@ -212,7 +233,7 @@ export default function FactoryEmployeeRow({
       </tr>
       {showEditHistory && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={6} className="px-4 py-3 text-xs text-gray-600">
+          <td colSpan={7} className="px-4 py-3 text-xs text-gray-600">
             {editHistoryLoading ? (
               "กำลังโหลด..."
             ) : !editHistory || editHistory.length === 0 ? (
@@ -242,7 +263,7 @@ export default function FactoryEmployeeRow({
       )}
       {editing && (
         <tr className="border-t border-gray-100 bg-gray-50">
-          <td colSpan={6} className="px-4 py-3">
+          <td colSpan={7} className="px-4 py-3">
             <form onSubmit={handleSave} className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {canEdit("name") && (
                 <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
@@ -265,6 +286,16 @@ export default function FactoryEmployeeRow({
                   {rooms.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {canEdit("teamId") && (
+                <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">ยังไม่ระบุทีม</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
                     </option>
                   ))}
                 </select>

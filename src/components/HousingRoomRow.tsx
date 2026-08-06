@@ -164,13 +164,15 @@ export default function HousingRoomRow({
   const billNum = bill ? Number(bill) : 0;
   const splitPerPerson = occupantCount > 0 ? Math.max(0, billNum - COMPANY_UTILITY_ALLOWANCE) / occupantCount : 0;
 
+  const hasVacancy = vacancy != null && vacancy > 0;
+
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div className={`rounded-2xl border-2 p-4 shadow-sm ${hasVacancy ? "border-green-300 bg-green-50" : "border-gray-200 bg-white"}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="font-mono text-lg font-extrabold text-brand-700">{room.roomNumber}</span>
         {vacancy != null && (
-          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${vacancy > 0 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-            {vacancy > 0 ? `ว่าง ${vacancy} ที่` : "เต็ม"}
+          <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${hasVacancy ? "bg-green-500 text-white" : "bg-gray-100 text-gray-500"}`}>
+            {hasVacancy ? `🟢 ว่าง ${vacancy} ที่` : "เต็ม"}
           </span>
         )}
         <ToggleActiveButton endpoint={`/api/housing/rooms/${room.id}`} isActive={room.isActive} />
@@ -181,7 +183,7 @@ export default function HousingRoomRow({
         )}
       </div>
 
-      <div className="mb-2 rounded-lg border border-gray-100 bg-gray-50 p-2">
+      <div className="mb-2 rounded-lg border border-gray-100 bg-white/70 p-2">
         <p className="mb-1 text-xs font-bold text-gray-500">
           ผู้พัก ({occupantCount}
           {room.capacity != null ? `/${room.capacity}` : ""})

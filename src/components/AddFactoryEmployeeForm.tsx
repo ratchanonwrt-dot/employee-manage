@@ -9,6 +9,11 @@ interface RoomOption {
   location: "INSIDE_FACTORY" | "OUTSIDE_FACTORY";
 }
 
+interface TeamOption {
+  id: string;
+  name: string;
+}
+
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
 const positionLabel: Record<Position, string> = {
@@ -19,7 +24,7 @@ const positionLabel: Record<Position, string> = {
   OFFICER: "Officer (ผู้ดูแล)",
 };
 
-export default function AddFactoryEmployeeForm({ rooms }: { rooms: RoomOption[] }) {
+export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOption[]; teams: TeamOption[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -27,6 +32,7 @@ export default function AddFactoryEmployeeForm({ rooms }: { rooms: RoomOption[] 
   const [salary, setSalary] = useState("");
   const [otHourlyRate, setOtHourlyRate] = useState("");
   const [roomId, setRoomId] = useState("");
+  const [teamId, setTeamId] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,6 +51,7 @@ export default function AddFactoryEmployeeForm({ rooms }: { rooms: RoomOption[] 
         salary: salary ? Number(salary) : undefined,
         otHourlyRate: otHourlyRate ? Number(otHourlyRate) : undefined,
         roomId: roomId || undefined,
+        teamId: teamId || undefined,
         notes: notes || undefined,
       }),
     });
@@ -78,6 +85,14 @@ export default function AddFactoryEmployeeForm({ rooms }: { rooms: RoomOption[] 
         {rooms.map((r) => (
           <option key={r.id} value={r.id}>
             {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
+          </option>
+        ))}
+      </select>
+      <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        <option value="">ยังไม่ระบุทีม</option>
+        {teams.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
           </option>
         ))}
       </select>

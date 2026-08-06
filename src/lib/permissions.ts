@@ -72,8 +72,10 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.employee.edit.salary", label: "แก้ไขเงินเดือน", category: "factory" },
   { key: "factory.employee.edit.otHourlyRate", label: "แก้ไขอัตรา OT/ชั่วโมง", category: "factory" },
   { key: "factory.employee.edit.room", label: "ย้ายห้องพัก", category: "factory" },
+  { key: "factory.employee.edit.team", label: "ย้ายทีมงาน", category: "factory" },
   { key: "factory.employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "factory" },
   { key: "factory.employee.edit.status", label: "ลบ/กู้คืนพนักงานโรงงาน", category: "factory" },
+  { key: "factory.team.create", label: "เพิ่ม/แก้ไขทีมงานโรงงาน", category: "factory" },
   { key: "factory.room.create", label: "เพิ่มห้องพักใหม่", category: "factory" },
   { key: "factory.room.edit.roomNumber", label: "แก้ไขเลขห้อง", category: "factory" },
   { key: "factory.room.edit.location", label: "แก้ไขตำแหน่งห้อง (ในโรงงาน/นอกโรงงาน)", category: "factory" },
@@ -147,6 +149,7 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   salary: "factory.employee.edit.salary",
   otHourlyRate: "factory.employee.edit.otHourlyRate",
   roomId: "factory.employee.edit.room",
+  teamId: "factory.employee.edit.team",
   notes: "factory.employee.edit.notes",
   isActive: "factory.employee.edit.status",
 };

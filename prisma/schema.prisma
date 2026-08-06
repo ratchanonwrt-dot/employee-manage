@@ -335,6 +335,20 @@ model FactoryRoom {
   @@map("factory_rooms")
 }
 
+// A named work group that operates independently of the rest of the factory
+// (e.g. "Candy Team") — for grouping/filtering staff and attendance, not for
+// billing like FactoryRoom.
+model FactoryTeam {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  members FactoryEmployee[]
+
+  @@map("factory_teams")
+}
+
 model FactoryEmployee {
   id           String          @id @default(cuid())
   name         String
@@ -348,6 +362,10 @@ model FactoryEmployee {
   // how Employee.branchId is just "current home branch" today).
   roomId       String?
   room         FactoryRoom?    @relation(fields: [roomId], references: [id])
+  // A work group that operates separately from the rest (e.g. "Candy Team") —
+  // orthogonal to `position`, since a team can mix positions. Null = not on a team.
+  teamId       String?
+  team         FactoryTeam?    @relation(fields: [teamId], references: [id])
   notes        String?
 
   isActive  Boolean  @default(true)

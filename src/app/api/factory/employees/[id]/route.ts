@@ -15,6 +15,7 @@ const schema = z.object({
   salary: z.number().min(0).nullable().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
   roomId: z.string().nullable().optional(),
+  teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
 });
 
@@ -40,6 +41,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
   if (parsed.data.otHourlyRate !== undefined && canEdit("otHourlyRate")) data.otHourlyRate = parsed.data.otHourlyRate;
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
+  if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
 
   if (Object.keys(data).length === 0) {

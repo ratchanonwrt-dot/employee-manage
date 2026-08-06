@@ -13,7 +13,7 @@ export default async function FactoryRoomsPage() {
   const [rooms, unassignedEmployees] = await Promise.all([
     prisma.factoryRoom.findMany({
       include: {
-        occupants: { where: { isActive: true }, select: { id: true, name: true } },
+        occupants: { where: { isActive: true }, select: { id: true, name: true, team: { select: { name: true } } } },
         headOccupant: { select: { id: true, name: true } },
       },
       orderBy: { roomNumber: "asc" },

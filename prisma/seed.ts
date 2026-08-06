@@ -45,6 +45,9 @@ async function main() {
   }
   console.log(`Seeded/updated ${BRANCHES.length} branches`);
 
+  await prisma.factoryTeam.upsert({ where: { name: "Candy Team" }, create: { name: "Candy Team" }, update: {} });
+  console.log("Seeded factory team: Candy Team");
+
   const email = process.env.SEED_SUPERADMIN_EMAIL;
   const password = process.env.SEED_SUPERADMIN_PASSWORD;
   if (!email || !password) {
