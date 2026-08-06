@@ -10,11 +10,22 @@ export default async function FactoryRoomsPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  const rooms = await prisma.factoryRoom.findMany({
-    include: { occupants: { where: { isActive: true }, select: { id: true, name: true } } },
-    orderBy: { roomNumber: "asc" },
-  });
+  const [rooms, unassignedEmployees] = await Promise.all([
+    prisma.factoryRoom.findMany({
+      include: {
+        occupants: { where: { isActive: true }, select: { id: true, name: true } },
+        headOccupant: { select: { id: true, name: true } },
+      },
+      orderBy: { roomNumber: "asc" },
+    }),
+    prisma.factoryEmployee.findMany({
+      where: { isActive: true, roomId: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
+  const canAssign = hasPermission(permissions, "factory.employee.edit.room");
   const outsideRooms = rooms.filter((r) => r.location === "OUTSIDE_FACTORY");
   const insideRooms = rooms.filter((r) => r.location === "INSIDE_FACTORY");
 
@@ -32,7 +43,7 @@ export default async function FactoryRoomsPage() {
             {outsideRooms.length === 0 ? (
               <p className="text-gray-400">ยังไม่มีห้อง</p>
             ) : (
-              outsideRooms.map((r) => <FactoryRoomRow key={r.id} room={r} permissions={permissions} />)
+              outsideRooms.map((r) => <FactoryRoomRow key={r.id} room={r} permissions={permissions} canAssign={canAssign} unassignedEmployees={unassignedEmployees} />)
             )}
           </div>
         </div>
@@ -43,7 +54,7 @@ export default async function FactoryRoomsPage() {
             {insideRooms.length === 0 ? (
               <p className="text-gray-400">ยังไม่มีห้อง</p>
             ) : (
-              insideRooms.map((r) => <FactoryRoomRow key={r.id} room={r} permissions={permissions} />)
+              insideRooms.map((r) => <FactoryRoomRow key={r.id} room={r} permissions={permissions} canAssign={canAssign} unassignedEmployees={unassignedEmployees} />)
             )}
           </div>
         </div>

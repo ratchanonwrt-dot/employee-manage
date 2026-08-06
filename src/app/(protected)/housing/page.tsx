@@ -10,11 +10,22 @@ export default async function HousingPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  const rooms = await prisma.staffRoom.findMany({
-    include: { occupants: { where: { isActive: true }, select: { id: true, name: true } } },
-    orderBy: { roomNumber: "asc" },
-  });
+  const [rooms, unassignedEmployees] = await Promise.all([
+    prisma.staffRoom.findMany({
+      include: {
+        occupants: { where: { isActive: true }, select: { id: true, name: true } },
+        headOccupant: { select: { id: true, name: true } },
+      },
+      orderBy: { roomNumber: "asc" },
+    }),
+    prisma.employee.findMany({
+      where: { isActive: true, employeeType: "ROTATING", roomId: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
+  const canAssign = hasPermission(permissions, "employee.edit.room");
   const taopoonRooms = rooms.filter((r) => r.building === "TAOPOON");
   const newBuildingRooms = rooms.filter((r) => r.building === "NEW_BUILDING");
 
@@ -31,14 +42,22 @@ export default async function HousingPage() {
         <div>
           <h2 className="mb-3 text-lg font-bold text-gray-800">ตึกเตาปูน ({taopoonRooms.length} ห้อง)</h2>
           <div className="grid gap-4 md:grid-cols-2">
-            {taopoonRooms.length === 0 ? <p className="text-gray-400">ยังไม่มีห้อง</p> : taopoonRooms.map((r) => <HousingRoomRow key={r.id} room={r} permissions={permissions} />)}
+            {taopoonRooms.length === 0 ? (
+              <p className="text-gray-400">ยังไม่มีห้อง</p>
+            ) : (
+              taopoonRooms.map((r) => <HousingRoomRow key={r.id} room={r} permissions={permissions} canAssign={canAssign} unassignedEmployees={unassignedEmployees} />)
+            )}
           </div>
         </div>
 
         <div>
           <h2 className="mb-3 text-lg font-bold text-gray-800">ตึกใหม่ ({newBuildingRooms.length} ห้อง)</h2>
           <div className="grid gap-4 md:grid-cols-2">
-            {newBuildingRooms.length === 0 ? <p className="text-gray-400">ยังไม่มีห้อง</p> : newBuildingRooms.map((r) => <HousingRoomRow key={r.id} room={r} permissions={permissions} />)}
+            {newBuildingRooms.length === 0 ? (
+              <p className="text-gray-400">ยังไม่มีห้อง</p>
+            ) : (
+              newBuildingRooms.map((r) => <HousingRoomRow key={r.id} room={r} permissions={permissions} canAssign={canAssign} unassignedEmployees={unassignedEmployees} />)
+            )}
           </div>
         </div>
       </div>

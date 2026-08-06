@@ -211,6 +211,7 @@ model Employee {
   changeLogs        EmployeeChangeLog[]
   payrollRunLines   PayrollRunLine[]
   transportAdvancePayments TransportAdvancePayment[]
+  headOfRooms       StaffRoom[] @relation("StaffRoomHead")
 
   @@index([branchId])
   @@map("employees")
@@ -323,6 +324,11 @@ model FactoryRoom {
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
+  // A designated occupant to bill/contact if the utility split runs over —
+  // must be one of `occupants` (enforced in the API route, not here).
+  headOccupantId String?
+  headOccupant    FactoryEmployee? @relation("FactoryRoomHead", fields: [headOccupantId], references: [id])
+
   occupants    FactoryEmployee[]
   utilityBills FactoryRoomUtilityBill[]
 
@@ -350,6 +356,7 @@ model FactoryEmployee {
 
   attendance FactoryDailyAttendance[]
   changeLogs FactoryEmployeeChangeLog[]
+  headOfRooms FactoryRoom[] @relation("FactoryRoomHead")
 
   @@index([roomId])
   @@map("factory_employees")
@@ -422,6 +429,11 @@ model StaffRoom {
   isActive   Boolean           @default(true)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
+
+  // A designated occupant to bill/contact if the utility split runs over —
+  // must be one of `occupants` (enforced in the API route, not here).
+  headOccupantId String?
+  headOccupant   Employee? @relation("StaffRoomHead", fields: [headOccupantId], references: [id])
 
   occupants    Employee[]
   utilityBills StaffRoomUtilityBill[]

@@ -80,6 +80,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.room.edit.capacity", label: "แก้ไขความจุห้อง", category: "factory" },
   { key: "factory.room.edit.notes", label: "แก้ไขหมายเหตุห้อง", category: "factory" },
   { key: "factory.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "factory" },
+  { key: "factory.room.edit.head", label: "กำหนดหัวหน้าห้อง", category: "factory" },
   { key: "factory.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "factory" },
   { key: "factory.attendance.edit", label: "บันทึกเวลาทำงาน/OT รายวัน", category: "factory" },
 
@@ -90,6 +91,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "housing.room.edit.capacity", label: "แก้ไขความจุห้อง", category: "housing" },
   { key: "housing.room.edit.notes", label: "แก้ไขหมายเหตุห้อง", category: "housing" },
   { key: "housing.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "housing" },
+  { key: "housing.room.edit.head", label: "กำหนดหัวหน้าห้อง", category: "housing" },
   { key: "housing.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "housing" },
 
   // การจ่ายเงินเดือน
@@ -155,6 +157,7 @@ export const FACTORY_ROOM_FIELD_PERMISSION: Record<string, string> = {
   capacity: "factory.room.edit.capacity",
   notes: "factory.room.edit.notes",
   isActive: "factory.room.edit.status",
+  headOccupantId: "factory.room.edit.head",
 };
 
 export const STAFF_ROOM_FIELD_PERMISSION: Record<string, string> = {
@@ -163,4 +166,5 @@ export const STAFF_ROOM_FIELD_PERMISSION: Record<string, string> = {
   capacity: "housing.room.edit.capacity",
   notes: "housing.room.edit.notes",
   isActive: "housing.room.edit.status",
+  headOccupantId: "housing.room.edit.head",
 };

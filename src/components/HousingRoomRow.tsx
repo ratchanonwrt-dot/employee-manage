@@ -15,6 +15,7 @@ interface Room {
   notes: string | null;
   isActive: boolean;
   occupants: { id: string; name: string }[];
+  headOccupant: { id: string; name: string } | null;
 }
 
 const COMPANY_UTILITY_ALLOWANCE = 500;
@@ -30,13 +31,67 @@ const FIELD_PERMISSION: Record<string, string> = {
   capacity: "housing.room.edit.capacity",
   notes: "housing.room.edit.notes",
   isActive: "housing.room.edit.status",
+  headOccupantId: "housing.room.edit.head",
 };
 
-export default function HousingRoomRow({ room, permissions }: { room: Room; permissions: Record<string, boolean> }) {
+export default function HousingRoomRow({
+  room,
+  permissions,
+  canAssign,
+  unassignedEmployees,
+}: {
+  room: Room;
+  permissions: Record<string, boolean>;
+  canAssign: boolean;
+  unassignedEmployees: { id: string; name: string }[];
+}) {
   const router = useRouter();
   const canEdit = (field: string) => hasPermission(permissions, FIELD_PERMISSION[field]);
   const canEditAnyField = canEdit("roomNumber") || canEdit("building") || canEdit("capacity") || canEdit("notes");
   const canEditBill = hasPermission(permissions, "housing.room.utilityBill.edit");
+  const canEditHead = canEdit("headOccupantId");
+
+  const [addEmployeeId, setAddEmployeeId] = useState("");
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [headSaving, setHeadSaving] = useState(false);
+  const isFull = room.capacity != null && room.occupants.length >= room.capacity;
+
+  async function handleAddOccupant() {
+    if (!addEmployeeId) return;
+    setAddLoading(true);
+    setAddError(null);
+    const res = await fetch(`/api/housing/rooms/${room.id}/occupants`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employeeId: addEmployeeId }),
+    });
+    const data = await res.json();
+    setAddLoading(false);
+    if (!res.ok) {
+      setAddError(data.error ?? "เพิ่มไม่สำเร็จ");
+      return;
+    }
+    setAddEmployeeId("");
+    router.refresh();
+  }
+
+  async function handleRemoveOccupant(employeeId: string) {
+    if (!confirm("ย้ายคนนี้ออกจากห้องนี้?")) return;
+    await fetch(`/api/housing/rooms/${room.id}/occupants/${employeeId}`, { method: "DELETE" });
+    router.refresh();
+  }
+
+  async function handleSetHead(employeeId: string) {
+    setHeadSaving(true);
+    await fetch(`/api/housing/rooms/${room.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ headOccupantId: employeeId || null }),
+    });
+    setHeadSaving(false);
+    router.refresh();
+  }
 
   const [editing, setEditing] = useState(false);
   const [roomNumber, setRoomNumber] = useState(room.roomNumber);
@@ -126,10 +181,76 @@ export default function HousingRoomRow({ room, permissions }: { room: Room; perm
         )}
       </div>
 
-      <p className="mb-2 text-sm text-gray-600">
-        <span className="font-medium text-gray-500">ผู้พัก ({occupantCount}{room.capacity != null ? `/${room.capacity}` : ""}): </span>
-        {room.occupants.length > 0 ? room.occupants.map((o) => o.name).join(", ") : "— ว่าง —"}
-      </p>
+      <div className="mb-2 rounded-lg border border-gray-100 bg-gray-50 p-2">
+        <p className="mb-1 text-xs font-bold text-gray-500">
+          ผู้พัก ({occupantCount}
+          {room.capacity != null ? `/${room.capacity}` : ""})
+        </p>
+        {room.occupants.length === 0 ? (
+          <p className="text-sm text-gray-400">— ว่าง —</p>
+        ) : (
+          <ul className="mb-1 space-y-1">
+            {room.occupants.map((o) => (
+              <li key={o.id} className="flex items-center gap-2 rounded bg-white px-2 py-1 text-sm">
+                {room.headOccupant?.id === o.id && <span title="หัวหน้าห้อง">👑</span>}
+                <span className="font-medium text-gray-700">{o.name}</span>
+                {canAssign && (
+                  <button onClick={() => handleRemoveOccupant(o.id)} className="ml-auto rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 hover:bg-red-100">
+                    ย้ายออก
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canEditHead && room.occupants.length > 0 && (
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-xs font-bold text-amber-700">👑 หัวหน้าห้อง:</span>
+            <select
+              value={room.headOccupant?.id ?? ""}
+              onChange={(e) => handleSetHead(e.target.value)}
+              disabled={headSaving}
+              className="rounded border border-gray-300 px-2 py-1 text-xs"
+            >
+              <option value="">— ยังไม่กำหนด —</option>
+              {room.occupants.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-gray-400">(ใช้เรียกเก็บถ้าค่าไฟเกิน)</span>
+          </div>
+        )}
+
+        {canAssign && (
+          <div className="flex flex-wrap items-center gap-2">
+            {isFull ? (
+              <span className="text-xs font-bold text-gray-400">ห้องเต็มแล้ว</span>
+            ) : (
+              <>
+                <select value={addEmployeeId} onChange={(e) => setAddEmployeeId(e.target.value)} className="rounded border border-gray-300 px-2 py-1 text-xs">
+                  <option value="">— เลือกพนักงานหอ —</option>
+                  {unassignedEmployees.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={handleAddOccupant}
+                  disabled={!addEmployeeId || addLoading}
+                  className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {addLoading ? "..." : "+ เพิ่มเข้าห้อง"}
+                </button>
+              </>
+            )}
+            {addError && <span className="text-xs font-bold text-red-600">{addError}</span>}
+          </div>
+        )}
+      </div>
       {room.notes && <p className="mb-2 text-xs text-gray-400">หมายเหตุ: {room.notes}</p>}
 
       {editing && (

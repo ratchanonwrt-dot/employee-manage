@@ -11,6 +11,7 @@ const schema = z.object({
   capacity: z.number().int().min(0).nullable().optional(),
   notes: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
+  headOccupantId: z.string().nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -31,6 +32,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  if ("headOccupantId" in data && data.headOccupantId) {
+    const candidate = await prisma.factoryEmployee.findUnique({ where: { id: data.headOccupantId as string }, select: { roomId: true } });
+    if (!candidate || candidate.roomId !== params.id) {
+      return NextResponse.json({ error: "หัวหน้าห้องต้องเป็นคนที่พักอยู่ในห้องนี้" }, { status: 400 });
+    }
   }
 
   try {
