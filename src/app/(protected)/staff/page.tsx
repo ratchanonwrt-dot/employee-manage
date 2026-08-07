@@ -4,7 +4,9 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import AddStaffForm from "@/components/AddStaffForm";
 import StaffRow from "@/components/StaffRow";
+import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
+import { compareValues, type SortDir } from "@/lib/sort";
 
 const typeFilters = [
   { value: "ROTATING", label: "1 หอ/สลับได้" },
@@ -12,17 +14,21 @@ const typeFilters = [
   { value: "PART_TIME", label: "PT" },
 ] as const;
 
-export default async function StaffPage({ searchParams }: { searchParams: { resigned?: string; type?: string } }) {
+export default async function StaffPage({ searchParams }: { searchParams: { resigned?: string; type?: string; sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const showResigned = searchParams.resigned === "1";
   const activeType = typeFilters.some((t) => t.value === searchParams.type) ? searchParams.type : undefined;
+  const sort = searchParams.sort;
+  const dir: SortDir = searchParams.dir === "desc" ? "desc" : "asc";
   const permissions = await getPermissionMap(role);
 
   function filterHref(type?: string) {
     const params = new URLSearchParams();
     if (showResigned) params.set("resigned", "1");
     if (type) params.set("type", type);
+    if (sort) params.set("sort", sort);
+    if (sort) params.set("dir", dir);
     const qs = params.toString();
     return qs ? `/staff?${qs}` : "/staff";
   }
@@ -31,8 +37,19 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
     const params = new URLSearchParams();
     if (!showResigned) params.set("resigned", "1");
     if (activeType) params.set("type", activeType);
+    if (sort) params.set("sort", sort);
+    if (sort) params.set("dir", dir);
     const qs = params.toString();
     return qs ? `/staff?${qs}` : "/staff";
+  }
+
+  function sortHref(key: string, nextDir: SortDir) {
+    const params = new URLSearchParams();
+    if (showResigned) params.set("resigned", "1");
+    if (activeType) params.set("type", activeType);
+    params.set("sort", key);
+    params.set("dir", nextDir);
+    return `/staff?${params.toString()}`;
   }
 
   const [staffList, activeCount, resignedCount, branches, rooms] = await Promise.all([
@@ -58,6 +75,24 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
     PART_TIME: counts.partTime,
   };
   const filteredStaffList = activeType ? staffList.filter((s) => s.employeeType === activeType) : staffList;
+  if (sort) {
+    filteredStaffList.sort((a, b) => {
+      switch (sort) {
+        case "name":
+          return compareValues(a.name, b.name, dir);
+        case "branch":
+          return compareValues(a.branch?.name ?? null, b.branch?.name ?? null, dir);
+        case "type":
+          return compareValues(a.employeeType, b.employeeType, dir);
+        case "salary":
+          return compareValues(a.salary != null ? Number(a.salary) : null, b.salary != null ? Number(b.salary) : null, dir);
+        case "transport":
+          return compareValues(a.transportPerTrip != null ? Number(a.transportPerTrip) : null, b.transportPerTrip != null ? Number(b.transportPerTrip) : null, dir);
+        default:
+          return 0;
+      }
+    });
+  }
 
   return (
     <div>
@@ -93,11 +128,11 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-4 py-3">ชื่อ</th>
-              <th className="px-4 py-3">สาขาประจำ</th>
-              <th className="px-4 py-3">ประเภท</th>
-              <th className="px-4 py-3">เงินเดือน</th>
-              <th className="px-4 py-3">ค่ารถ/เที่ยว</th>
+              <SortableHeader label="ชื่อ" sortKey="name" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="สาขาประจำ" sortKey="branch" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="ประเภท" sortKey="type" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="เงินเดือน" sortKey="salary" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} />
               <th className="px-4 py-3"></th>
             </tr>
           </thead>

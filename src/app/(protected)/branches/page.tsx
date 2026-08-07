@@ -3,13 +3,37 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AddBranchForm from "@/components/AddBranchForm";
 import BranchRow from "@/components/BranchRow";
+import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
+import { compareValues, type SortDir } from "@/lib/sort";
 
-export default async function BranchesPage() {
+export default async function BranchesPage({ searchParams }: { searchParams: { sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
   const branches = await prisma.branch.findMany({ orderBy: { code: "asc" } });
+
+  const sort = searchParams.sort;
+  const dir: SortDir = searchParams.dir === "desc" ? "desc" : "asc";
+  function sortHref(key: string, nextDir: SortDir) {
+    return `/branches?sort=${key}&dir=${nextDir}`;
+  }
+  if (sort) {
+    branches.sort((a, b) => {
+      switch (sort) {
+        case "code":
+          return compareValues(a.code, b.code, dir);
+        case "name":
+          return compareValues(a.name, b.name, dir);
+        case "transport":
+          return compareValues(a.transportPerTrip != null ? Number(a.transportPerTrip) : null, b.transportPerTrip != null ? Number(b.transportPerTrip) : null, dir);
+        case "status":
+          return compareValues(a.isActive, b.isActive, dir);
+        default:
+          return 0;
+      }
+    });
+  }
 
   return (
     <div>
@@ -24,8 +48,8 @@ export default async function BranchesPage() {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-3 py-3">รหัส</th>
-              <th className="px-3 py-3">ชื่อสาขา</th>
+              <SortableHeader label="รหัส" sortKey="code" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
+              <SortableHeader label="ชื่อสาขา" sortKey="name" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
               <th className="px-3 py-3 text-center">จ</th>
               <th className="px-3 py-3 text-center">อ</th>
               <th className="px-3 py-3 text-center">พ</th>
@@ -34,8 +58,8 @@ export default async function BranchesPage() {
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">ส</th>
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
               <th className="px-3 py-3 text-center">สลับได้</th>
-              <th className="px-3 py-3 text-center">ค่ารถ/เที่ยว</th>
-              <th className="px-3 py-3">สถานะ</th>
+              <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} align="center" className="px-3 py-3" />
+              <SortableHeader label="สถานะ" sortKey="status" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
               <th className="px-3 py-3"></th>
             </tr>
           </thead>

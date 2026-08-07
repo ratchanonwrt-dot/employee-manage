@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { hasPermission } from "@/lib/rolePermissions";
+import { teamBadgeClass } from "@/lib/teamColors";
 
 interface RoomOption {
   id: string;
@@ -205,7 +206,7 @@ export default function FactoryEmployeeRow({
         </td>
         <td className="px-4 py-2">
           {employee.team ? (
-            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-700">{employee.team.name}</span>
+            <span className={`rounded-full px-2 py-1 text-xs font-medium ${teamBadgeClass(employee.team.name)}`}>{employee.team.name}</span>
           ) : (
             <span className="text-gray-300">-</span>
           )}

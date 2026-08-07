@@ -5,13 +5,25 @@ import Link from "next/link";
 import AddFactoryEmployeeForm from "@/components/AddFactoryEmployeeForm";
 import AddFactoryTeamForm from "@/components/AddFactoryTeamForm";
 import FactoryEmployeeRow from "@/components/FactoryEmployeeRow";
+import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
+import { compareValues, type SortDir } from "@/lib/sort";
 
-export default async function FactoryEmployeesPage({ searchParams }: { searchParams: { resigned?: string } }) {
+export default async function FactoryEmployeesPage({ searchParams }: { searchParams: { resigned?: string; sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const showResigned = searchParams.resigned === "1";
+  const sort = searchParams.sort;
+  const dir: SortDir = searchParams.dir === "desc" ? "desc" : "asc";
   const permissions = await getPermissionMap(role);
+
+  function sortHref(key: string, nextDir: SortDir) {
+    const params = new URLSearchParams();
+    if (showResigned) params.set("resigned", "1");
+    params.set("sort", key);
+    params.set("dir", nextDir);
+    return `/factory/employees?${params.toString()}`;
+  }
 
   const [employees, activeCount, resignedCount, rooms, teams] = await Promise.all([
     prisma.factoryEmployee.findMany({
@@ -24,6 +36,27 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
     prisma.factoryRoom.findMany({ where: { isActive: true }, orderBy: { roomNumber: "asc" } }),
     prisma.factoryTeam.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
   ]);
+
+  if (sort) {
+    employees.sort((a, b) => {
+      switch (sort) {
+        case "name":
+          return compareValues(a.name, b.name, dir);
+        case "position":
+          return compareValues(a.position, b.position, dir);
+        case "team":
+          return compareValues(a.team?.name ?? null, b.team?.name ?? null, dir);
+        case "room":
+          return compareValues(a.room?.roomNumber ?? null, b.room?.roomNumber ?? null, dir);
+        case "salary":
+          return compareValues(a.salary != null ? Number(a.salary) : null, b.salary != null ? Number(b.salary) : null, dir);
+        case "otRate":
+          return compareValues(a.otHourlyRate != null ? Number(a.otHourlyRate) : null, b.otHourlyRate != null ? Number(b.otHourlyRate) : null, dir);
+        default:
+          return 0;
+      }
+    });
+  }
 
   const counts = {
     packing: employees.filter((e) => e.position === "PACKING").length,
@@ -62,12 +95,12 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <th className="px-4 py-3">ชื่อ</th>
-              <th className="px-4 py-3">ตำแหน่ง</th>
-              <th className="px-4 py-3">ทีม</th>
-              <th className="px-4 py-3">ห้องพัก</th>
-              <th className="px-4 py-3">เงินเดือน</th>
-              <th className="px-4 py-3">อัตรา OT</th>
+              <SortableHeader label="ชื่อ" sortKey="name" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="ตำแหน่ง" sortKey="position" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="ทีม" sortKey="team" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="ห้องพัก" sortKey="room" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="เงินเดือน" sortKey="salary" currentSort={sort} currentDir={dir} buildHref={sortHref} />
+              <SortableHeader label="อัตรา OT" sortKey="otRate" currentSort={sort} currentDir={dir} buildHref={sortHref} />
               <th className="px-4 py-3"></th>
             </tr>
           </thead>

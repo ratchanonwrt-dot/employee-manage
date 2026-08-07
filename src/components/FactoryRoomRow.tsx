@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ToggleActiveButton from "@/components/ToggleActiveButton";
 import { hasPermission } from "@/lib/rolePermissions";
+import { teamTextClass } from "@/lib/teamColors";
 
 type Location = "INSIDE_FACTORY" | "OUTSIDE_FACTORY";
 
@@ -198,7 +199,7 @@ export default function FactoryRoomRow({
                 {room.headOccupant?.id === o.id && <span title="หัวหน้าห้อง">👑</span>}
                 <span className="font-medium text-gray-700">
                   {o.name}
-                  {o.team && <span className="font-normal text-amber-600"> ({o.team.name})</span>}
+                  {o.team && <span className={`font-normal ${teamTextClass(o.team.name)}`}> ({o.team.name})</span>}
                 </span>
                 {canAssign && (
                   <button onClick={() => handleRemoveOccupant(o.id)} className="ml-auto rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 hover:bg-red-100">
