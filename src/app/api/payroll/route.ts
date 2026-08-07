@@ -6,9 +6,10 @@ import {
   computeBranchPayrollRows,
   estimateTransportAdvance,
   nextMonthStr,
+  buildAdjustmentMap,
   type WeeklyPatternMap,
   type OverrideMap,
-  type OtLeaveMap,
+  type AdjustmentMap,
   type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
@@ -90,11 +91,12 @@ export async function GET(req: NextRequest) {
           monthlyWorkDays: l.monthlyWorkDays,
           rangeWorkDays: l.rangeWorkDays,
           rangeOffDays: l.rangeOffDays,
-          paidLeaveDays: l.paidLeaveDays,
+          leaveDays: l.leaveDays,
           otDays: l.otDays,
           halfDays: l.halfDays,
           basePay: Number(l.basePay),
           otPay: Number(l.otPay),
+          adjustmentDeduction: Number(l.adjustmentDeduction),
           transportTotal: Number(l.transportTotal),
           transportActual: 0,
           transportAlreadyAdvanced: 0,
@@ -111,7 +113,7 @@ export async function GET(req: NextRequest) {
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
 
-  const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows] = await Promise.all([
+  const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true },
       select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
@@ -123,6 +125,7 @@ export async function GET(req: NextRequest) {
     prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
     prisma.staffRoomUtilityBill.findMany({ where: { month } }),
     prisma.transportAdvancePayment.findMany(),
+    prisma.branchPayrollAdjustment.findMany({ where: { date: { gte: rangeStart, lte: rangeEnd } } }),
   ]);
 
   const weeklyByStaff: WeeklyPatternMap = new Map();
@@ -134,9 +137,7 @@ export async function GET(req: NextRequest) {
   const overrideByKey: OverrideMap = new Map(
     overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }])
   );
-  const otLeaveByKey: OtLeaveMap = new Map(
-    overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { otAmount: Number(o.otAmount), isPaidLeave: o.isPaidLeave }])
-  );
+  const adjustments: AdjustmentMap = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
   const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
   const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
@@ -173,7 +174,7 @@ export async function GET(req: NextRequest) {
     staffList: staffInputs,
     weeklyByStaff,
     overrideByKey,
-    otLeaveByKey,
+    adjustments,
     roomById,
     billByRoomId,
     branchById,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
+import { buildAdjustmentMap } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
 
-  const [employees, attendance, rooms, bills] = await Promise.all([
+  const [employees, attendance, rooms, bills, adjustmentRows] = await Promise.all([
     prisma.factoryEmployee.findMany({
       where: { isActive: true },
       select: { id: true, name: true, position: true, salary: true, otHourlyRate: true, roomId: true },
@@ -45,10 +46,12 @@ export async function GET(req: NextRequest) {
     prisma.factoryDailyAttendance.findMany({ where: { date: { gte: first, lte: last } } }),
     prisma.factoryRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
     prisma.factoryRoomUtilityBill.findMany({ where: { month } }),
+    prisma.factoryPayrollAdjustment.findMany({ where: { date: { gte: rangeStart, lte: rangeEnd } } }),
   ]);
 
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const billByRoomId = new Map(bills.map((b) => [b.roomId, b]));
+  const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
   const attendanceByEmployee = new Map<string, typeof attendance>();
   for (const a of attendance) {
@@ -60,48 +63,34 @@ export async function GET(req: NextRequest) {
   const rows = employees.map((e) => {
     const records = attendanceByEmployee.get(e.id) ?? [];
 
-    // "Paid" days = WORKING or LEAVE (paid leave doesn't deduct pay); OFF does.
     let monthlyWorkDays = 0;
-    let monthlyPaidDays = 0;
     for (const r of records) {
-      if (r.status === "WORKING") {
-        monthlyWorkDays++;
-        monthlyPaidDays++;
-      } else if (r.status === "LEAVE") {
-        monthlyPaidDays++;
-      }
+      if (r.status === "WORKING") monthlyWorkDays++;
     }
 
     let rangeWorkDays = 0;
     let rangeOffDays = 0;
-    let rangePaidDays = 0;
-    let paidLeaveDays = 0;
     let otHoursInRange = 0;
-    let otAmountInRange = 0;
-    let otDays = 0;
     for (const r of records) {
       if (r.date < rangeStart || r.date > rangeEnd) continue;
       if (r.status === "WORKING") {
         rangeWorkDays++;
-        rangePaidDays++;
-      } else if (r.status === "LEAVE") {
-        paidLeaveDays++;
-        rangePaidDays++;
       } else if (r.status === "OFF") {
         rangeOffDays++;
       }
       otHoursInRange += Number(r.otHours);
-      if (Number(r.otAmount) > 0) {
-        otDays++;
-        otAmountInRange += Number(r.otAmount);
-      }
     }
 
+    // OT/absence/leave/late are manager-recorded on the dedicated adjustment
+    // ledger — always additive on top of basePay, never affecting the ratio above.
+    const adj = adjustments.get(e.id);
+    const otPay = adj?.otAmount ?? 0;
+    const adjustmentDeduction = adj?.deductionAmount ?? 0;
+    const otDays = adj?.otCount ?? 0;
+    const leaveDays = adj?.leaveCount ?? 0;
+
     const salary = e.salary != null ? Number(e.salary) : 0;
-    const basePay = monthlyPaidDays > 0 ? salary * (rangePaidDays / monthlyPaidDays) : 0;
-    // OT pay is whatever the manager typed directly (otAmount) — no longer
-    // otHours * otHourlyRate. otHours/otHourlyRate stay as descriptive-only fields.
-    const otPay = otAmountInRange;
+    const basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -116,7 +105,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const totalPay = basePay + otPay - utilityDeduction;
+    const totalPay = basePay + otPay - utilityDeduction - adjustmentDeduction;
 
     return {
       id: e.id,
@@ -126,11 +115,12 @@ export async function GET(req: NextRequest) {
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
-      paidLeaveDays,
+      leaveDays,
       otHours: otHoursInRange,
       otDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay: Math.round(otPay * 100) / 100,
+      adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,
       totalPay: Math.round(totalPay * 100) / 100,

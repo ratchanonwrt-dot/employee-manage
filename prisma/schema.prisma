@@ -148,6 +148,8 @@ model UserAccount {
   payrollRunsClosed          PayrollRun[]               @relation("PayrollRunClosedBy")
   branchPeriodConfirmations  BranchPeriodConfirmation[] @relation("BranchPeriodConfirmedBy")
   transportAdvancesRecorded  TransportAdvancePayment[]  @relation("TransportAdvanceRecordedBy")
+  branchPayrollAdjustmentsRecorded  BranchPayrollAdjustment[]  @relation("BranchPayrollAdjustmentRecordedBy")
+  factoryPayrollAdjustmentsRecorded FactoryPayrollAdjustment[] @relation("FactoryPayrollAdjustmentRecordedBy")
 
   @@map("user_accounts")
 }
@@ -213,6 +215,7 @@ model Employee {
   payrollRunLines   PayrollRunLine[]
   transportAdvancePayments TransportAdvancePayment[]
   headOfRooms       StaffRoom[] @relation("StaffRoomHead")
+  payrollAdjustments BranchPayrollAdjustment[]
 
   @@index([branchId])
   @@map("employees")
@@ -301,12 +304,6 @@ model DailyShiftOverride {
   branch           Branch?     @relation(fields: [branchId], references: [id])
   shiftLength      ShiftLength @default(FULL_DAY)
   note             String?
-  // The actual OT pay, typed directly by the manager in baht — replaces the old
-  // "scheduled OFF but actually worked" auto-detection at a flat rate.
-  otAmount         Decimal     @default(0) @db.Decimal(10, 2)
-  // Only meaningful when status = OFF: true means this absence does NOT deduct
-  // pay (paid leave), even though it still shows as OFF for scheduling/coverage.
-  isPaidLeave      Boolean     @default(false)
   recordedByUserId String
   recordedByUser   UserAccount @relation("OverrideRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime    @default(now())
@@ -382,6 +379,7 @@ model FactoryEmployee {
   attendance FactoryDailyAttendance[]
   changeLogs FactoryEmployeeChangeLog[]
   headOfRooms FactoryRoom[] @relation("FactoryRoomHead")
+  payrollAdjustments FactoryPayrollAdjustment[]
 
   @@index([roomId])
   @@map("factory_employees")
@@ -411,10 +409,7 @@ model FactoryDailyAttendance {
   employee         FactoryEmployee         @relation(fields: [employeeId], references: [id])
   date             DateTime                @db.Date
   status           FactoryAttendanceStatus
-  otHours          Decimal                 @default(0) @db.Decimal(4, 1) // descriptive only ("4 ชั่วโมง" on the printed slip) — no longer feeds pay
-  // The actual OT pay, typed directly by the manager in baht — replaces the old
-  // otHours * FactoryEmployee.otHourlyRate multiplication.
-  otAmount         Decimal                 @default(0) @db.Decimal(10, 2)
+  otHours          Decimal                 @default(0) @db.Decimal(4, 1) // half-hour increments; informational only — see FactoryPayrollAdjustment for actual OT pay
   note             String?
   recordedByUserId String
   recordedByUser   UserAccount             @relation("FactoryAttendanceRecordedBy", fields: [recordedByUserId], references: [id])
@@ -530,11 +525,12 @@ model PayrollRunLine {
   monthlyWorkDays  Int // 0 for PART_TIME_WEEKLY
   rangeWorkDays    Int
   rangeOffDays     Int
-  paidLeaveDays    Int @default(0) // OFF days flagged isPaidLeave — don't reduce basePay, unlike rangeOffDays
-  otDays           Int // count of days with otAmount > 0 (informational only; otPay is the actual sum)
+  otDays           Int @default(0) // count of BranchPayrollAdjustment(type: OT) entries in range (informational; otPay is the actual sum)
+  leaveDays        Int @default(0) // count of BranchPayrollAdjustment(type: LEAVE) entries in range (informational)
   halfDays         Int
   basePay          Decimal @db.Decimal(10, 2)
   otPay            Decimal @db.Decimal(10, 2)
+  adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
   transportTotal   Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only: next-month advance; else 0
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
   totalPay         Decimal @db.Decimal(10, 2)
@@ -583,4 +579,53 @@ model TransportAdvancePayment {
 
   @@index([employeeId])
   @@map("transport_advance_payments")
+}
+
+// ---------- Payroll adjustments (OT / ขาด / ลา / มาสาย) ----------
+// A standalone, always-additive manual entry a Manager records against one
+// employee on one date — kept separate from (and never altering) the
+// schedule/attendance status used for coverage and the base-pay day ratio.
+// OT adds to pay; ABSENCE/LEAVE/LATE deduct — the manager types a positive
+// baht amount and the type alone determines direction (see ADJUSTMENT_TYPE_DIRECTION
+// in src/lib/permissions.ts... actually src/lib/payrollAdjustments.ts). Multiple
+// entries per employee per day are allowed (e.g. OT and LATE the same day), so
+// this is an appendable ledger, not an upsert-by-day record like the two
+// models above.
+enum PayrollAdjustmentType {
+  OT      // เพิ่มเงินเดือน
+  ABSENCE // ขาดงาน — หักเงินเดือน
+  LEAVE   // ลา — หักเงินเดือน (พิมพ์ 0 ได้ถ้าลาแบบไม่หัก)
+  LATE    // มาสาย — หักเงินเดือน
+}
+
+model BranchPayrollAdjustment {
+  id               String                @id @default(cuid())
+  employeeId       String
+  employee         Employee              @relation(fields: [employeeId], references: [id])
+  date             DateTime              @db.Date
+  type             PayrollAdjustmentType
+  amount           Decimal               @db.Decimal(10, 2) // always a positive magnitude
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount           @relation("BranchPayrollAdjustmentRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime              @default(now())
+
+  @@index([employeeId, date])
+  @@map("branch_payroll_adjustments")
+}
+
+model FactoryPayrollAdjustment {
+  id               String                @id @default(cuid())
+  employeeId       String
+  employee         FactoryEmployee       @relation(fields: [employeeId], references: [id])
+  date             DateTime              @db.Date
+  type             PayrollAdjustmentType
+  amount           Decimal               @db.Decimal(10, 2)
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount           @relation("FactoryPayrollAdjustmentRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime              @default(now())
+
+  @@index([employeeId, date])
+  @@map("factory_payroll_adjustments")
 }

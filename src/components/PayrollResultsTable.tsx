@@ -10,11 +10,12 @@ export interface PayrollDisplayRow {
   salary: number;
   monthlyWorkDays?: number;
   rangeWorkDays: number;
-  paidLeaveDays?: number;
+  leaveDays?: number;
   otDays?: number;
   halfDays: number;
   basePay: number;
   otPay?: number;
+  adjustmentDeduction?: number;
   transportTotal?: number;
   transportActual?: number;
   transportAlreadyAdvanced?: number;
@@ -39,7 +40,7 @@ export default function PayrollResultsTable({
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
-  const colCount = mode === "branch" ? 10 : 6;
+  const colCount = mode === "branch" ? 11 : 6;
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -53,6 +54,7 @@ export default function PayrollResultsTable({
             {mode === "branch" && <th className="px-3 py-3 text-center">OT (วัน)</th>}
             <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
             {mode === "branch" && <th className="px-3 py-3 text-right">OT พิเศษ</th>}
+            {mode === "branch" && <th className="px-3 py-3 text-right">หัก (ขาด/ลา/สาย)</th>}
             {mode === "branch" && <th className="px-3 py-3 text-right">ค่ารถ</th>}
             {mode === "branch" && <th className="px-3 py-3 text-right">ค่าน้ำค่าไฟ</th>}
             <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>
@@ -86,9 +88,9 @@ export default function PayrollResultsTable({
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
                       {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
                       {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
-                      {(r.paidLeaveDays ?? 0) > 0 && (
-                        <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700" title="ลาไม่หักเงิน">
-                          ลา×{r.paidLeaveDays}
+                      {(r.leaveDays ?? 0) > 0 && (
+                        <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700" title="จำนวนครั้งที่บันทึกลา">
+                          ลา×{r.leaveDays}
                         </span>
                       )}
                     </td>
@@ -104,6 +106,11 @@ export default function PayrollResultsTable({
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-right font-medium text-purple-700">{(r.otPay ?? 0) > 0 ? `${r.otPay!.toLocaleString()} ฿` : "-"}</td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium">
+                        {(r.adjustmentDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.adjustmentDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      </td>
                     )}
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-right">

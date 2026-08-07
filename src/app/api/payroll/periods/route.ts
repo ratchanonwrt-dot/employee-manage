@@ -9,9 +9,10 @@ import {
   estimateTransportAdvance,
   derivePeriodDates,
   nextMonthStr,
+  buildAdjustmentMap,
   type WeeklyPatternMap,
   type OverrideMap,
-  type OtLeaveMap,
+  type AdjustmentMap,
   type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
@@ -84,11 +85,12 @@ export async function POST(req: NextRequest) {
     monthlyWorkDays: number;
     rangeWorkDays: number;
     rangeOffDays: number;
-    paidLeaveDays: number;
+    leaveDays: number;
     otDays: number;
     halfDays: number;
     basePay: number;
     otPay: number;
+    adjustmentDeduction: number;
     transportTotal: number;
     utilityDeduction: number;
     totalPay: number;
@@ -127,11 +129,12 @@ export async function POST(req: NextRequest) {
       monthlyWorkDays: 0,
       rangeWorkDays: r.rangeWorkDays,
       rangeOffDays: 0,
-      paidLeaveDays: 0,
+      leaveDays: 0,
       otDays: 0,
       halfDays: r.halfDays,
       basePay: r.basePay,
       otPay: 0,
+      adjustmentDeduction: 0,
       transportTotal: 0,
       utilityDeduction: 0,
       totalPay: r.totalPay,
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest) {
     const monthDates = datesOfMonth(month);
     const first = monthDates[0];
     const last = monthDates[monthDates.length - 1];
-    const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows] = await Promise.all([
+    const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
       prisma.employee.findMany({
         where: { isActive: true },
         select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
@@ -152,6 +155,7 @@ export async function POST(req: NextRequest) {
       prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
       prisma.staffRoomUtilityBill.findMany({ where: { month } }),
       prisma.transportAdvancePayment.findMany(),
+      prisma.branchPayrollAdjustment.findMany({ where: { date: { gte: periodStart, lte: periodEnd } } }),
     ]);
     const weeklyByStaff: WeeklyPatternMap = new Map();
     for (const a of assignments) {
@@ -160,7 +164,7 @@ export async function POST(req: NextRequest) {
       weeklyByStaff.set(a.employeeId, m);
     }
     const overrideByKey: OverrideMap = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }]));
-    const otLeaveByKey: OtLeaveMap = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, { otAmount: Number(o.otAmount), isPaidLeave: o.isPaidLeave }]));
+    const adjustments: AdjustmentMap = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
     const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
@@ -190,7 +194,7 @@ export async function POST(req: NextRequest) {
       staffList: staffInputs,
       weeklyByStaff,
       overrideByKey,
-      otLeaveByKey,
+      adjustments,
       roomById,
       billByRoomId,
       branchById,
@@ -206,11 +210,12 @@ export async function POST(req: NextRequest) {
       monthlyWorkDays: r.monthlyWorkDays,
       rangeWorkDays: r.rangeWorkDays,
       rangeOffDays: r.rangeOffDays,
-      paidLeaveDays: r.paidLeaveDays,
+      leaveDays: r.leaveDays,
       otDays: r.otDays,
       halfDays: r.halfDays,
       basePay: r.basePay,
       otPay: r.otPay,
+      adjustmentDeduction: r.adjustmentDeduction,
       transportTotal: r.transportTotal,
       utilityDeduction: r.utilityDeduction,
       totalPay: r.totalPay,

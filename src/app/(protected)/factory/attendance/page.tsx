@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 
-type Status = "WORKING" | "OFF" | "LEAVE" | null;
+type Status = "WORKING" | "OFF" | null;
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
 interface AttendanceRow {
@@ -13,7 +12,6 @@ interface AttendanceRow {
   roomNumber: string | null;
   status: Status;
   otHours: number;
-  otAmount: number;
   note: string | null;
 }
 
@@ -36,7 +34,6 @@ export default function FactoryAttendancePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statusValue, setStatusValue] = useState<Status>("WORKING");
   const [otHoursValue, setOtHoursValue] = useState("0");
-  const [otAmountValue, setOtAmountValue] = useState("0");
   const [noteValue, setNoteValue] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +53,6 @@ export default function FactoryAttendancePage() {
     setEditingId(row.id);
     setStatusValue(row.status ?? "WORKING");
     setOtHoursValue(String(row.otHours ?? 0));
-    setOtAmountValue(String(row.otAmount ?? 0));
     setNoteValue(row.note ?? "");
   }
 
@@ -70,7 +66,6 @@ export default function FactoryAttendancePage() {
         date,
         status: statusValue ?? "WORKING",
         otHours: otHoursValue ? Number(otHoursValue) : 0,
-        otAmount: otAmountValue ? Number(otAmountValue) : 0,
         note: noteValue || undefined,
       }),
     });
@@ -85,9 +80,9 @@ export default function FactoryAttendancePage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เวลาทำงาน/OT/วันลา พนักงานโรงงาน</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เวลาทำงาน/OT พนักงานโรงงาน</h1>
       <p className="mb-4 text-sm text-gray-500">
-        เลือกวันที่แล้วบันทึกว่าใครทำงาน/หยุด/ลา — ถ้ามี OT ให้กรอกยอดเงิน OT ที่ได้ (บาท) โดยตรง — บันทึกแล้วปริ้นใบ OT/ใบลาให้ HR ได้เลย
+        เลือกวันที่แล้วบันทึกว่าใครทำงาน/หยุด และมี OT กี่ชั่วโมง — บันทึก OT/ขาด/ลา/สาย ที่กระทบเงินเดือนได้ที่หน้า &quot;OT/ขาด/ลา/สาย&quot;
       </p>
 
       <div className="mb-4 flex items-center gap-3">
@@ -108,7 +103,7 @@ export default function FactoryAttendancePage() {
                 <th className="px-4 py-3">ตำแหน่ง</th>
                 <th className="px-4 py-3">ห้อง</th>
                 <th className="px-4 py-3">สถานะวันนี้</th>
-                <th className="px-4 py-3 text-center">OT</th>
+                <th className="px-4 py-3 text-center">OT (ชม.)</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -129,50 +124,29 @@ export default function FactoryAttendancePage() {
                       {r.status === "WORKING" ? (
                         <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">ทำงาน</span>
                       ) : r.status === "OFF" ? (
-                        <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">ขาดงาน (หักเงิน)</span>
-                      ) : r.status === "LEAVE" ? (
-                        <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700">ลา (ไม่หักเงิน)</span>
+                        <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">หยุด</span>
                       ) : (
                         <span className="text-xs text-gray-300">ยังไม่บันทึก</span>
                       )}
+                      {r.otHours > 0 && <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700">OT {r.otHours} ชม.</span>}
                     </td>
-                    <td className="px-4 py-2 text-center text-gray-500">
-                      {r.otAmount > 0 ? (
-                        <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700">
-                          +{r.otAmount.toLocaleString()} ฿{r.otHours > 0 ? ` (${r.otHours} ชม.)` : ""}
-                        </span>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
+                    <td className="px-4 py-2 text-center text-gray-500">{r.otHours || "-"}</td>
                     <td className="px-4 py-2 text-right">
                       {editingId === r.id ? (
-                        <div className="flex flex-wrap items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1">
                           <select value={statusValue ?? "WORKING"} onChange={(e) => setStatusValue(e.target.value as Status)} className="rounded border border-gray-300 px-1 py-1 text-xs">
                             <option value="WORKING">ทำงาน</option>
-                            <option value="OFF">ขาดงาน (หักเงิน)</option>
-                            <option value="LEAVE">ลา (ไม่หักเงิน)</option>
+                            <option value="OFF">หยุด</option>
                           </select>
-                          <input
-                            type="number"
-                            min={0}
-                            step="1"
-                            placeholder="OT (บาท)"
-                            value={otAmountValue}
-                            onChange={(e) => setOtAmountValue(e.target.value)}
-                            className="w-20 rounded border border-gray-300 px-1 py-1 text-xs"
-                            title="ยอด OT (บาท)"
-                          />
                           <input
                             type="number"
                             min={0}
                             max={24}
                             step="0.5"
-                            placeholder="ชม."
                             value={otHoursValue}
                             onChange={(e) => setOtHoursValue(e.target.value)}
                             className="w-14 rounded border border-gray-300 px-1 py-1 text-xs"
-                            title="ชั่วโมง OT (ไม่บังคับ, ไว้แสดงบนใบ OT เท่านั้น)"
+                            title="ชั่วโมง OT"
                           />
                           <input placeholder="หมายเหตุ" value={noteValue} onChange={(e) => setNoteValue(e.target.value)} className="w-20 rounded border border-gray-300 px-1 py-1 text-xs" />
                           <button onClick={() => save(r.id)} className="rounded-full bg-brand-600 px-2 py-1 text-xs text-white">
@@ -183,20 +157,9 @@ export default function FactoryAttendancePage() {
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-end gap-1">
-                          {(r.otAmount > 0 || r.status === "LEAVE") && (
-                            <Link
-                              href={`/print/ot-leave?kind=factory&employeeId=${r.id}&date=${date}`}
-                              target="_blank"
-                              className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-700 hover:bg-amber-200"
-                            >
-                              🖨️ พิมพ์ใบ
-                            </Link>
-                          )}
-                          <button onClick={() => startEdit(r)} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
-                            บันทึกวันนี้
-                          </button>
-                        </div>
+                        <button onClick={() => startEdit(r)} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
+                          บันทึกวันนี้
+                        </button>
                       )}
                     </td>
                   </tr>

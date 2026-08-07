@@ -27,6 +27,7 @@ const branchLinks = [
   { href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/today", label: "วันนี้", icon: "☀️" },
+  { href: "/adjustments/branch", label: "OT/ขาด/ลา/สาย", icon: "📝" },
   { href: "/calendar", label: "ปฏิทิน", icon: "📅" },
   { href: "/summary", label: "สรุปเดือน", icon: "📋" },
 ];
@@ -35,6 +36,7 @@ const factoryLinks = [
   { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
   { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
   { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
+  { href: "/adjustments/factory", label: "OT/ขาด/ลา/สาย", icon: "📝" },
 ];
 
 interface NavLink {

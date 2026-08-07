@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import PrintButton from "@/components/PrintButton";
+import type { PayrollAdjustmentType } from "@prisma/client";
 
 function NotFound({ message }: { message: string }) {
   return (
@@ -11,6 +12,22 @@ function NotFound({ message }: { message: string }) {
     </div>
   );
 }
+
+const TITLE: Record<PayrollAdjustmentType, string> = {
+  OT: "ใบรับรอง OT",
+  ABSENCE: "ใบขาดงาน",
+  LEAVE: "ใบลา",
+  LATE: "ใบมาสาย",
+};
+
+const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
+  OT: "ยอด OT (บวกเงินเดือน)",
+  ABSENCE: "ยอดหัก (หักเงินเดือน)",
+  LEAVE: "ยอดหัก (หักเงินเดือน)",
+  LATE: "ยอดหัก (หักเงินเดือน)",
+};
+
+const POSITION_LABEL: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };
 
 interface SlipData {
   title: string;
@@ -21,9 +38,10 @@ interface SlipData {
   note: string | null;
   recordedByName: string;
   recordedAt: Date;
+  date: Date;
 }
 
-function Slip({ data, date }: { data: SlipData; date: string }) {
+function Slip({ data }: { data: SlipData }) {
   return (
     <div className="mx-auto max-w-lg">
       <div className="mb-4 flex justify-end">
@@ -47,7 +65,7 @@ function Slip({ data, date }: { data: SlipData; date: string }) {
             )}
             <tr className="border-b border-gray-100">
               <td className="py-2 font-bold text-gray-500">วันที่</td>
-              <td className="py-2 text-right text-gray-700">{new Date(`${date}T00:00:00.000Z`).toLocaleDateString("th-TH", { dateStyle: "long" })}</td>
+              <td className="py-2 text-right text-gray-700">{data.date.toLocaleDateString("th-TH", { dateStyle: "long", timeZone: "UTC" })}</td>
             </tr>
             <tr className="border-b border-gray-100">
               <td className="py-2 font-bold text-gray-500">{data.amountLabel}</td>
@@ -86,13 +104,13 @@ function Slip({ data, date }: { data: SlipData; date: string }) {
 export default async function OtLeaveSlipPage({
   searchParams,
 }: {
-  searchParams: { kind?: string; employeeId?: string; date?: string };
+  searchParams: { kind?: string; id?: string };
 }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return <NotFound message="กรุณาเข้าสู่ระบบก่อน" />;
 
-  const { kind, employeeId, date } = searchParams;
-  if ((kind !== "branch" && kind !== "factory") || !employeeId || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  const { kind, id } = searchParams;
+  if ((kind !== "branch" && kind !== "factory") || !id) {
     return <NotFound message="ลิงก์ไม่ถูกต้อง" />;
   }
 
@@ -103,74 +121,43 @@ export default async function OtLeaveSlipPage({
     return <NotFound message="ไม่มีสิทธิ์เข้าถึงหน้านี้" />;
   }
 
-  const dateObj = new Date(`${date}T00:00:00.000Z`);
-
   if (kind === "branch") {
-    const [employee, override] = await Promise.all([
-      prisma.employee.findUnique({ where: { id: employeeId }, select: { name: true } }),
-      prisma.dailyShiftOverride.findUnique({
-        where: { employeeId_date: { employeeId, date: dateObj } },
-        include: { recordedByUser: { select: { name: true } }, branch: { select: { name: true } } },
-      }),
-    ]);
-    if (!employee || !override) return <NotFound message="ไม่พบข้อมูล" />;
+    const entry = await prisma.branchPayrollAdjustment.findUnique({
+      where: { id },
+      include: { employee: { select: { name: true, branch: { select: { name: true } } } }, recordedByUser: { select: { name: true } } },
+    });
+    if (!entry) return <NotFound message="ไม่พบข้อมูล" />;
 
-    const isOt = Number(override.otAmount) > 0;
-    const data: SlipData = isOt
-      ? {
-          title: "ใบรับรอง OT",
-          employeeName: employee.name,
-          positionOrBranch: override.branch?.name ?? null,
-          amountLabel: "ยอด OT",
-          amountValue: `${Number(override.otAmount).toLocaleString()} บาท`,
-          note: override.note,
-          recordedByName: override.recordedByUser.name,
-          recordedAt: override.createdAt,
-        }
-      : {
-          title: "ใบลา",
-          employeeName: employee.name,
-          positionOrBranch: override.branch?.name ?? null,
-          amountLabel: "สถานะ",
-          amountValue: override.isPaidLeave ? "ลาแบบไม่หักเงิน" : "ขาดงาน (หักเงิน)",
-          note: override.note,
-          recordedByName: override.recordedByUser.name,
-          recordedAt: override.createdAt,
-        };
-    return <Slip data={data} date={date} />;
+    const data: SlipData = {
+      title: TITLE[entry.type],
+      employeeName: entry.employee.name,
+      positionOrBranch: entry.employee.branch?.name ?? null,
+      amountLabel: AMOUNT_LABEL[entry.type],
+      amountValue: `${Number(entry.amount).toLocaleString()} บาท`,
+      note: entry.note,
+      recordedByName: entry.recordedByUser.name,
+      recordedAt: entry.createdAt,
+      date: entry.date,
+    };
+    return <Slip data={data} />;
   }
 
-  const positionLabel: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };
-  const [employee, attendance] = await Promise.all([
-    prisma.factoryEmployee.findUnique({ where: { id: employeeId }, select: { name: true, position: true } }),
-    prisma.factoryDailyAttendance.findUnique({
-      where: { employeeId_date: { employeeId, date: dateObj } },
-      include: { recordedByUser: { select: { name: true } } },
-    }),
-  ]);
-  if (!employee || !attendance) return <NotFound message="ไม่พบข้อมูล" />;
+  const entry = await prisma.factoryPayrollAdjustment.findUnique({
+    where: { id },
+    include: { employee: { select: { name: true, position: true } }, recordedByUser: { select: { name: true } } },
+  });
+  if (!entry) return <NotFound message="ไม่พบข้อมูล" />;
 
-  const isOt = Number(attendance.otAmount) > 0;
-  const data: SlipData = isOt
-    ? {
-        title: "ใบรับรอง OT",
-        employeeName: employee.name,
-        positionOrBranch: positionLabel[employee.position] ?? null,
-        amountLabel: "ยอด OT",
-        amountValue: `${Number(attendance.otAmount).toLocaleString()} บาท${Number(attendance.otHours) > 0 ? ` (${Number(attendance.otHours)} ชั่วโมง)` : ""}`,
-        note: attendance.note,
-        recordedByName: attendance.recordedByUser.name,
-        recordedAt: attendance.createdAt,
-      }
-    : {
-        title: "ใบลา",
-        employeeName: employee.name,
-        positionOrBranch: positionLabel[employee.position] ?? null,
-        amountLabel: "สถานะ",
-        amountValue: attendance.status === "LEAVE" ? "ลาแบบไม่หักเงิน" : "ขาดงาน (หักเงิน)",
-        note: attendance.note,
-        recordedByName: attendance.recordedByUser.name,
-        recordedAt: attendance.createdAt,
-      };
-  return <Slip data={data} date={date} />;
+  const data: SlipData = {
+    title: TITLE[entry.type],
+    employeeName: entry.employee.name,
+    positionOrBranch: POSITION_LABEL[entry.employee.position] ?? null,
+    amountLabel: AMOUNT_LABEL[entry.type],
+    amountValue: `${Number(entry.amount).toLocaleString()} บาท`,
+    note: entry.note,
+    recordedByName: entry.recordedByUser.name,
+    recordedAt: entry.createdAt,
+    date: entry.date,
+  };
+  return <Slip data={data} />;
 }

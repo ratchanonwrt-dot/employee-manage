@@ -38,7 +38,6 @@ export async function GET(req: NextRequest) {
         roomNumber: e.room?.roomNumber ?? null,
         status: r?.status ?? null,
         otHours: r ? Number(r.otHours) : 0,
-        otAmount: r ? Number(r.otAmount) : 0,
         note: r?.note ?? null,
       };
     }),
@@ -48,9 +47,8 @@ export async function GET(req: NextRequest) {
 const postSchema = z.object({
   employeeId: z.string(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  status: z.enum(["WORKING", "OFF", "LEAVE"]),
+  status: z.enum(["WORKING", "OFF"]),
   otHours: z.number().min(0).max(24).optional(),
-  otAmount: z.number().min(0).optional(),
   note: z.string().optional(),
 });
 
@@ -67,7 +65,6 @@ export async function POST(req: NextRequest) {
 
   const date = parseDate(parsed.data.date)!;
   const otHours = parsed.data.otHours ?? 0;
-  const otAmount = parsed.data.otAmount ?? 0;
 
   const record = await prisma.factoryDailyAttendance.upsert({
     where: { employeeId_date: { employeeId: parsed.data.employeeId, date } },
@@ -76,14 +73,12 @@ export async function POST(req: NextRequest) {
       date,
       status: parsed.data.status,
       otHours,
-      otAmount,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },
     update: {
       status: parsed.data.status,
       otHours,
-      otAmount,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },
