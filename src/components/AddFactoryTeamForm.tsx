@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { teamBadgeClass } from "@/lib/teamColors";
 
 interface TeamOption {
   id: string;
@@ -41,7 +42,7 @@ export default function AddFactoryTeamForm({ teams }: { teams: TeamOption[] }) {
           <span className="text-xs text-gray-400">ยังไม่มีทีม</span>
         ) : (
           teams.map((t) => (
-            <span key={t.id} className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
+            <span key={t.id} className={`rounded-full px-3 py-1 text-xs font-bold ${teamBadgeClass(t.name)}`}>
               {t.name}
             </span>
           ))
