@@ -11,7 +11,7 @@ const schema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().min(1).optional(),
   phone: z.string().nullable().optional(),
-  position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]).optional(),
+  position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]).nullable().optional(),
   salary: z.number().min(0).nullable().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
   roomId: z.string().nullable().optional(),

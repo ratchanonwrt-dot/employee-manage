@@ -8,7 +8,7 @@ type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 interface AttendanceRow {
   id: string;
   name: string;
-  position: Position;
+  position: Position | null;
   roomNumber: string | null;
   status: Status;
   otHours: number;
@@ -118,7 +118,7 @@ export default function FactoryAttendancePage() {
                 rows.map((r) => (
                   <tr key={r.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
-                    <td className="px-4 py-2 text-gray-500">{positionLabel[r.position]}</td>
+                    <td className="px-4 py-2 text-gray-500">{r.position ? positionLabel[r.position] : "-"}</td>
                     <td className="px-4 py-2 text-gray-500">{r.roomNumber ?? "-"}</td>
                     <td className="px-4 py-2">
                       {r.status === "WORKING" ? (

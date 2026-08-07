@@ -151,7 +151,7 @@ export default async function OtLeaveSlipPage({
   const data: SlipData = {
     title: TITLE[entry.type],
     employeeName: entry.employee.name,
-    positionOrBranch: POSITION_LABEL[entry.employee.position] ?? null,
+    positionOrBranch: entry.employee.position ? (POSITION_LABEL[entry.employee.position] ?? null) : null,
     amountLabel: AMOUNT_LABEL[entry.type],
     amountValue: `${Number(entry.amount).toLocaleString()} บาท`,
     note: entry.note,

@@ -21,7 +21,7 @@ interface FactoryEmployee {
   id: string;
   name: string;
   phone: string | null;
-  position: Position;
+  position: Position | null;
   salary: number | null;
   otHourlyRate: number | null;
   roomId: string | null;
@@ -102,7 +102,7 @@ export default function FactoryEmployeeRow({
   const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(employee.name);
   const [phone, setPhone] = useState(employee.phone ?? "");
-  const [position, setPosition] = useState<Position>(employee.position);
+  const [position, setPosition] = useState<Position>(employee.position ?? "PACKING");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
   const [otHourlyRate, setOtHourlyRate] = useState(employee.otHourlyRate != null ? String(employee.otHourlyRate) : "");
   const [roomId, setRoomId] = useState(employee.roomId ?? "");
@@ -110,6 +110,10 @@ export default function FactoryEmployeeRow({
   const [notes, setNotes] = useState(employee.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Position (หน้าที่) only applies to Crepe Team — Candy/Office Team members
+  // don't get a duty breakdown.
+  const isCrepeTeam = teams.find((t) => t.id === teamId)?.name === "Crepe Team";
 
   const [showEditHistory, setShowEditHistory] = useState(false);
   const [editHistory, setEditHistory] = useState<ChangeLogEntry[] | null>(null);
@@ -131,7 +135,7 @@ export default function FactoryEmployeeRow({
     const body: Record<string, unknown> = {};
     if (canEdit("name")) body.name = name;
     if (canEdit("phone")) body.phone = phone || null;
-    if (canEdit("position")) body.position = position;
+    if (canEdit("position")) body.position = isCrepeTeam ? position : null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("otHourlyRate")) body.otHourlyRate = otHourlyRate ? Number(otHourlyRate) : null;
     if (canEdit("roomId")) body.roomId = roomId || null;
@@ -193,7 +197,11 @@ export default function FactoryEmployeeRow({
       <tr className="border-t border-gray-100">
         <td className="px-4 py-2 font-bold text-gray-800">{employee.name}</td>
         <td className="px-4 py-2">
-          <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">{positionLabel[employee.position]}</span>
+          {employee.position ? (
+            <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">{positionLabel[employee.position]}</span>
+          ) : (
+            <span className="text-gray-300">-</span>
+          )}
         </td>
         <td className="px-4 py-2">
           {employee.team ? (
@@ -271,7 +279,17 @@ export default function FactoryEmployeeRow({
               {canEdit("phone") && (
                 <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
-              {canEdit("position") && (
+              {canEdit("teamId") && (
+                <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">ยังไม่ระบุทีม</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {canEdit("position") && isCrepeTeam && (
                 <select value={position} onChange={(e) => setPosition(e.target.value as Position)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
                   {Object.entries(positionLabel).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -286,16 +304,6 @@ export default function FactoryEmployeeRow({
                   {rooms.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
-                    </option>
-                  ))}
-                </select>
-              )}
-              {canEdit("teamId") && (
-                <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                  <option value="">ยังไม่ระบุทีม</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
                     </option>
                   ))}
                 </select>

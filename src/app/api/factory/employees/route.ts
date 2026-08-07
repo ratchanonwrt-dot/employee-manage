@@ -8,7 +8,8 @@ import { diffEmployeeFields } from "@/lib/employeeAudit";
 const schema = z.object({
   name: z.string().min(1),
   phone: z.string().optional(),
-  position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]),
+  // Only meaningful for Crepe Team members — Candy/Office Team members don't pick one.
+  position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]).optional(),
   salary: z.number().min(0).nullable().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
   roomId: z.string().optional(),

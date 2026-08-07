@@ -37,6 +37,10 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Position (หน้าที่) only applies to Crepe Team — Candy/Office Team members
+  // don't get a duty breakdown.
+  const isCrepeTeam = teams.find((t) => t.id === teamId)?.name === "Crepe Team";
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -47,7 +51,7 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
       body: JSON.stringify({
         name,
         phone: phone || undefined,
-        position,
+        position: isCrepeTeam ? position : undefined,
         salary: salary ? Number(salary) : undefined,
         otHourlyRate: otHourlyRate ? Number(otHourlyRate) : undefined,
         roomId: roomId || undefined,
@@ -73,26 +77,28 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
       <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      <select value={position} onChange={(e) => setPosition(e.target.value as Position)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-        {Object.entries(positionLabel).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-        <option value="">ยังไม่ระบุห้อง</option>
-        {rooms.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
-          </option>
-        ))}
-      </select>
       <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
         <option value="">ยังไม่ระบุทีม</option>
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
+          </option>
+        ))}
+      </select>
+      {isCrepeTeam && (
+        <select value={position} onChange={(e) => setPosition(e.target.value as Position)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          {Object.entries(positionLabel).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
+      <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        <option value="">ยังไม่ระบุห้อง</option>
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.roomNumber} ({r.location === "INSIDE_FACTORY" ? "ในโรงงาน" : "นอกโรงงาน"})
           </option>
         ))}
       </select>

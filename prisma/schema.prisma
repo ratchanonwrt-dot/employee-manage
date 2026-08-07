@@ -357,7 +357,9 @@ model FactoryEmployee {
   id           String          @id @default(cuid())
   name         String
   phone        String?
-  position     FactoryPosition
+  // Only meaningful for Crepe Team members — Candy/Office Team members don't
+  // need a duty breakdown, so this stays null for them.
+  position     FactoryPosition?
   // Monthly salary, same proration model as branch Employee.salary.
   salary       Decimal?        @db.Decimal(10, 2)
   // Baht per OT hour; HR fills in per person.

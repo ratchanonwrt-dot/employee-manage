@@ -8,7 +8,7 @@ type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 interface PayrollRow {
   id: string;
   name: string;
-  position: Position;
+  position: Position | null;
   salary: number;
   monthlyWorkDays: number;
   rangeWorkDays: number;
@@ -162,7 +162,11 @@ export default function FactoryPayrollPage() {
                   <tr key={r.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
                     <td className="px-3 py-2">
-                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600">{positionLabel[r.position]}</span>
+                      {r.position ? (
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600">{positionLabel[r.position]}</span>
+                      ) : (
+                        <span className="text-gray-300">-</span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
                       {r.rangeWorkDays}/{r.monthlyWorkDays}
