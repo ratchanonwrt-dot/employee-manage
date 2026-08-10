@@ -99,6 +99,10 @@ const postSchema = z.object({
   branchId: z.string().nullable().optional(),
   shiftLength: z.enum(["FULL_DAY", "HALF_DAY"]).optional(),
   note: z.string().optional(),
+  // One-off urgent-call-in pay override for Part-time — replaces the normal
+  // salary/HALF_DAY_RATE math for this exact day when set.
+  specialRateAmount: z.number().min(0).optional(),
+  specialRateHours: z.number().min(0).max(24).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -120,6 +124,11 @@ export async function POST(req: NextRequest) {
   if (shiftLength === "HALF_DAY" && target.employeeType !== "PART_TIME") {
     return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
   }
+  if (parsed.data.specialRateAmount != null && target.employeeType !== "PART_TIME") {
+    return NextResponse.json({ error: "เรทพิเศษใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
+  }
+  const specialRateAmount = parsed.data.status === "WORKING" ? (parsed.data.specialRateAmount ?? null) : null;
+  const specialRateHours = parsed.data.status === "WORKING" ? (parsed.data.specialRateHours ?? null) : null;
   const date = parseDate(parsed.data.date)!;
 
   const override = await prisma.dailyShiftOverride.upsert({
@@ -130,6 +139,8 @@ export async function POST(req: NextRequest) {
       status: parsed.data.status,
       branchId,
       shiftLength,
+      specialRateAmount,
+      specialRateHours,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },
@@ -137,6 +148,8 @@ export async function POST(req: NextRequest) {
       status: parsed.data.status,
       branchId,
       shiftLength,
+      specialRateAmount,
+      specialRateHours,
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },

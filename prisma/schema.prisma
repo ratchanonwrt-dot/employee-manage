@@ -150,6 +150,9 @@ model UserAccount {
   transportAdvancesRecorded  TransportAdvancePayment[]  @relation("TransportAdvanceRecordedBy")
   branchPayrollAdjustmentsRecorded  BranchPayrollAdjustment[]  @relation("BranchPayrollAdjustmentRecordedBy")
   factoryPayrollAdjustmentsRecorded FactoryPayrollAdjustment[] @relation("FactoryPayrollAdjustmentRecordedBy")
+  overridesApproved                 DailyShiftOverride[]       @relation("OverrideApprovedBy")
+  branchPayrollAdjustmentsApproved  BranchPayrollAdjustment[]  @relation("BranchPayrollAdjustmentApprovedBy")
+  factoryPayrollAdjustmentsApproved FactoryPayrollAdjustment[] @relation("FactoryPayrollAdjustmentApprovedBy")
 
   @@map("user_accounts")
 }
@@ -303,10 +306,21 @@ model DailyShiftOverride {
   branchId         String?
   branch           Branch?     @relation(fields: [branchId], references: [id])
   shiftLength      ShiftLength @default(FULL_DAY)
+  // One-off manager-typed pay override for an urgent/ad hoc PT call-in — when
+  // set, this exact amount replaces the normal salary/HALF_DAY_RATE math for
+  // this one day. specialRateHours is informational only (shown on record).
+  specialRateAmount Decimal?   @db.Decimal(10, 2)
+  specialRateHours  Decimal?   @db.Decimal(4, 1)
   note             String?
   recordedByUserId String
   recordedByUser   UserAccount @relation("OverrideRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime    @default(now())
+  // Manager sign-off that this day's schedule/attendance is accurate, required
+  // (along with BranchPayrollAdjustment/FactoryPayrollAdjustment approval) before
+  // HR can close a branch payroll period covering this date.
+  approvedByUserId String?
+  approvedByUser   UserAccount? @relation("OverrideApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
 
   @@unique([employeeId, date])
   @@index([date])
@@ -611,6 +625,9 @@ model BranchPayrollAdjustment {
   recordedByUserId String
   recordedByUser   UserAccount           @relation("BranchPayrollAdjustmentRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime              @default(now())
+  approvedByUserId String?
+  approvedByUser   UserAccount?          @relation("BranchPayrollAdjustmentApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
 
   @@index([employeeId, date])
   @@map("branch_payroll_adjustments")
@@ -627,6 +644,9 @@ model FactoryPayrollAdjustment {
   recordedByUserId String
   recordedByUser   UserAccount           @relation("FactoryPayrollAdjustmentRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime              @default(now())
+  approvedByUserId String?
+  approvedByUser   UserAccount?          @relation("FactoryPayrollAdjustmentApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
 
   @@index([employeeId, date])
   @@map("factory_payroll_adjustments")

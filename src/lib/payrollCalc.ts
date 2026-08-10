@@ -80,7 +80,7 @@ export type WeeklyPatternMap = Map<
   string,
   Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>
 >;
-export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>;
+export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength; specialRateAmount?: number | null }>;
 
 /** Pre-aggregated totals from BranchPayrollAdjustment (or the factory
  * equivalent) for one employee, already summed over the period being priced.
@@ -116,6 +116,7 @@ export interface BranchPayrollRow {
   otDays: number; // count of OT-type adjustment entries in range (informational; otPay is the actual sum)
   leaveDays: number; // count of LEAVE-type adjustment entries in range (informational)
   halfDays: number;
+  specialDays: number; // PART_TIME days paid a one-off manager-typed rate instead of salary/HALF_DAY_RATE
   basePay: number;
   otPay: number;
   adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
@@ -207,6 +208,8 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let rangeWorkDays = 0;
     let rangeOffDays = 0;
     let halfDays = 0;
+    let specialDays = 0;
+    let specialPayTotal = 0;
     let actualTransportTotal = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
@@ -214,7 +217,12 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {
         rangeWorkDays++;
-        if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") halfDays++;
+        if (s.employeeType === "PART_TIME" && override?.specialRateAmount != null) {
+          specialDays++;
+          specialPayTotal += Number(override.specialRateAmount);
+        } else if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") {
+          halfDays++;
+        }
         if (s.employeeType === "ROTATING" && actual.branchId) {
           const branch = branchById.get(actual.branchId);
           if (branch?.transportPerTrip != null) actualTransportTotal += Number(branch.transportPerTrip) * 2;
@@ -227,9 +235,11 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     const salary = s.salary;
     let basePay: number;
     if (s.employeeType === "PART_TIME") {
-      // salary field = full-day rate; half-day shifts pay a flat rate instead.
-      const fullDays = rangeWorkDays - halfDays;
-      basePay = salary * fullDays + HALF_DAY_RATE * halfDays;
+      // salary field = full-day rate; half-day shifts pay a flat rate instead;
+      // special-rate days (urgent ad hoc call-ins) pay whatever amount the
+      // manager typed for that day, replacing both entirely.
+      const fullDays = rangeWorkDays - halfDays - specialDays;
+      basePay = salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
     } else {
       basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
     }
@@ -280,6 +290,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       otDays,
       leaveDays,
       halfDays,
+      specialDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay,
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
@@ -328,6 +339,7 @@ export interface PtPayrollRow {
   salary: number;
   rangeWorkDays: number;
   halfDays: number;
+  specialDays: number;
   basePay: number;
   totalPay: number;
 }
@@ -349,22 +361,30 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     const weekly = weeklyByStaff.get(s.id) ?? {};
     let rangeWorkDays = 0;
     let halfDays = 0;
+    let specialDays = 0;
+    let specialPayTotal = 0;
     for (const d of weekDates) {
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {
         rangeWorkDays++;
-        if (actual.shiftLength === "HALF_DAY") halfDays++;
+        if (override?.specialRateAmount != null) {
+          specialDays++;
+          specialPayTotal += Number(override.specialRateAmount);
+        } else if (actual.shiftLength === "HALF_DAY") {
+          halfDays++;
+        }
       }
     }
-    const fullDays = rangeWorkDays - halfDays;
-    const basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays;
+    const fullDays = rangeWorkDays - halfDays - specialDays;
+    const basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
     return {
       id: s.id,
       name: s.name,
       salary: s.salary,
       rangeWorkDays,
       halfDays,
+      specialDays,
       basePay: Math.round(basePay * 100) / 100,
       totalPay: Math.round(basePay * 100) / 100,
     };

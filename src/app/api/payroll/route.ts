@@ -135,7 +135,10 @@ export async function GET(req: NextRequest) {
     weeklyByStaff.set(a.employeeId, m);
   }
   const overrideByKey: OverrideMap = new Map(
-    overrides.map((o) => [`${o.employeeId}:${o.date.toISOString().slice(0, 10)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }])
+    overrides.map((o) => [
+      `${o.employeeId}:${o.date.toISOString().slice(0, 10)}`,
+      { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
+    ])
   );
   const adjustments: AdjustmentMap = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
   const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));

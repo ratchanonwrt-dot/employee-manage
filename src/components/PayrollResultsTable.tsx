@@ -13,6 +13,7 @@ export interface PayrollDisplayRow {
   leaveDays?: number;
   otDays?: number;
   halfDays: number;
+  specialDays?: number;
   basePay: number;
   otPay?: number;
   adjustmentDeduction?: number;
@@ -88,6 +89,11 @@ export default function PayrollResultsTable({
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
                       {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
                       {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
+                      {(r.specialDays ?? 0) > 0 && (
+                        <span className="ml-1 rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700" title="วันที่จ่ายเรทพิเศษ">
+                          พิเศษ×{r.specialDays}
+                        </span>
+                      )}
                       {(r.leaveDays ?? 0) > 0 && (
                         <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700" title="จำนวนครั้งที่บันทึกลา">
                           ลา×{r.leaveDays}

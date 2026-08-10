@@ -62,6 +62,8 @@ export async function GET(req: NextRequest) {
         branchId: r.branchId,
         branchName: r.branchId ? (branchName.get(r.branchId) ?? null) : null,
         shiftLength: r.shiftLength,
+        specialRateAmount: override?.specialRateAmount != null ? Number(override.specialRateAmount) : null,
+        specialRateHours: override?.specialRateHours != null ? Number(override.specialRateHours) : null,
       };
     });
     const todayCell = week.find((c) => c.date === dateKey(date))!;

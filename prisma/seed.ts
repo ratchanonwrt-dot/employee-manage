@@ -81,6 +81,7 @@ async function main() {
   const roleOverrides: Partial<Record<string, Partial<Record<keyof typeof roleDefaults, boolean>>>> = {
     "payroll.branchReview.confirm": { MANAGER: true, SUPERVISOR: true, HR: false },
     "payroll.period.close": { MANAGER: false, SUPERVISOR: false, HR: true },
+    "payroll.entryApproval.approve": { MANAGER: true, SUPERVISOR: true, HR: false },
   };
   for (const role of Object.keys(roleDefaults) as (keyof typeof roleDefaults)[]) {
     for (const perm of PERMISSIONS) {
