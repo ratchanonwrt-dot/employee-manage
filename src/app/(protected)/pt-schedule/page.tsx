@@ -46,7 +46,7 @@ function cellDisplay(c: WeekCell): { text: string; cls: string } {
 }
 
 function valueFor(c: WeekCell): string {
-  if (c.status === "WORKING") return `${c.shiftLength === "HALF_DAY" ? "H" : "B"}:${c.branchId}`;
+  if (c.status === "WORKING") return `B:${c.branchId}`;
   return c.status;
 }
 
@@ -57,6 +57,7 @@ export default function PtSchedulePage() {
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<Record<string, string>>({});
+  const [halfDay, setHalfDay] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export default function PtSchedulePage() {
       setWeekDates(data.weekDates);
       setBranches(data.branches);
       setPending(Object.fromEntries(data.staff.map((s: PtStaff) => [s.id, valueFor(s.today)])));
+      setHalfDay(Object.fromEntries(data.staff.map((s: PtStaff) => [s.id, s.today.status === "WORKING" && s.today.shiftLength === "HALF_DAY"])));
     }
     setLoading(false);
   }, [date]);
@@ -90,10 +92,7 @@ export default function PtSchedulePage() {
     if (value.startsWith("B:")) {
       status = "WORKING";
       branchId = value.slice(2);
-    } else if (value.startsWith("H:")) {
-      status = "WORKING";
-      branchId = value.slice(2);
-      shiftLength = "HALF_DAY";
+      shiftLength = halfDay[s.id] ? "HALF_DAY" : "FULL_DAY";
     } else {
       status = value as ShiftStatus;
     }
@@ -148,25 +147,32 @@ export default function PtSchedulePage() {
                   <tr key={s.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{s.name}</td>
                     <td className="px-4 py-2">
-                      <select
-                        value={pending[s.id] ?? valueFor(s.today)}
-                        onChange={(e) => setPending((prev) => ({ ...prev, [s.id]: e.target.value }))}
-                        className="rounded border border-gray-300 px-2 py-1 text-xs"
-                      >
-                        <option value="NOT_SCHEDULED">ไม่เข้ากะ</option>
-                        <option value="OFF">หยุด</option>
-                        <option value="AVAILABLE">ว่าง</option>
-                        {optionsFor(s).map((b) => (
-                          <option key={b.id} value={`B:${b.id}`}>
-                            {b.name} (เต็มวัน)
-                          </option>
-                        ))}
-                        {optionsFor(s).map((b) => (
-                          <option key={`half-${b.id}`} value={`H:${b.id}`}>
-                            {b.name} (ครึ่งวัน 15:00-ปิด)
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={pending[s.id] ?? valueFor(s.today)}
+                          onChange={(e) => setPending((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                          className="rounded border border-gray-300 px-2 py-1 text-xs"
+                        >
+                          <option value="NOT_SCHEDULED">ไม่เข้ากะ</option>
+                          <option value="OFF">หยุด</option>
+                          <option value="AVAILABLE">ว่าง</option>
+                          {optionsFor(s).map((b) => (
+                            <option key={b.id} value={`B:${b.id}`}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                        {(pending[s.id] ?? valueFor(s.today)).startsWith("B:") && (
+                          <label className="flex items-center gap-1 text-xs text-gray-600">
+                            <input
+                              type="checkbox"
+                              checked={halfDay[s.id] ?? false}
+                              onChange={(e) => setHalfDay((prev) => ({ ...prev, [s.id]: e.target.checked }))}
+                            />
+                            ครึ่งวัน (15:00-ปิด)
+                          </label>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-2">
                       <input
