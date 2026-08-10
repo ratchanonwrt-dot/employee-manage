@@ -28,7 +28,39 @@ interface RosterData {
   roster: RosterEmployee[];
 }
 
-const typeShort: Record<RosterEmployee["employeeType"], string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
+// All dates in this app are UTC-midnight values (@db.Date) — parse/format with
+// explicit "Z" and UTC getters throughout, matching shiftCoverage.ts's getWeekday().
+const WEEKDAY_TH = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"]; // Date.getUTCDay(): 0=Sun
+
+function weekdayLabel(dateStr: string): string {
+  return WEEKDAY_TH[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
+}
+
+/** All calendar dates from start to end, inclusive (YYYY-MM-DD strings). */
+function datesInRange(startStr: string, endStr: string): string[] {
+  const start = new Date(`${startStr}T00:00:00.000Z`);
+  const end = new Date(`${endStr}T00:00:00.000Z`);
+  const dates: string[] = [];
+  for (let d = start; d <= end; d = new Date(d.getTime() + 86400000)) {
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+/** Re-groups the per-employee roster into per-date rows — "who worked this
+ * specific day", which is what a manager scanning a week/half-month actually
+ * wants to eyeball, rather than each person's own scattered date list. */
+function buildDateRows(data: RosterData): { date: string; names: string[] }[] {
+  return datesInRange(data.periodStart, data.periodEnd).map((date) => {
+    const names = data.roster
+      .filter((emp) => emp.dates.some((d) => d.date === date))
+      .map((emp) => {
+        const match = emp.dates.find((d) => d.date === date)!;
+        return emp.name + (match.shiftLength === "HALF_DAY" ? " (½)" : "");
+      });
+    return { date, names };
+  });
+}
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
@@ -173,15 +205,18 @@ export default function PayrollReviewClient() {
                   ) : !rosterCache[b.branchId] || rosterCache[b.branchId].roster.length === 0 ? (
                     <p className="text-sm font-bold text-orange-600">⚠ ไม่มีพนักงานเข้าสาขานี้ในช่วงนี้เลย</p>
                   ) : (
-                    <ul className="space-y-2">
-                      {rosterCache[b.branchId].roster.map((emp) => (
-                        <li key={emp.id} className="text-sm">
-                          <span className="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-bold text-gray-500">{typeShort[emp.employeeType]}</span>
-                          <span className="font-bold text-gray-800">{emp.name}</span>
-                          <span className="text-gray-500"> — {emp.dates.length} วัน: </span>
-                          <span className="text-xs text-gray-600">
-                            {emp.dates.map((d) => d.date.slice(5) + (d.shiftLength === "HALF_DAY" ? "½" : "")).join(", ")}
+                    <ul className="space-y-1.5">
+                      {buildDateRows(rosterCache[b.branchId]).map((row) => (
+                        <li key={row.date} className="text-sm">
+                          <span className="font-bold text-gray-800">
+                            {row.date.slice(5)} ({weekdayLabel(row.date)})
                           </span>
+                          <span className="text-gray-500"> - </span>
+                          {row.names.length === 0 ? (
+                            <span className="text-xs text-gray-400">ไม่มีใครเข้า</span>
+                          ) : (
+                            <span className="text-xs text-gray-600">{row.names.join(", ")}</span>
+                          )}
                         </li>
                       ))}
                     </ul>
