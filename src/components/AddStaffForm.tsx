@@ -110,7 +110,12 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
       />
       <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-      <input type="number" min={0} max={31} placeholder="วันหยุดขั้นต่ำ/เดือน" title="วันหยุดขั้นต่ำ/เดือน (กฎหมายแรงงาน)" value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <div>
+        <label className="mb-1 block text-xs font-bold text-gray-500" title="วันหยุดขั้นต่ำ/เดือน (กฎหมายแรงงาน)">
+          วันหยุดขั้นต่ำ/เดือน
+        </label>
+        <input type="number" min={0} max={31} value={minDaysOff} onChange={(e) => setMinDaysOff(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      </div>
       <label className="flex items-center gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={canWorkAlone} onChange={(e) => setCanWorkAlone(e.target.checked)} />
         ยืนคนเดียวได้
