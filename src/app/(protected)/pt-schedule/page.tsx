@@ -337,19 +337,29 @@ export default function PtSchedulePage() {
                 </tr>
               </thead>
               <tbody>
-                {staff.map((s) => (
-                  <tr key={s.id} className="border-t border-gray-100">
-                    <td className="whitespace-nowrap px-4 py-2 font-bold text-gray-800">{s.name}</td>
-                    {s.week.map((c) => {
-                      const d = cellDisplay(c);
-                      return (
-                        <td key={c.date} className={`px-1 py-1 text-center text-xs ${d.cls} ${c.date === date ? "ring-2 ring-inset ring-brand-300" : ""}`}>
-                          {d.text}
-                        </td>
-                      );
-                    })}
+                {staff.filter((s) => s.week.some((c) => c.status === "WORKING")).length === 0 ? (
+                  <tr>
+                    <td colSpan={weekDates.length + 1} className="px-4 py-6 text-center text-gray-400">
+                      ยังไม่มีใครมาทำงานสัปดาห์นี้
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  staff
+                    .filter((s) => s.week.some((c) => c.status === "WORKING"))
+                    .map((s) => (
+                      <tr key={s.id} className="border-t border-gray-100">
+                        <td className="whitespace-nowrap px-4 py-2 font-bold text-gray-800">{s.name}</td>
+                        {s.week.map((c) => {
+                          const d = cellDisplay(c);
+                          return (
+                            <td key={c.date} className={`px-1 py-1 text-center text-xs ${d.cls} ${c.date === date ? "ring-2 ring-inset ring-brand-300" : ""}`}>
+                              {d.text}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))
+                )}
               </tbody>
             </table>
           </div>
