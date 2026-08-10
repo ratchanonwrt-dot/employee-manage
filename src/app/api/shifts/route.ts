@@ -63,28 +63,33 @@ export async function POST(req: NextRequest) {
 
   const target = await prisma.employee.findUnique({ where: { id: parsed.data.staffId } });
   if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
+  // Part-time staff no longer get a recurring weekly pattern — every day is a
+  // deliberate add via the "จัดกะพนักงาน Part-time" page instead, so a leftover
+  // weekly row never silently locks someone into a shift nobody explicitly booked.
+  if (target.employeeType === "PART_TIME") {
+    return NextResponse.json({ error: "พนักงาน Part-time ไม่ใช้ตารางเวรประจำสัปดาห์ — ใช้หน้า \"จัดกะพนักงาน Part-time\" แทน" }, { status: 400 });
+  }
 
   if (parsed.data.status === "WORKING" && !parsed.data.branchId) {
     return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });
   }
   const branchId = parsed.data.status === "WORKING" ? parsed.data.branchId! : null;
   const shiftLength = parsed.data.status === "WORKING" ? (parsed.data.shiftLength ?? "FULL_DAY") : "FULL_DAY";
-  if (shiftLength === "HALF_DAY" && target.employeeType !== "PART_TIME") {
+  if (shiftLength === "HALF_DAY") {
     return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });
   }
 
   if (branchId) {
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
-    // FIXED: home branch or their allowed list. PART_TIME: home branch or their allowed list.
+    // FIXED: home branch or their allowed list.
     // ROTATING: any canRotate branch (or their home) — their allowed list, if any, is informational only.
-    if ((target.employeeType === "FIXED" || target.employeeType === "PART_TIME") && branchId !== target.branchId) {
+    if (target.employeeType === "FIXED" && branchId !== target.branchId) {
       const allowed = await prisma.employeeAllowedBranch.findUnique({
         where: { employeeId_branchId: { employeeId: target.id, branchId } },
       });
       if (!allowed) {
-        const label = target.employeeType === "FIXED" ? "พนักงานอยู่เอง (ตายตัว)" : "Part-time คนนี้";
-        return NextResponse.json({ error: `${label}ไม่ได้กำหนดให้ไปสาขานี้` }, { status: 400 });
+        return NextResponse.json({ error: "พนักงานอยู่เอง (ตายตัว)ไม่ได้กำหนดให้ไปสาขานี้" }, { status: 400 });
       }
     }
     if (target.employeeType === "ROTATING" && !branch.canRotate && branchId !== target.branchId) {
