@@ -159,6 +159,7 @@ export default function ShiftsPage() {
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">ตารางเวรประจำสัปดาห์</h1>
       <p className="mb-3 text-sm text-gray-500">
         เลือกสาขา/หยุด/ว่าง/ไม่เข้ากะ ในแต่ละช่อง — ตารางสถานะด้านล่างคำนวณสดทันที
+        (พนักงาน Part-time จัดกะแยกที่หน้า &quot;จัดกะพนักงาน Part-time&quot; แต่ยังนับรวมในตารางสถานะด้านล่าง)
       </p>
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -181,7 +182,7 @@ export default function ShiftsPage() {
             </tr>
           </thead>
           <tbody>
-            {staff.map((s) => (
+            {staff.filter((s) => s.employeeType !== "PART_TIME").map((s) => (
               <tr key={s.id} className="border-t border-gray-100">
                 <td className="whitespace-nowrap px-3 py-1 font-bold text-gray-800">{s.name}</td>
                 <td className="px-2 py-1 text-center">

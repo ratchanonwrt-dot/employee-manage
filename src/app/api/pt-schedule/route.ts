@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireStaff } from "@/lib/requireStaff";
+import { resolveForDate, dateKey, datesOfWeek } from "@/lib/shiftCoverage";
+import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
+
+function parseDate(dateStr: string | null) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  return new Date(`${dateStr}T00:00:00.000Z`);
+}
+
+/** Monday (UTC-midnight) of the week containing `date`. */
+function mondayOf(date: Date): Date {
+  const jsDay = date.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = jsDay === 0 ? 6 : jsDay - 1;
+  return new Date(date.getTime() - diffToMonday * 86400000);
+}
+
+export async function GET(req: NextRequest) {
+  const staff = await requireStaff();
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const date = parseDate(req.nextUrl.searchParams.get("date"));
+  if (!date) return NextResponse.json({ error: "วันที่ไม่ถูกต้อง" }, { status: 400 });
+
+  const weekDates = datesOfWeek(dateKey(mondayOf(date)));
+  const first = weekDates[0];
+  const last = weekDates[6];
+
+  const [ptEmployees, branches] = await Promise.all([
+    prisma.employee.findMany({
+      where: { isActive: true, employeeType: "PART_TIME" },
+      select: { id: true, name: true, branchId: true, allowedBranches: { select: { branchId: true } } },
+      orderBy: { name: "asc" },
+    }),
+    prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+  ]);
+
+  const ptIds = ptEmployees.map((e) => e.id);
+  const [weeklyAssignments, overrides] = await Promise.all([
+    prisma.weeklyShiftAssignment.findMany({ where: { employeeId: { in: ptIds } } }),
+    prisma.dailyShiftOverride.findMany({ where: { employeeId: { in: ptIds }, date: { gte: first, lte: last } } }),
+  ]);
+
+  const weeklyByStaff = new Map<string, Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>>();
+  for (const a of weeklyAssignments) {
+    const m = weeklyByStaff.get(a.employeeId) ?? {};
+    m[a.day] = { status: a.status, branchId: a.branchId, shiftLength: a.shiftLength };
+    weeklyByStaff.set(a.employeeId, m);
+  }
+  const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
+  const branchName = new Map(branches.map((b) => [b.id, b.name]));
+
+  const result = ptEmployees.map((e) => {
+    const weekly = weeklyByStaff.get(e.id) ?? {};
+    const week = weekDates.map((d) => {
+      const override = overrideByKey.get(`${e.id}:${dateKey(d)}`) ?? null;
+      const r = resolveForDate(d, weekly, override);
+      return {
+        date: dateKey(d),
+        status: r.status,
+        branchId: r.branchId,
+        branchName: r.branchId ? (branchName.get(r.branchId) ?? null) : null,
+        shiftLength: r.shiftLength,
+      };
+    });
+    const todayCell = week.find((c) => c.date === dateKey(date))!;
+
+    return {
+      id: e.id,
+      name: e.name,
+      branchId: e.branchId,
+      allowedBranchIds: e.allowedBranches.map((a) => a.branchId),
+      today: todayCell,
+      week,
+    };
+  });
+
+  return NextResponse.json({
+    date: dateKey(date),
+    weekDates: weekDates.map(dateKey),
+    branches: branches.map((b) => ({ id: b.id, code: b.code, name: b.name })),
+    staff: result,
+  });
+}

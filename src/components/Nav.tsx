@@ -26,6 +26,7 @@ const branchLinks = [
   { href: "/staff/log", label: "Log เข้า-ย้ายสาขา", icon: "🧾" },
   { href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
+  { href: "/pt-schedule", label: "จัดกะพนักงาน Part-time", icon: "🧑‍💼" },
   { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
   { href: "/adjustments/branch", label: "OT/ขาด/ลา/สาย", icon: "📝" },
 ];

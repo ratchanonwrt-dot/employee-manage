@@ -29,6 +29,7 @@ export const config = {
     "/staff/:path*",
     "/branches/:path*",
     "/shifts/:path*",
+    "/pt-schedule/:path*",
     "/today/:path*",
     "/adjustments/:path*",
     "/payroll/:path*",

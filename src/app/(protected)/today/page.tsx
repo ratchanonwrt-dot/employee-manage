@@ -132,7 +132,7 @@ function DayView() {
     <div>
       <p className="mb-4 text-sm text-gray-500">
         เลือกวันที่แล้วดูได้เลยว่าสาขาไหนขาดคน ใครว่าง ใครหยุด — กด &quot;แก้เฉพาะวันนี้&quot; ถ้าเกิดเหตุจริง เช่น ลาป่วย/สลับ
-        (บันทึก OT/ขาด/ลา/สาย ได้ที่หน้า &quot;OT/ขาด/ลา/สาย&quot;)
+        (บันทึก OT/ขาด/ลา/สาย ได้ที่หน้า &quot;OT/ขาด/ลา/สาย&quot; · พนักงาน Part-time จัดกะแยกที่หน้า &quot;จัดกะพนักงาน Part-time&quot;)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -217,7 +217,7 @@ function DayView() {
           </div>
 
           <div>
-            <h2 className="mb-2 text-lg font-bold text-gray-800">รายคน</h2>
+            <h2 className="mb-2 text-lg font-bold text-gray-800">รายคน (ไม่รวม Part-time)</h2>
             <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
@@ -228,7 +228,7 @@ function DayView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {staff.map((s) => (
+                  {staff.filter((s) => s.employeeType !== "PART_TIME").map((s) => (
                     <tr key={s.id} className="border-t border-gray-100">
                       <td className="px-4 py-2 font-bold text-gray-800">{s.name}</td>
                       <td className="px-4 py-2">
