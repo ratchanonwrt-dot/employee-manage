@@ -20,16 +20,16 @@ const roleLabel: Record<string, string> = {
 // (rooms/payroll/etc. exist for both) don't read as one flat, ambiguous list.
 const overviewLinks = [{ href: "/dashboard", label: "ภาพรวม", icon: "📊" }];
 
-const branchLinks = [
+const branchStaffLinks = [
   { href: "/branches", label: "สาขา", icon: "🏬" },
   { href: "/staff", label: "พนักงานสาขา", icon: "👥" },
-  { href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/pt-schedule", label: "จัดกะพนักงาน Part-time", icon: "🧑‍💼" },
   { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
   { href: "/adjustments/branch", label: "OT/ขาด/ลา/สาย", icon: "📝" },
-  { href: "/staff/log", label: "Log เข้า-ย้ายสาขา", icon: "🧾" },
 ];
+
+const branchOpsLinks = [{ href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" }];
 
 const factoryLinks = [
   { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
@@ -88,11 +88,15 @@ export default function Nav({
     setMobileOpen(false);
   }, [pathname]);
 
-  const branchGroupLinks = [
-    ...branchLinks,
+  const branchStaffGroupLinks = [
+    ...branchStaffLinks,
+    ...(permissions["payroll.branchReview.confirm"] ? [{ href: "/payroll/review", label: "ตรวจสอบข้อมูลสาขา", icon: "✅" }] : []),
+  ];
+  const branchOpsGroupLinks = [
+    ...branchOpsLinks,
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
     ...(permissions["report.payroll.view"] ? [{ href: "/payroll/pt", label: "เงินเดือน PT (รายสัปดาห์)", icon: "🗓️" }] : []),
-    ...(permissions["payroll.branchReview.confirm"] ? [{ href: "/payroll/review", label: "ตรวจสอบข้อมูลสาขา", icon: "✅" }] : []),
+    { href: "/staff/log", label: "Log เข้า-ย้ายสาขา", icon: "🧾" },
   ];
   const factoryGroupLinks = [
     ...factoryLinks,
@@ -146,7 +150,8 @@ export default function Nav({
 
         <nav className="flex flex-1 flex-col overflow-y-auto">
           <NavGroup links={overviewLinks} pathname={pathname} />
-          <NavGroup title="พนักงานสาขา" links={branchGroupLinks} pathname={pathname} />
+          <NavGroup title="พนักงานสาขา" links={branchStaffGroupLinks} pathname={pathname} />
+          <NavGroup title="ห้องพักและเงินเดือนสาขา" links={branchOpsGroupLinks} pathname={pathname} />
           <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
           <NavGroup links={approvalLinks} pathname={pathname} />
           <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
