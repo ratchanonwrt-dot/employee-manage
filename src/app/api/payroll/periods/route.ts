@@ -77,6 +77,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "ยังมีสาขาที่ยังไม่ยืนยันข้อมูล ปิดรอบไม่ได้", unconfirmedBranches }, { status: 409 });
   }
 
+  // Manager sign-off gate: every DailyShiftOverride (schedule/call-ins, branch+PT)
+  // and BranchPayrollAdjustment (OT/ขาด/ลา/สาย) in this exact period range must be
+  // approved before HR can close — separate from the whole-branch confirmation above.
+  const [unapprovedScheduleCount, unapprovedAdjustmentCount] = await Promise.all([
+    prisma.dailyShiftOverride.count({ where: { date: { gte: periodStart, lte: periodEnd }, approvedAt: null } }),
+    prisma.branchPayrollAdjustment.count({ where: { date: { gte: periodStart, lte: periodEnd }, approvedAt: null } }),
+  ]);
+  if (unapprovedScheduleCount > 0 || unapprovedAdjustmentCount > 0) {
+    return NextResponse.json(
+      {
+        error: "ยังมีรายการที่ Manager ยังไม่ Approve ปิดรอบไม่ได้",
+        unapprovedScheduleCount,
+        unapprovedAdjustmentCount,
+      },
+      { status: 409 }
+    );
+  }
+
   let lines: {
     employeeId: string;
     employeeName: string;

@@ -98,6 +98,9 @@ export default function Nav({
     ...factoryLinks,
     ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
   ];
+  const approvalLinks = [
+    ...(permissions["payroll.entryApproval.approve"] ? [{ href: "/approvals", label: "Approve ก่อนปิดรอบ", icon: "✅" }] : []),
+  ];
   const adminLinks = [
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),
     ...(isMaster ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
@@ -145,6 +148,7 @@ export default function Nav({
           <NavGroup links={overviewLinks} pathname={pathname} />
           <NavGroup title="พนักงานสาขา" links={branchGroupLinks} pathname={pathname} />
           <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
+          <NavGroup links={approvalLinks} pathname={pathname} />
           <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
         </nav>
         <button

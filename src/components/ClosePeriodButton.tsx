@@ -36,7 +36,13 @@ export default function ClosePeriodButton({
     const data = await res.json();
     setLoading(false);
     if (!res.ok) {
-      setError(Array.isArray(data.unconfirmedBranches) && data.unconfirmedBranches.length > 0 ? `${data.error}: ${data.unconfirmedBranches.join(", ")}` : data.error ?? "ปิดรอบไม่สำเร็จ");
+      if (Array.isArray(data.unconfirmedBranches) && data.unconfirmedBranches.length > 0) {
+        setError(`${data.error}: ${data.unconfirmedBranches.join(", ")}`);
+      } else if (data.unapprovedScheduleCount > 0 || data.unapprovedAdjustmentCount > 0) {
+        setError(`${data.error} (ตารางเข้าเวรค้าง ${data.unapprovedScheduleCount} รายการ, OT/ขาด/ลา/สายค้าง ${data.unapprovedAdjustmentCount} รายการ — ไปกด Approve ที่หน้า "Approve ก่อนปิดรอบ")`);
+      } else {
+        setError(data.error ?? "ปิดรอบไม่สำเร็จ");
+      }
       return;
     }
     onClosed();

@@ -33,6 +33,7 @@ export const config = {
     "/today/:path*",
     "/adjustments/:path*",
     "/payroll/:path*",
+    "/approvals/:path*",
     "/accounts/:path*",
     "/permissions/:path*",
     "/factory/:path*",
