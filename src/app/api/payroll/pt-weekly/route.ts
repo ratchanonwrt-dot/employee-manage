@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
   const [staffList, assignments, overrides] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true, employeeType: "PART_TIME" },
-      select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
+      select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
       orderBy: { name: "asc" },
     }),
     prisma.weeklyShiftAssignment.findMany(),
@@ -67,7 +67,15 @@ export async function GET(req: NextRequest) {
       { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
     ])
   );
-  const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
+  const staffInputs = staffList.map((s) => ({
+    id: s.id,
+    name: s.name,
+    employeeType: s.employeeType,
+    salary: s.salary != null ? Number(s.salary) : 0,
+    roomId: s.roomId,
+    hireDate: s.hireDate,
+    resignDate: s.resignDate,
+  }));
 
   const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
 

@@ -195,6 +195,11 @@ model Employee {
   // Monthly salary for ROTATING/FIXED staff; day/shift rate for PART_TIME staff
   // (see api/payroll — the two employee types are paid on different bases).
   salary             Decimal?     @db.Decimal(10, 2)
+  // Optional partial-month markers for payroll proration: a day outside
+  // [hireDate, resignDate] never counts toward a pay period's worked days,
+  // even if the weekly pattern says WORKING — see payrollCalc.ts withinEmployment.
+  hireDate           DateTime?
+  resignDate         DateTime?
   // Informational reference only — the authoritative monthly transport cost always
   // uses the destination branch's transportPerTrip for whatever day they worked, not this.
   transportPerTrip   Decimal?     @db.Decimal(10, 2)
@@ -378,6 +383,9 @@ model FactoryEmployee {
   salary       Decimal?        @db.Decimal(10, 2)
   // Baht per OT hour; HR fills in per person.
   otHourlyRate Decimal?        @db.Decimal(10, 2)
+  // Optional partial-month markers for payroll proration — see Employee.hireDate/resignDate.
+  hireDate     DateTime?
+  resignDate   DateTime?
   // Current room ("current" only — no historical assignment tracking, matching
   // how Employee.branchId is just "current home branch" today).
   roomId       String?

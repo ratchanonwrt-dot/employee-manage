@@ -104,6 +104,9 @@ export default function Nav({
   ];
   const approvalLinks = [
     ...(permissions["payroll.entryApproval.approve"] ? [{ href: "/approvals", label: "Approve ก่อนปิดรอบ", icon: "✅" }] : []),
+    ...(permissions["employee.edit.employmentDates"] || permissions["factory.employee.edit.employmentDates"]
+      ? [{ href: "/employment-dates", label: "เริ่มงาน/ลาออกไม่เต็มเดือน", icon: "📆" }]
+      : []),
   ];
   const adminLinks = [
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),

@@ -74,6 +74,22 @@ export interface PayrollStaffInput {
   employeeType: EmployeeType;
   salary: number;
   roomId: string | null;
+  // Optional partial-month employment window — see withinEmployment below.
+  hireDate?: Date | null;
+  resignDate?: Date | null;
+}
+
+/** A day only counts toward a pay period's worked/off tally if it falls within
+ * the employee's actual employment window — a day before hireDate or after
+ * resignDate never counts even if the weekly pattern says WORKING, since the
+ * pattern has no concept of when someone joined or left. Deliberately only
+ * applied to the range (numerator) loop, never to the full-month denominator
+ * loop — the denominator represents "a normal full month of this pattern,"
+ * and clipping it too would overpay: see payrollCalc design notes. */
+export function withinEmployment(d: Date, hireDate: Date | null | undefined, resignDate: Date | null | undefined): boolean {
+  if (hireDate && d < hireDate) return false;
+  if (resignDate && d > resignDate) return false;
+  return true;
 }
 
 export type WeeklyPatternMap = Map<
@@ -213,6 +229,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let actualTransportTotal = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
+      if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {
@@ -364,6 +381,7 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     let specialDays = 0;
     let specialPayTotal = 0;
     for (const d of weekDates) {
+      if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {

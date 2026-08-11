@@ -7,6 +7,8 @@ import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { FACTORY_EMPLOYEE_FIELD_PERMISSION } from "@/lib/permissions";
 import { diffEmployeeFields } from "@/lib/employeeAudit";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const schema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().min(1).optional(),
@@ -17,6 +19,8 @@ const schema = z.object({
   roomId: z.string().nullable().optional(),
   teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
+  hireDate: z.string().regex(DATE_RE).nullable().optional(),
+  resignDate: z.string().regex(DATE_RE).nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -43,9 +47,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
   if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
+  if (parsed.data.hireDate !== undefined && canEdit("hireDate")) data.hireDate = parsed.data.hireDate ? new Date(`${parsed.data.hireDate}T00:00:00.000Z`) : null;
+  if (parsed.data.resignDate !== undefined && canEdit("resignDate")) data.resignDate = parsed.data.resignDate ? new Date(`${parsed.data.resignDate}T00:00:00.000Z`) : null;
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  const effectiveHireDate = "hireDate" in data ? (data.hireDate as Date | null) : target.hireDate;
+  const effectiveResignDate = "resignDate" in data ? (data.resignDate as Date | null) : target.resignDate;
+  if (effectiveHireDate && effectiveResignDate && effectiveResignDate < effectiveHireDate) {
+    return NextResponse.json({ error: "วันที่ลาออกต้องไม่ก่อนวันที่เริ่มงาน" }, { status: 400 });
   }
 
   const changes = diffEmployeeFields(target as unknown as Record<string, unknown>, data);

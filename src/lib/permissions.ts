@@ -36,6 +36,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.room", label: "ย้ายห้องพัก (หอ)", category: "employee" },
   { key: "employee.edit.bankAccount", label: "แก้ไขบัญชีธนาคารพนักงาน", category: "employee" },
   { key: "employee.edit.status", label: "ลบ/กู้คืนพนักงาน", category: "employee" },
+  { key: "employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "employee" },
 
   // สาขา
   { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
@@ -75,6 +76,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.employee.edit.team", label: "ย้ายทีมงาน", category: "factory" },
   { key: "factory.employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "factory" },
   { key: "factory.employee.edit.status", label: "ลบ/กู้คืนพนักงานโรงงาน", category: "factory" },
+  { key: "factory.employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "factory" },
   { key: "factory.team.create", label: "เพิ่ม/แก้ไขทีมงานโรงงาน", category: "factory" },
   { key: "factory.room.create", label: "เพิ่มห้องพักใหม่", category: "factory" },
   { key: "factory.room.edit.roomNumber", label: "แก้ไขเลขห้อง", category: "factory" },
@@ -124,6 +126,8 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   bankAccountNumber: "employee.edit.bankAccount",
   bankAccountName: "employee.edit.bankAccount",
   isActive: "employee.edit.status",
+  hireDate: "employee.edit.employmentDates",
+  resignDate: "employee.edit.employmentDates",
 };
 
 export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
@@ -153,6 +157,8 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   teamId: "factory.employee.edit.team",
   notes: "factory.employee.edit.notes",
   isActive: "factory.employee.edit.status",
+  hireDate: "factory.employee.edit.employmentDates",
+  resignDate: "factory.employee.edit.employmentDates",
 };
 
 export const FACTORY_ROOM_FIELD_PERMISSION: Record<string, string> = {

@@ -7,6 +7,8 @@ import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { EMPLOYEE_FIELD_PERMISSION } from "@/lib/permissions";
 import { diffEmployeeFields, diffBranchIdList } from "@/lib/employeeAudit";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const schema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().min(1).optional(),
@@ -24,6 +26,8 @@ const schema = z.object({
   bankName: z.string().nullable().optional(),
   bankAccountNumber: z.string().nullable().optional(),
   bankAccountName: z.string().nullable().optional(),
+  hireDate: z.string().regex(DATE_RE).nullable().optional(),
+  resignDate: z.string().regex(DATE_RE).nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -59,11 +63,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.bankName !== undefined && canEdit("bankName")) data.bankName = parsed.data.bankName;
   if (parsed.data.bankAccountNumber !== undefined && canEdit("bankAccountNumber")) data.bankAccountNumber = parsed.data.bankAccountNumber;
   if (parsed.data.bankAccountName !== undefined && canEdit("bankAccountName")) data.bankAccountName = parsed.data.bankAccountName;
+  if (parsed.data.hireDate !== undefined && canEdit("hireDate")) data.hireDate = parsed.data.hireDate ? new Date(`${parsed.data.hireDate}T00:00:00.000Z`) : null;
+  if (parsed.data.resignDate !== undefined && canEdit("resignDate")) data.resignDate = parsed.data.resignDate ? new Date(`${parsed.data.resignDate}T00:00:00.000Z`) : null;
 
   const canEditAllowedBranches = parsed.data.allowedBranchIds !== undefined && canEdit("allowedBranchIds");
 
   if (Object.keys(data).length === 0 && !canEditAllowedBranches) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  const effectiveHireDate = "hireDate" in data ? (data.hireDate as Date | null) : target.hireDate;
+  const effectiveResignDate = "resignDate" in data ? (data.resignDate as Date | null) : target.resignDate;
+  if (effectiveHireDate && effectiveResignDate && effectiveResignDate < effectiveHireDate) {
+    return NextResponse.json({ error: "วันที่ลาออกต้องไม่ก่อนวันที่เริ่มงาน" }, { status: 400 });
   }
 
   // Company dorm rooms are only for ROTATING ("หอ") employees.

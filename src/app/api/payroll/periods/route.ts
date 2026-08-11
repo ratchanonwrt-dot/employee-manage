@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
     const [staffList, assignments, overrides] = await Promise.all([
       prisma.employee.findMany({
         where: { isActive: true, employeeType: "PART_TIME" },
-        select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
+        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
       }),
       prisma.weeklyShiftAssignment.findMany(),
       prisma.dailyShiftOverride.findMany({ where: { date: { gte: weekDates[0], lte: weekDates[6] } } }),
@@ -142,7 +142,15 @@ export async function POST(req: NextRequest) {
         { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
       ])
     );
-    const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
+    const staffInputs = staffList.map((s) => ({
+      id: s.id,
+      name: s.name,
+      employeeType: s.employeeType,
+      salary: s.salary != null ? Number(s.salary) : 0,
+      roomId: s.roomId,
+      hireDate: s.hireDate,
+      resignDate: s.resignDate,
+    }));
     const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
     lines = rows.map((r) => ({
       employeeId: r.id,
@@ -170,7 +178,7 @@ export async function POST(req: NextRequest) {
     const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
       prisma.employee.findMany({
         where: { isActive: true },
-        select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
+        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
       }),
       prisma.branch.findMany({ where: { isActive: true } }),
       prisma.weeklyShiftAssignment.findMany(),
@@ -196,7 +204,15 @@ export async function POST(req: NextRequest) {
     const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
-    const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
+    const staffInputs = staffList.map((s) => ({
+      id: s.id,
+      name: s.name,
+      employeeType: s.employeeType,
+      salary: s.salary != null ? Number(s.salary) : 0,
+      roomId: s.roomId,
+      hireDate: s.hireDate,
+      resignDate: s.resignDate,
+    }));
 
     const advancePayments: AdvancePaymentMap = new Map();
     for (const p of advancePaymentRows) {

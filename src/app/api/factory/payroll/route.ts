@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
   const [employees, attendance, rooms, bills, adjustmentRows] = await Promise.all([
     prisma.factoryEmployee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, position: true, salary: true, otHourlyRate: true, roomId: true },
+      select: { id: true, name: true, position: true, salary: true, otHourlyRate: true, roomId: true, hireDate: true, resignDate: true },
       orderBy: [{ position: "asc" }, { name: "asc" }],
     }),
     prisma.factoryDailyAttendance.findMany({ where: { date: { gte: first, lte: last } } }),
@@ -73,6 +73,7 @@ export async function GET(req: NextRequest) {
     let otHoursInRange = 0;
     for (const r of records) {
       if (r.date < rangeStart || r.date > rangeEnd) continue;
+      if (!withinEmployment(r.date, e.hireDate, e.resignDate)) continue;
       if (r.status === "WORKING") {
         rangeWorkDays++;
       } else if (r.status === "OFF") {

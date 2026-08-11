@@ -116,7 +116,7 @@ export async function GET(req: NextRequest) {
   const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, employeeType: true, salary: true, roomId: true },
+      select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
     prisma.branch.findMany({ where: { isActive: true } }),
@@ -144,7 +144,15 @@ export async function GET(req: NextRequest) {
   const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
   const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
-  const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
+  const staffInputs = staffList.map((s) => ({
+    id: s.id,
+    name: s.name,
+    employeeType: s.employeeType,
+    salary: s.salary != null ? Number(s.salary) : 0,
+    roomId: s.roomId,
+    hireDate: s.hireDate,
+    resignDate: s.resignDate,
+  }));
 
   const advancePayments: AdvancePaymentMap = new Map();
   for (const p of advancePaymentRows) {
