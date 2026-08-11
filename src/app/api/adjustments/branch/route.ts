@@ -47,13 +47,19 @@ export async function GET(req: NextRequest) {
   });
 }
 
-const postSchema = z.object({
-  employeeId: z.string(),
-  date: z.string().regex(DATE_RE),
-  type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE"]),
-  amount: z.number().min(0),
-  note: z.string().optional(),
-});
+const postSchema = z
+  .object({
+    employeeId: z.string(),
+    date: z.string().regex(DATE_RE),
+    type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE"]),
+    amount: z.number().min(0),
+    note: z.string().optional(),
+  })
+  // "ลาไม่หักเงิน" — a LEAVE entry with amount 0 — must explain why it isn't docked.
+  .refine((data) => !(data.type === "LEAVE" && data.amount === 0 && !data.note?.trim()), {
+    message: "ลาไม่หักเงิน (ยอด 0) ต้องกรอกหมายเหตุว่าทำไมไม่หัก",
+    path: ["note"],
+  });
 
 export async function POST(req: NextRequest) {
   const staff = await requirePermission("today.override.edit");

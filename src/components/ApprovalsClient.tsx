@@ -210,8 +210,14 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                       <span className={clsx("rounded-full px-2 py-0.5 text-xs font-bold", e.type === "OT" ? "bg-purple-100 text-purple-700" : "bg-red-100 text-red-700")}>
                         {TYPE_LABEL[e.type]}
                       </span>{" "}
-                      {e.type === "OT" ? "+" : "-"}
-                      {e.amount.toLocaleString()} บาท
+                      {e.type === "LEAVE" && e.amount === 0 ? (
+                        <span className="font-bold text-green-600">ไม่หักเงิน</span>
+                      ) : (
+                        <>
+                          {e.type === "OT" ? "+" : "-"}
+                          {e.amount.toLocaleString()} บาท
+                        </>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-gray-500">{e.note ?? "-"}</td>
                     <td className="px-4 py-2 text-gray-500">{e.recordedByName}</td>

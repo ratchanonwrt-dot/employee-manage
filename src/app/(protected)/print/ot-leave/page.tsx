@@ -29,6 +29,13 @@ const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
 
 const POSITION_LABEL: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };
 
+function amountLabelAndValue(type: PayrollAdjustmentType, amount: number) {
+  if (type === "LEAVE" && amount === 0) {
+    return { amountLabel: "สถานะ", amountValue: "ลาไม่หักเงิน" };
+  }
+  return { amountLabel: AMOUNT_LABEL[type], amountValue: `${amount.toLocaleString()} บาท` };
+}
+
 interface SlipData {
   title: string;
   employeeName: string;
@@ -132,8 +139,7 @@ export default async function OtLeaveSlipPage({
       title: TITLE[entry.type],
       employeeName: entry.employee.name,
       positionOrBranch: entry.employee.branch?.name ?? null,
-      amountLabel: AMOUNT_LABEL[entry.type],
-      amountValue: `${Number(entry.amount).toLocaleString()} บาท`,
+      ...amountLabelAndValue(entry.type, Number(entry.amount)),
       note: entry.note,
       recordedByName: entry.recordedByUser.name,
       recordedAt: entry.createdAt,
@@ -152,8 +158,7 @@ export default async function OtLeaveSlipPage({
     title: TITLE[entry.type],
     employeeName: entry.employee.name,
     positionOrBranch: entry.employee.position ? (POSITION_LABEL[entry.employee.position] ?? null) : null,
-    amountLabel: AMOUNT_LABEL[entry.type],
-    amountValue: `${Number(entry.amount).toLocaleString()} บาท`,
+    ...amountLabelAndValue(entry.type, Number(entry.amount)),
     note: entry.note,
     recordedByName: entry.recordedByUser.name,
     recordedAt: entry.createdAt,
