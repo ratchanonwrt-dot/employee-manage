@@ -38,10 +38,11 @@ function todayStr() {
 
 function cellDisplay(c: WeekCell): { text: string; cls: string } {
   if (c.status === "WORKING") {
+    const branchName = c.branchName ?? "?";
     if (c.specialRateAmount != null) {
-      return { text: `${(c.branchName ?? "?").slice(0, 5)} พิเศษ`, cls: "bg-purple-100 font-bold text-purple-800" };
+      return { text: `${branchName} (พิเศษ)`, cls: "bg-purple-100 font-bold text-purple-800" };
     }
-    const text = (c.branchName ?? "?").slice(0, 6) + (c.shiftLength === "HALF_DAY" ? " ½" : "");
+    const text = branchName + (c.shiftLength === "HALF_DAY" ? " (½)" : "");
     const cls = c.shiftLength === "HALF_DAY" ? "bg-teal-100 font-bold text-teal-800" : "bg-green-100 font-bold text-green-800";
     return { text, cls };
   }
@@ -329,7 +330,7 @@ export default function PtSchedulePage() {
                 <tr>
                   <th className="px-4 py-3">ชื่อ</th>
                   {weekDates.map((d, i) => (
-                    <th key={d} className={`px-2 py-3 text-center ${d === date ? "bg-brand-50 text-brand-700" : ""}`}>
+                    <th key={d} className={`min-w-[110px] px-2 py-3 text-center ${d === date ? "bg-brand-50 text-brand-700" : ""}`}>
                       {WEEKDAY_SHORT[i]}
                       <div className="text-[10px] font-normal normal-case text-gray-400">{Number(d.slice(8, 10))}</div>
                     </th>
@@ -352,7 +353,11 @@ export default function PtSchedulePage() {
                         {s.week.map((c) => {
                           const d = cellDisplay(c);
                           return (
-                            <td key={c.date} className={`px-1 py-1 text-center text-xs ${d.cls} ${c.date === date ? "ring-2 ring-inset ring-brand-300" : ""}`}>
+                            <td
+                              key={c.date}
+                              title={c.branchName ?? undefined}
+                              className={`whitespace-normal break-words px-1.5 py-1 text-center text-xs leading-tight ${d.cls} ${c.date === date ? "ring-2 ring-inset ring-brand-300" : ""}`}
+                            >
                               {d.text}
                             </td>
                           );
