@@ -61,7 +61,12 @@ export async function GET(req: NextRequest) {
     m[a.day as Weekday] = { status: a.status as ShiftStatus, branchId: a.branchId, shiftLength: a.shiftLength as ShiftLength };
     weeklyByStaff.set(a.employeeId, m);
   }
-  const overrideByKey: OverrideMap = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength }]));
+  const overrideByKey: OverrideMap = new Map(
+    overrides.map((o) => [
+      `${o.employeeId}:${dateKey(o.date)}`,
+      { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
+    ])
+  );
   const staffInputs = staffList.map((s) => ({ id: s.id, name: s.name, employeeType: s.employeeType, salary: s.salary != null ? Number(s.salary) : 0, roomId: s.roomId }));
 
   const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
