@@ -6,6 +6,13 @@ import { resolveForDate, dateKey, datesOfMonth, HALF_DAY_RATE } from "@/lib/shif
 
 export const COMPANY_UTILITY_ALLOWANCE = 500;
 
+// FIXED/ROTATING salary is always prorated against a flat 30-day month —
+// never the real calendar length (28-31) or the employee's actual scheduled
+// workday count — matching standard Thai monthly-salary payroll convention
+// (daily rate = salary / 30). Rest/off days are paid same as worked days;
+// only an explicit ABSENCE/LEAVE/LATE ledger entry docks pay.
+export const STANDARD_MONTH_DAYS = 30;
+
 /** Groups raw adjustment rows (already filtered to the date range being
  * priced) by employeeId into the {otAmount, deductionAmount, ...} shape
  * computeBranchPayrollRows/the factory payroll route expect. Shared because
@@ -149,6 +156,7 @@ export interface BranchPayrollRow {
   monthlyWorkDays: number;
   rangeWorkDays: number;
   rangeOffDays: number;
+  paidCalendarDays: number; // calendar days actually employed in range — the real basePay numerator for FIXED/ROTATING (out of STANDARD_MONTH_DAYS)
   otDays: number; // count of OT-type adjustment entries in range (informational; otPay is the actual sum)
   leaveDays: number; // count of LEAVE-type adjustment entries in range (informational)
   halfDays: number;
@@ -234,7 +242,10 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
 
-    // Total actual work days across the WHOLE month — the denominator for prorating salary.
+    // Total actual work days across the WHOLE month — informational only
+    // (shown to HR as "worked X of Y scheduled days"); no longer the basePay
+    // denominator for FIXED/ROTATING, which now always divides by a flat
+    // STANDARD_MONTH_DAYS instead (see basePay below).
     let monthlyWorkDays = 0;
     for (const d of monthDates) {
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
@@ -247,9 +258,14 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let specialDays = 0;
     let specialPayTotal = 0;
     let actualTransportTotal = 0;
+    // Calendar days actually employed within this period (clipped by
+    // hireDate/resignDate) — the FIXED/ROTATING basePay numerator. Counts
+    // every day regardless of WORKING/OFF status, since rest days are paid.
+    let paidCalendarDays = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
       if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
+      paidCalendarDays++;
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
       const actual = resolveForDate(d, weekly, override);
       if (actual.status === "WORKING") {
@@ -278,7 +294,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       const fullDays = rangeWorkDays - halfDays - specialDays;
       basePay = salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
     } else {
-      basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
+      basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
     }
     // OT/absence/leave/late are all manager-recorded adjustments (see the
     // dedicated "OT/ขาด/ลา/สาย" page) — always additive on top of basePay,
@@ -324,6 +340,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
+      paidCalendarDays,
       otDays,
       leaveDays,
       halfDays,

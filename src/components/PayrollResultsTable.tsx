@@ -10,6 +10,7 @@ export interface PayrollDisplayRow {
   salary: number;
   monthlyWorkDays?: number;
   rangeWorkDays: number;
+  paidCalendarDays?: number;
   leaveDays?: number;
   otDays?: number;
   halfDays: number;
@@ -51,7 +52,7 @@ export default function PayrollResultsTable({
             <th className="px-4 py-3">ชื่อ</th>
             {mode === "branch" && <th className="px-3 py-3">ประเภท</th>}
             <th className="px-3 py-3 text-center">อัตรา</th>
-            <th className="px-3 py-3 text-center">{mode === "branch" ? "ทำงาน (ช่วง/เดือน)" : "ทำงาน"}</th>
+            <th className="px-3 py-3 text-center">{mode === "branch" ? "จ่ายตามวัน (/30)" : "ทำงาน"}</th>
             {mode === "branch" && <th className="px-3 py-3 text-center">OT (วัน)</th>}
             <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
             {mode === "branch" && <th className="px-3 py-3 text-right">OT พิเศษ</th>}
@@ -87,7 +88,16 @@ export default function PayrollResultsTable({
                       {r.employeeType === "PART_TIME" || mode === "pt" ? "/วัน" : "/ด."}
                     </td>
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
-                      {mode === "branch" ? `${r.rangeWorkDays}/${r.monthlyWorkDays ?? 0}` : r.rangeWorkDays}
+                      {mode === "branch" && r.employeeType !== "PART_TIME" ? (
+                        <>
+                          {r.paidCalendarDays ?? r.rangeWorkDays}/30
+                          <span className="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500" title="วันที่เข้างานตามตารางเวรจริง (ข้อมูลอ้างอิง ไม่ใช้คิดเงิน)">
+                            ตามตาราง {r.rangeWorkDays}/{r.monthlyWorkDays ?? 0}
+                          </span>
+                        </>
+                      ) : (
+                        r.rangeWorkDays
+                      )}
                       {r.halfDays > 0 && <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">½×{r.halfDays}</span>}
                       {(r.specialDays ?? 0) > 0 && (
                         <span className="ml-1 rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700" title="วันที่จ่ายเรทพิเศษ">
