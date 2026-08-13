@@ -616,10 +616,11 @@ model TransportAdvancePayment {
 // this is an appendable ledger, not an upsert-by-day record like the two
 // models above.
 enum PayrollAdjustmentType {
-  OT      // เพิ่มเงินเดือน
+  OT      // เพิ่มเงินเดือน — จ่ายรวมเฉพาะงวดสิ้นเดือน (งวด 2) เท่านั้น ไม่ว่าจะบันทึกวันไหนในเดือน
   ABSENCE // ขาดงาน — หักเงินเดือน
   LEAVE   // ลา — หักเงินเดือน (พิมพ์ 0 ได้ถ้าลาแบบไม่หัก)
   LATE    // มาสาย — หักเงินเดือน
+  ADVANCE // เบิกล่วงหน้า — หักเงินเดือนงวดที่ไวสุดหลังวันที่เบิก
 }
 
 model BranchPayrollAdjustment {

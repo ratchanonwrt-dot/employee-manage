@@ -55,7 +55,7 @@ export default function PayrollResultsTable({
             {mode === "branch" && <th className="px-3 py-3 text-center">OT (วัน)</th>}
             <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
             {mode === "branch" && <th className="px-3 py-3 text-right">OT พิเศษ</th>}
-            {mode === "branch" && <th className="px-3 py-3 text-right">หัก (ขาด/ลา/สาย)</th>}
+            {mode === "branch" && <th className="px-3 py-3 text-right">หัก (ขาด/ลา/สาย/เบิกล่วงหน้า)</th>}
             {mode === "branch" && <th className="px-3 py-3 text-right">ค่ารถ</th>}
             {mode === "branch" && <th className="px-3 py-3 text-right">ค่าน้ำค่าไฟ</th>}
             <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>

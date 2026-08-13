@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE";
+type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE";
 
 interface Employee {
   id: string;
@@ -21,12 +21,13 @@ interface Entry {
   createdAt: string;
 }
 
-const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย" };
+const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย", ADVANCE: "เบิกล่วงหน้า" };
 const TYPE_BADGE: Record<AdjustmentType, string> = {
   OT: "bg-purple-100 text-purple-700",
   ABSENCE: "bg-red-100 text-red-700",
   LEAVE: "bg-blue-100 text-blue-700",
   LATE: "bg-orange-100 text-orange-700",
+  ADVANCE: "bg-amber-100 text-amber-700",
 };
 
 function todayStr() {
@@ -111,9 +112,9 @@ export default function FactoryAdjustmentsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ขาด / ลา / สาย (พนักงานโรงงาน)</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ขาด / ลา / สาย / เบิกล่วงหน้า (พนักงานโรงงาน)</h1>
       <p className="mb-4 text-sm text-gray-500">
-        บันทึกยอด OT (บวกเงินเดือน) หรือ ขาด/ลา/สาย (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ
+        บันทึกยอด OT (บวกเงินเดือน) หรือ ขาด/ลา/สาย/เบิกล่วงหน้า (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ
       </p>
 
       <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -145,6 +146,7 @@ export default function FactoryAdjustmentsPage() {
               <option value="ABSENCE">ขาดงาน (หักเงินเดือน)</option>
               <option value="LEAVE">ลา (หักเงินเดือน)</option>
               <option value="LATE">มาสาย (หักเงินเดือน)</option>
+              <option value="ADVANCE">เบิกล่วงหน้า (หักเงินเดือน)</option>
             </select>
           </div>
           {type === "LEAVE" && (

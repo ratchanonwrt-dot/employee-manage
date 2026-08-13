@@ -10,6 +10,7 @@ import {
   derivePeriodDates,
   nextMonthStr,
   buildAdjustmentMap,
+  selectAdjustmentRowsForPeriod,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
@@ -186,7 +187,10 @@ export async function POST(req: NextRequest) {
       prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
       prisma.staffRoomUtilityBill.findMany({ where: { month } }),
       prisma.transportAdvancePayment.findMany(),
-      prisma.branchPayrollAdjustment.findMany({ where: { date: { gte: periodStart, lte: periodEnd } } }),
+      // Whole month — OT only pays out in BRANCH_PERIOD_2 regardless of which
+      // half of the month it was recorded in; selectAdjustmentRowsForPeriod
+      // below sorts out what actually counts for this specific period.
+      prisma.branchPayrollAdjustment.findMany({ where: { date: { gte: first, lte: last } } }),
     ]);
     const weeklyByStaff: WeeklyPatternMap = new Map();
     for (const a of assignments) {
@@ -200,7 +204,14 @@ export async function POST(req: NextRequest) {
         { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
       ])
     );
-    const adjustments: AdjustmentMap = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
+    const relevantAdjustmentRows = selectAdjustmentRowsForPeriod(adjustmentRows, {
+      periodType,
+      rangeStart: periodStart,
+      rangeEnd: periodEnd,
+      monthStart: first,
+      monthEnd: last,
+    });
+    const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
     const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));

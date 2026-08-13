@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 
 type Kind = "schedule" | "branch-adjustments" | "factory-adjustments";
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE";
+type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE";
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 
 interface ScheduleEntry {
@@ -41,7 +41,7 @@ const TABS: { key: Kind; label: string }[] = [
 ];
 
 const STATUS_LABEL: Record<ShiftStatus, string> = { WORKING: "ทำงาน", OFF: "หยุด", AVAILABLE: "ว่าง", NOT_SCHEDULED: "ไม่เข้ากะ" };
-const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย" };
+const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย", ADVANCE: "เบิกล่วงหน้า" };
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);

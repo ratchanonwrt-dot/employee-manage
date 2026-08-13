@@ -102,7 +102,9 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">คำนวณเงินเดือน/ค่าแรง (พนักงานสาขา)</h1>
       <p className="mb-4 text-sm text-gray-500">
-        พนักงานประจำ: หารตามวันทำงานจริง + OT/ขาด/ลา/สาย บันทึกแยกที่หน้า &quot;OT/ขาด/ลา/สาย&quot; โดยผู้จัดการ · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ)
+        พนักงานประจำ: หารตามวันทำงานจริง + OT/ขาด/ลา/สาย/เบิกล่วงหน้า บันทึกแยกที่หน้า &quot;OT/ขาด/ลา/สาย&quot; โดยผู้จัดการ · Part-time: ค่าแรง/วัน × วันที่มาทำงาน (กะครึ่งวัน 15:00-ปิดร้าน คิด 400 บาท/กะ)
+        <br />
+        <span className="text-brand-600">OT จ่ายรวมทั้งเดือนในงวด 2 (สิ้นเดือน) เท่านั้น</span> — งวด 1 จะไม่มียอด OT · ขาด/ลา/สาย/เบิกล่วงหน้า หักตามงวดที่ตรงกับวันที่บันทึกตามปกติ
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

@@ -18,6 +18,7 @@ const TITLE: Record<PayrollAdjustmentType, string> = {
   ABSENCE: "ใบขาดงาน",
   LEAVE: "ใบลา",
   LATE: "ใบมาสาย",
+  ADVANCE: "ใบเบิกเงินล่วงหน้า",
 };
 
 const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
@@ -25,6 +26,7 @@ const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
   ABSENCE: "ยอดหัก (หักเงินเดือน)",
   LEAVE: "ยอดหัก (หักเงินเดือน)",
   LATE: "ยอดหัก (หักเงินเดือน)",
+  ADVANCE: "ยอดเบิก (หักเงินเดือน)",
 };
 
 const POSITION_LABEL: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };

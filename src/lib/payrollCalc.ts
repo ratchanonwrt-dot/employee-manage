@@ -1,7 +1,7 @@
 // Shared payroll math, extracted so the live-preview routes and the
 // close-period route run the exact same calculation — a closed period's
 // frozen numbers must always match what was last previewed before closing.
-import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType } from "@prisma/client";
+import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType, PayrollAdjustmentType } from "@prisma/client";
 import { resolveForDate, dateKey, datesOfMonth, HALF_DAY_RATE } from "@/lib/shiftCoverage";
 
 export const COMPANY_UTILITY_ALLOWANCE = 500;
@@ -10,7 +10,7 @@ export const COMPANY_UTILITY_ALLOWANCE = 500;
  * priced) by employeeId into the {otAmount, deductionAmount, ...} shape
  * computeBranchPayrollRows/the factory payroll route expect. Shared because
  * BranchPayrollAdjustment and FactoryPayrollAdjustment have identical shape. */
-export function buildAdjustmentMap(rows: { employeeId: string; type: "OT" | "ABSENCE" | "LEAVE" | "LATE"; amount: number }[]): AdjustmentMap {
+export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdjustmentType; amount: number }[]): AdjustmentMap {
   const map: AdjustmentMap = new Map();
   for (const r of rows) {
     const totals = map.get(r.employeeId) ?? { otAmount: 0, deductionAmount: 0, otCount: 0, leaveCount: 0 };
@@ -24,6 +24,26 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: "OT" | "ABS
     map.set(r.employeeId, totals);
   }
   return map;
+}
+
+/** OT only ever pays out in the end-of-month period (BRANCH_PERIOD_2) — an OT
+ * entry recorded earlier in the month waits until then, and BRANCH_PERIOD_1
+ * never pays OT at all. Every other adjustment type (ABSENCE/LEAVE/LATE/ADVANCE)
+ * stays scoped to whichever period's date range it actually falls in, same as
+ * always. Pass in the WHOLE MONTH's rows — this decides what counts per period. */
+export function selectAdjustmentRowsForPeriod<T extends { type: PayrollAdjustmentType; date: Date }>(
+  rows: T[],
+  opts: { periodType: "BRANCH_PERIOD_1" | "BRANCH_PERIOD_2" | null; rangeStart: Date; rangeEnd: Date; monthStart: Date; monthEnd: Date }
+): T[] {
+  const { periodType, rangeStart, rangeEnd, monthStart, monthEnd } = opts;
+  return rows.filter((r) => {
+    if (r.type === "OT") {
+      if (periodType === "BRANCH_PERIOD_1") return false;
+      if (periodType === "BRANCH_PERIOD_2") return r.date >= monthStart && r.date <= monthEnd;
+      return r.date >= rangeStart && r.date <= rangeEnd; // ad-hoc/custom range: unchanged behavior
+    }
+    return r.date >= rangeStart && r.date <= rangeEnd;
+  });
 }
 
 /** "YYYY-MM" of the calendar month right after the given one. */
