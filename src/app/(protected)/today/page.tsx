@@ -64,6 +64,7 @@ function DayView() {
   const [overrideValue, setOverrideValue] = useState("OFF");
   const [overrideNote, setOverrideNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -128,6 +129,10 @@ function DayView() {
 
   const shortBranches = coverage.filter((c) => c.shortage > 0);
 
+  function rosterFor(branchId: string) {
+    return staff.filter((s) => s.status === "WORKING" && s.branchId === branchId);
+  }
+
   return (
     <div>
       <p className="mb-4 text-sm text-gray-500">
@@ -152,6 +157,7 @@ function DayView() {
         <div className="grid gap-6 lg:grid-cols-2">
           <div>
             <h2 className="mb-2 text-lg font-bold text-gray-800">สถานะสาขา</h2>
+            <p className="mb-2 text-xs text-gray-400">กดที่ชื่อสาขาเพื่อดูว่าวันนี้ใครยืนบ้าง</p>
             <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
@@ -165,10 +171,17 @@ function DayView() {
                 <tbody>
                   {coverage.map((c) => {
                     const zeroRequired = c.required === 0 && c.actual === 0;
+                    const isExpanded = expandedBranchId === c.branchId;
                     return (
                       <Fragment key={c.branchId}>
-                        <tr className={`border-t border-gray-100 ${c.shortage > 0 ? "bg-orange-50" : ""}`}>
-                          <td className="px-4 py-2 font-bold text-gray-800">{c.branchName}</td>
+                        <tr
+                          onClick={() => setExpandedBranchId(isExpanded ? null : c.branchId)}
+                          className={`cursor-pointer border-t border-gray-100 hover:bg-brand-50/60 ${c.shortage > 0 ? "bg-orange-50" : ""} ${isExpanded ? "bg-brand-50" : ""}`}
+                        >
+                          <td className="px-4 py-2 font-bold text-gray-800">
+                            {c.branchName}
+                            <span className="ml-1 text-gray-300">{isExpanded ? "▲" : "▼"}</span>
+                          </td>
                           <td className="px-4 py-2 text-center font-bold text-gray-600">{c.required}</td>
                           <td className="px-4 py-2 text-center font-bold text-gray-600">{c.actual}</td>
                           <td className="px-4 py-2">
@@ -189,6 +202,33 @@ function DayView() {
                             )}
                           </td>
                         </tr>
+                        {isExpanded && (
+                          <tr className="bg-brand-50/60">
+                            <td colSpan={4} className="px-4 pb-3 pt-1">
+                              {(() => {
+                                const roster = rosterFor(c.branchId);
+                                return roster.length === 0 ? (
+                                  <p className="text-xs text-gray-400">ไม่มีใครยืนสาขานี้วันนี้</p>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {roster.map((s) => (
+                                      <span
+                                        key={s.id}
+                                        className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                                          s.employeeType === "PART_TIME" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"
+                                        }`}
+                                      >
+                                        {s.name}
+                                        {s.shiftLength === "HALF_DAY" && " (½)"}
+                                        {s.employeeType === "PART_TIME" && " · PT"}
+                                      </span>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                          </tr>
+                        )}
                         {c.shortage > 0 && (
                           <tr className="bg-orange-50">
                             <td colSpan={4} className="px-4 pb-2 text-xs">
