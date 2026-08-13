@@ -29,6 +29,33 @@ export interface PayrollDisplayRow {
 
 const typeShort: Record<string, string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
+type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "deduction" | "transport" | "utility" | "totalPay";
+
+function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
+  switch (key) {
+    case "name":
+      return r.name;
+    case "salary":
+      return r.salary;
+    case "workDays":
+      return r.paidCalendarDays ?? r.rangeWorkDays;
+    case "otDays":
+      return r.otDays ?? 0;
+    case "basePay":
+      return r.basePay;
+    case "otPay":
+      return r.otPay ?? 0;
+    case "deduction":
+      return r.adjustmentDeduction ?? 0;
+    case "transport":
+      return r.transportTotal ?? 0;
+    case "utility":
+      return r.utilityDeduction ?? 0;
+    case "totalPay":
+      return r.totalPay;
+  }
+}
+
 export default function PayrollResultsTable({
   rows,
   mode,
@@ -41,25 +68,54 @@ export default function PayrollResultsTable({
   onRefresh?: () => void;
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
   const colCount = mode === "branch" ? 11 : 6;
+
+  const sortedRows = [...rows].sort((a, b) => {
+    const va = sortValue(a, sortKey);
+    const vb = sortValue(b, sortKey);
+    const cmp = typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb, "th") : (va as number) - (vb as number);
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function SortableHeader({ label, sortKeyFor, className }: { label: string; sortKeyFor: SortKey; className: string }) {
+    const active = sortKey === sortKeyFor;
+    return (
+      <th className={className}>
+        <button onClick={() => toggleSort(sortKeyFor)} className="inline-flex items-center gap-1 hover:text-gray-800">
+          {label}
+          <span className={active ? "text-brand-600" : "text-gray-300"}>{active ? (sortDir === "asc" ? "▲" : "▼") : "▲▼"}</span>
+        </button>
+      </th>
+    );
+  }
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
           <tr>
-            <th className="px-4 py-3">ชื่อ</th>
+            <SortableHeader label="ชื่อ" sortKeyFor="name" className="px-4 py-3" />
             {mode === "branch" && <th className="px-3 py-3">ประเภท</th>}
-            <th className="px-3 py-3 text-center">อัตรา</th>
-            <th className="px-3 py-3 text-center">{mode === "branch" ? "จ่ายตามวัน (/30)" : "ทำงาน"}</th>
-            {mode === "branch" && <th className="px-3 py-3 text-center">OT (วัน)</th>}
-            <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
-            {mode === "branch" && <th className="px-3 py-3 text-right">OT พิเศษ</th>}
-            {mode === "branch" && <th className="px-3 py-3 text-right">หัก (ขาด/ลา/สาย/เบิกล่วงหน้า)</th>}
-            {mode === "branch" && <th className="px-3 py-3 text-right">ค่ารถ</th>}
-            {mode === "branch" && <th className="px-3 py-3 text-right">ค่าน้ำค่าไฟ</th>}
-            <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>
+            <SortableHeader label="อัตรา" sortKeyFor="salary" className="px-3 py-3 text-center" />
+            <SortableHeader label={mode === "branch" ? "จ่ายตามวัน (/30)" : "ทำงาน"} sortKeyFor="workDays" className="px-3 py-3 text-center" />
+            {mode === "branch" && <SortableHeader label="OT (วัน)" sortKeyFor="otDays" className="px-3 py-3 text-center" />}
+            <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
+            {mode === "branch" && <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />}
+            <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
           </tr>
         </thead>
         <tbody>
@@ -70,7 +126,7 @@ export default function PayrollResultsTable({
               </td>
             </tr>
           ) : (
-            rows.map((r) => {
+            sortedRows.map((r) => {
               const showTransportDetail = mode === "branch" && r.employeeType === "ROTATING";
               const shortfall = r.transportShortfall ?? 0;
               const isExpanded = expandedId === r.id;

@@ -40,6 +40,27 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
+type SortKey = "name" | "workDays" | "otHours" | "basePay" | "otPay" | "utility" | "totalPay";
+
+function sortValue(r: PayrollRow, key: SortKey): number | string {
+  switch (key) {
+    case "name":
+      return r.name;
+    case "workDays":
+      return r.rangeWorkDays;
+    case "otHours":
+      return r.otHours;
+    case "basePay":
+      return r.basePay;
+    case "otPay":
+      return r.otPay;
+    case "utility":
+      return r.utilityDeduction;
+    case "totalPay":
+      return r.totalPay;
+  }
+}
+
 export default function FactoryPayrollPage() {
   const [month, setMonth] = useState(currentMonth());
   const [startDay, setStartDay] = useState(1);
@@ -47,6 +68,8 @@ export default function FactoryPayrollPage() {
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const totalMonthDays = daysInMonth(month);
 
@@ -76,6 +99,33 @@ export default function FactoryPayrollPage() {
   }
 
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
+
+  const sortedRows = [...rows].sort((a, b) => {
+    const va = sortValue(a, sortKey);
+    const vb = sortValue(b, sortKey);
+    const cmp = typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb, "th") : (va as number) - (vb as number);
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function SortableHeader({ label, sortKeyFor, className }: { label: string; sortKeyFor: SortKey; className: string }) {
+    const active = sortKey === sortKeyFor;
+    return (
+      <th className={className}>
+        <button onClick={() => toggleSort(sortKeyFor)} className="inline-flex items-center gap-1 hover:text-gray-800">
+          {label}
+          <span className={active ? "text-brand-600" : "text-gray-300"}>{active ? (sortDir === "asc" ? "▲" : "▼") : "▲▼"}</span>
+        </button>
+      </th>
+    );
+  }
 
   return (
     <div>
@@ -140,14 +190,14 @@ export default function FactoryPayrollPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
               <tr>
-                <th className="px-4 py-3">ชื่อ</th>
+                <SortableHeader label="ชื่อ" sortKeyFor="name" className="px-4 py-3" />
                 <th className="px-3 py-3">ตำแหน่ง</th>
-                <th className="px-3 py-3 text-center">ทำงาน (ช่วง/เดือน)</th>
-                <th className="px-3 py-3 text-center">OT (ชม.)</th>
-                <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
-                <th className="px-3 py-3 text-right">OT พิเศษ</th>
-                <th className="px-3 py-3 text-right">ค่าน้ำค่าไฟ</th>
-                <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>
+                <SortableHeader label="ทำงาน (ช่วง/เดือน)" sortKeyFor="workDays" className="px-3 py-3 text-center" />
+                <SortableHeader label="OT (ชม.)" sortKeyFor="otHours" className="px-3 py-3 text-center" />
+                <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
+                <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />
+                <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />
+                <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
               </tr>
             </thead>
             <tbody>
@@ -158,7 +208,7 @@ export default function FactoryPayrollPage() {
                   </td>
                 </tr>
               ) : (
-                rows.map((r) => (
+                sortedRows.map((r) => (
                   <tr key={r.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
                     <td className="px-3 py-2">
