@@ -177,8 +177,9 @@ export async function POST(req: NextRequest) {
     const first = monthDates[0];
     const last = monthDates[monthDates.length - 1];
     const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
+      // PART_TIME never appears here — paid only via the dedicated PT weekly payroll.
       prisma.employee.findMany({
-        where: { isActive: true },
+        where: { isActive: true, employeeType: { not: "PART_TIME" } },
         select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
       }),
       prisma.branch.findMany({ where: { isActive: true } }),
