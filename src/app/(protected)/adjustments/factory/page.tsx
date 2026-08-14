@@ -112,7 +112,7 @@ export default function FactoryAdjustmentsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ขาด / ลา / สาย / เบิกล่วงหน้า (พนักงานโรงงาน)</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ขาด / ลา / เบิก (พนักงานโรงงาน)</h1>
       <p className="mb-4 text-sm text-gray-500">
         บันทึกยอด OT (บวกเงินเดือน) หรือ ขาด/ลา/สาย/เบิกล่วงหน้า (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ
       </p>

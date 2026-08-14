@@ -82,7 +82,7 @@ export default function FactoryAttendancePage() {
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เวลาทำงาน/OT พนักงานโรงงาน</h1>
       <p className="mb-4 text-sm text-gray-500">
-        เลือกวันที่แล้วบันทึกว่าใครทำงาน/หยุด และมี OT กี่ชั่วโมง — บันทึก OT/ขาด/ลา/สาย ที่กระทบเงินเดือนได้ที่หน้า &quot;OT/ขาด/ลา/สาย&quot;
+        เลือกวันที่แล้วบันทึกว่าใครทำงาน/หยุด และมี OT กี่ชั่วโมง — บันทึก OT/ขาด/ลา/เบิก ที่กระทบเงินเดือนได้ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot;
       </p>
 
       <div className="mb-4 flex items-center gap-3">

@@ -137,7 +137,7 @@ function DayView() {
     <div>
       <p className="mb-4 text-sm text-gray-500">
         เลือกวันที่แล้วดูได้เลยว่าสาขาไหนขาดคน ใครว่าง ใครหยุด — กด &quot;แก้เฉพาะวันนี้&quot; ถ้าเกิดเหตุจริง เช่น ลาป่วย/สลับ
-        (บันทึก OT/ขาด/ลา/สาย ได้ที่หน้า &quot;OT/ขาด/ลา/สาย&quot; · พนักงาน Part-time จัดกะแยกที่หน้า &quot;จัดกะพนักงาน Part-time&quot;)
+        (บันทึก OT/ขาด/ลา/เบิก ได้ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; · พนักงาน Part-time จัดกะแยกที่หน้า &quot;จัดกะพนักงาน Part-time&quot;)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

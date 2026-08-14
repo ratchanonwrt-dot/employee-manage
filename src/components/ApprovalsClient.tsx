@@ -36,8 +36,8 @@ interface AdjustmentEntry {
 
 const TABS: { key: Kind; label: string }[] = [
   { key: "schedule", label: "ตารางเข้าเวร (สาขา+PT)" },
-  { key: "branch-adjustments", label: "OT/ขาด/ลา/สาย สาขา" },
-  { key: "factory-adjustments", label: "OT/ขาด/ลา/สาย โรงงาน" },
+  { key: "branch-adjustments", label: "OT/ขาด/ลา/เบิก สาขา" },
+  { key: "factory-adjustments", label: "OT/ขาด/ลา/เบิก โรงงาน" },
 ];
 
 const STATUS_LABEL: Record<ShiftStatus, string> = { WORKING: "ทำงาน", OFF: "หยุด", AVAILABLE: "ว่าง", NOT_SCHEDULED: "ไม่เข้ากะ" };
