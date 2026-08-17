@@ -22,6 +22,8 @@ interface PtStaff {
   allowedBranchIds: string[];
   today: WeekCell;
   week: WeekCell[];
+  weekWorkDays: number;
+  weekPay: number;
 }
 
 interface BranchItem {
@@ -335,12 +337,14 @@ export default function PtSchedulePage() {
                       <div className="text-[10px] font-normal normal-case text-gray-400">{Number(d.slice(8, 10))}</div>
                     </th>
                   ))}
+                  <th className="px-2 py-3 text-center">รวมวัน</th>
+                  <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมเงิน</th>
                 </tr>
               </thead>
               <tbody>
                 {staff.filter((s) => s.week.some((c) => c.status === "WORKING")).length === 0 ? (
                   <tr>
-                    <td colSpan={weekDates.length + 1} className="px-4 py-6 text-center text-gray-400">
+                    <td colSpan={weekDates.length + 3} className="px-4 py-6 text-center text-gray-400">
                       ยังไม่มีใครมาทำงานสัปดาห์นี้
                     </td>
                   </tr>
@@ -362,10 +366,24 @@ export default function PtSchedulePage() {
                             </td>
                           );
                         })}
+                        <td className="px-2 py-2 text-center font-bold text-gray-700">{s.weekWorkDays}</td>
+                        <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{s.weekPay.toLocaleString()} ฿</td>
                       </tr>
                     ))
                 )}
               </tbody>
+              {staff.some((s) => s.week.some((c) => c.status === "WORKING")) && (
+                <tfoot>
+                  <tr className="border-t-2 border-gray-300 bg-gray-50">
+                    <td colSpan={weekDates.length + 2} className="px-4 py-3 text-right font-bold text-gray-700">
+                      รวมทั้งหมด
+                    </td>
+                    <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">
+                      {staff.reduce((sum, s) => sum + s.weekPay, 0).toLocaleString()} ฿
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </>

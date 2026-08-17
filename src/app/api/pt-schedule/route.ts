@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { resolveForDate, dateKey, datesOfWeek } from "@/lib/shiftCoverage";
+import { computePtWeeklyPayrollRows, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(dateStr: string | null) {
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const [ptEmployees, branches] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true, employeeType: "PART_TIME" },
-      select: { id: true, name: true, branchId: true, allowedBranches: { select: { branchId: true } } },
+      select: { id: true, name: true, branchId: true, salary: true, allowedBranches: { select: { branchId: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
@@ -51,6 +52,22 @@ export async function GET(req: NextRequest) {
   const overrideByKey = new Map(overrides.map((o) => [`${o.employeeId}:${dateKey(o.date)}`, o]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
 
+  // Same weekly PT payroll math as /api/payroll/pt-weekly, so the totals shown
+  // here can never drift out of sync with what actually gets paid.
+  const overrideByKeyForPay: OverrideMap = new Map(
+    overrides.map((o) => [
+      `${o.employeeId}:${dateKey(o.date)}`,
+      { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
+    ])
+  );
+  const payRows = computePtWeeklyPayrollRows({
+    weekDates,
+    staffList: ptEmployees.map((e) => ({ id: e.id, name: e.name, employeeType: "PART_TIME", salary: e.salary != null ? Number(e.salary) : 0, roomId: null })),
+    weeklyByStaff: weeklyByStaff as WeeklyPatternMap,
+    overrideByKey: overrideByKeyForPay,
+  });
+  const payByEmployee = new Map(payRows.map((r) => [r.id, r]));
+
   const result = ptEmployees.map((e) => {
     const weekly = weeklyByStaff.get(e.id) ?? {};
     const week = weekDates.map((d) => {
@@ -67,6 +84,7 @@ export async function GET(req: NextRequest) {
       };
     });
     const todayCell = week.find((c) => c.date === dateKey(date))!;
+    const pay = payByEmployee.get(e.id);
 
     return {
       id: e.id,
@@ -75,6 +93,8 @@ export async function GET(req: NextRequest) {
       allowedBranchIds: e.allowedBranches.map((a) => a.branchId),
       today: todayCell,
       week,
+      weekWorkDays: pay?.rangeWorkDays ?? 0,
+      weekPay: pay?.totalPay ?? 0,
     };
   });
 
