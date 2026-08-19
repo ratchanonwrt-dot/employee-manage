@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS, selectAdjustmentRowsForPeriod } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -36,12 +36,17 @@ export async function GET(req: NextRequest) {
   const monthDates = datesOfMonth(month);
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
-  // Utility bill is a once-a-month charge — only deduct it when this query
-  // covers the second half of the month (16 onward), same as branch payroll
-  // deducting it only in Period 2. A "1-15"/"1-7" query never deducts it, so
-  // it isn't double-counted across two half-month payroll runs.
+  // Both the utility bill and OT are once-a-month charges — utility is only
+  // deducted, and OT only paid, when this query covers the second half of the
+  // month (16 onward), matching branch payroll's Period 1 (1-15, paid the
+  // 20th, where only ADVANCE/ABSENCE/LEAVE/LATE apply) vs Period 2 (16-end,
+  // where OT pays out for the WHOLE month at once). A "1-15"/"1-7" query never
+  // includes utility or OT, so neither is double-counted across the two
+  // half-month payroll runs.
   const sixteenth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 16));
-  const applyUtilityDeduction = rangeEnd >= sixteenth;
+  const isSecondHalf = rangeEnd >= sixteenth;
+  const applyUtilityDeduction = isSecondHalf;
+  const syntheticPeriodType = isSecondHalf ? "BRANCH_PERIOD_2" : "BRANCH_PERIOD_1";
 
   const [employees, attendance, rooms, bills, adjustmentRows] = await Promise.all([
     prisma.factoryEmployee.findMany({
@@ -52,12 +57,22 @@ export async function GET(req: NextRequest) {
     prisma.factoryDailyAttendance.findMany({ where: { date: { gte: first, lte: last } } }),
     prisma.factoryRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
     prisma.factoryRoomUtilityBill.findMany({ where: { month } }),
-    prisma.factoryPayrollAdjustment.findMany({ where: { date: { gte: rangeStart, lte: rangeEnd } } }),
+    // Whole month — OT only pays out when this query is "period 2" and then
+    // sums OT for the entire month regardless of which half it was recorded
+    // in; selectAdjustmentRowsForPeriod below sorts out what actually counts.
+    prisma.factoryPayrollAdjustment.findMany({ where: { date: { gte: first, lte: last } } }),
   ]);
 
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const billByRoomId = new Map(bills.map((b) => [b.roomId, b]));
-  const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
+  const relevantAdjustmentRows = selectAdjustmentRowsForPeriod(adjustmentRows, {
+    periodType: syntheticPeriodType,
+    rangeStart,
+    rangeEnd,
+    monthStart: first,
+    monthEnd: last,
+  });
+  const adjustments = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
   const attendanceByEmployee = new Map<string, typeof attendance>();
   for (const a of attendance) {
