@@ -15,8 +15,10 @@ interface MonthSummary {
   offDays: number;
   availableDays: number;
   otDays: number;
+  holidayDays: number;
   basePay: number;
   otPay: number;
+  holidayPay: number;
   transportTotal: number;
   totalPay: number;
   minDaysOff: number;
@@ -135,6 +137,7 @@ export default function EmployeeDetailPage() {
                 <th className="px-3 py-3 text-center">OT</th>
                 <th className="px-3 py-3 text-right">ค่าแรงพื้นฐาน</th>
                 <th className="px-3 py-3 text-right">OT พิเศษ</th>
+                <th className="px-3 py-3 text-right">ค่าวันหยุด</th>
                 <th className="px-3 py-3 text-right">ค่ารถ</th>
                 <th className="bg-brand-50 px-3 py-3 text-right text-brand-700">รวมจ่าย</th>
                 <th className="px-3 py-3 text-center">วันหยุดขั้นต่ำ</th>
@@ -164,6 +167,7 @@ export default function EmployeeDetailPage() {
                   </td>
                   <td className="px-3 py-2 text-right font-medium text-gray-700">{m.basePay.toLocaleString()} ฿</td>
                   <td className="px-3 py-2 text-right font-medium text-purple-700">{m.otPay > 0 ? `${m.otPay.toLocaleString()} ฿` : "-"}</td>
+                  <td className="px-3 py-2 text-right font-medium text-emerald-700">{m.holidayPay > 0 ? `${m.holidayPay.toLocaleString()} ฿` : "-"}</td>
                   <td className="px-3 py-2 text-right font-medium text-gray-700">{m.transportTotal > 0 ? `${m.transportTotal.toLocaleString()} ฿` : "-"}</td>
                   <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{m.totalPay.toLocaleString()} ฿</td>
                   <td className={`px-3 py-2 text-center font-bold ${m.offDeficit > 0 ? "bg-red-500 text-white" : "text-green-600"}`}>
@@ -175,7 +179,7 @@ export default function EmployeeDetailPage() {
             {data.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={8} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={9} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทุกเดือนที่แสดง
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

@@ -84,6 +84,16 @@ enum PayrollPeriodType {
   BRANCH_PERIOD_1 // days 1-15, paid the 20th of the same month — no transport line
   BRANCH_PERIOD_2 // day 16-end, paid the 5th of next month — carries utility deduction + next-month transport advance
   PART_TIME_WEEKLY // Mon-Sun, paid the following Monday — may cross a calendar-month boundary
+  FACTORY_PERIOD_1 // days 1-15, paid the 20th — same split as BRANCH_PERIOD_1, no utility/OT
+  FACTORY_PERIOD_2 // day 16-end, paid the 5th of next month — carries utility deduction + whole-month OT
+  BACKOFFICE_PERIOD_1 // SEMI_MONTHLY payers only: days 1-15, paid the 20th
+  BACKOFFICE_PERIOD_2 // SEMI_MONTHLY payers only: day 16-end, paid the 5th of next month
+  BACKOFFICE_MONTHLY // MONTHLY payers only: whole calendar month, paid the 5th of next month
+}
+
+enum BackOfficePayFrequency {
+  MONTHLY // one payment covering the whole calendar month, paid the 5th of next month
+  SEMI_MONTHLY // same Period 1 (1-15, paid 20th) / Period 2 (16-end, paid 5th next month) split as branch
 }
 
 // ---------- Models ----------
@@ -153,6 +163,9 @@ model UserAccount {
   overridesApproved                 DailyShiftOverride[]       @relation("OverrideApprovedBy")
   branchPayrollAdjustmentsApproved  BranchPayrollAdjustment[]  @relation("BranchPayrollAdjustmentApprovedBy")
   factoryPayrollAdjustmentsApproved FactoryPayrollAdjustment[] @relation("FactoryPayrollAdjustmentApprovedBy")
+  backOfficeEmployeeChangesMade      BackOfficeEmployeeChangeLog[] @relation("BackOfficeEmployeeChangeRecordedBy")
+  backOfficePayrollAdjustmentsRecorded BackOfficePayrollAdjustment[] @relation("BackOfficePayrollAdjustmentRecordedBy")
+  backOfficePayrollAdjustmentsApproved BackOfficePayrollAdjustment[] @relation("BackOfficePayrollAdjustmentApprovedBy")
 
   @@map("user_accounts")
 }
@@ -210,6 +223,14 @@ model Employee {
   bankName          String?
   bankAccountNumber String?
   bankAccountName   String? // in case it differs from the employee's registered name
+
+  // Statutory deductions — see src/lib/payrollCalc.ts computeStatutoryDeductions.
+  // socialSecurityAmount is a manager-typed baht figure (no formula, same
+  // philosophy as the adjustment ledger); withholding tax is a flat 3% of
+  // that period's gross pay when enabled.
+  socialSecurityEnabled Boolean  @default(false)
+  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled Boolean  @default(false)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -396,6 +417,11 @@ model FactoryEmployee {
   team         FactoryTeam?    @relation(fields: [teamId], references: [id])
   notes        String?
 
+  // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.
+  socialSecurityEnabled Boolean  @default(false)
+  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled Boolean  @default(false)
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -404,6 +430,7 @@ model FactoryEmployee {
   changeLogs FactoryEmployeeChangeLog[]
   headOfRooms FactoryRoom[] @relation("FactoryRoomHead")
   payrollAdjustments FactoryPayrollAdjustment[]
+  payrollRunLines    FactoryPayrollRunLine[]
 
   @@index([roomId])
   @@map("factory_employees")
@@ -528,7 +555,9 @@ model PayrollRun {
   closedByUser   UserAccount @relation("PayrollRunClosedBy", fields: [closedByUserId], references: [id])
   closedAt       DateTime    @default(now())
 
-  lines PayrollRunLine[]
+  lines           PayrollRunLine[]
+  factoryLines    FactoryPayrollRunLine[]
+  backOfficeLines BackOfficePayrollRunLine[]
 
   @@unique([periodType, periodStart])
   @@map("payroll_runs")
@@ -550,10 +579,12 @@ model PayrollRunLine {
   rangeWorkDays    Int
   rangeOffDays     Int
   otDays           Int @default(0) // count of BranchPayrollAdjustment(type: OT) entries in range (informational; otPay is the actual sum)
+  holidayDays      Int @default(0) // count of BranchPayrollAdjustment(type: HOLIDAY) entries in range (informational; holidayPay is the actual sum)
   leaveDays        Int @default(0) // count of BranchPayrollAdjustment(type: LEAVE) entries in range (informational)
   halfDays         Int
   basePay          Decimal @db.Decimal(10, 2)
   otPay            Decimal @db.Decimal(10, 2)
+  holidayPay       Decimal @default(0) @db.Decimal(10, 2) // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
   adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
   transportTotal   Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only: next-month advance; else 0
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
@@ -621,6 +652,7 @@ enum PayrollAdjustmentType {
   LEAVE   // ลา — หักเงินเดือน (พิมพ์ 0 ได้ถ้าลาแบบไม่หัก)
   LATE    // มาสาย — หักเงินเดือน
   ADVANCE // เบิกล่วงหน้า — หักเงินเดือนงวดที่ไวสุดหลังวันที่เบิก
+  HOLIDAY // ค่าทำงานวันหยุด — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือนเหมือน OT)
 }
 
 model BranchPayrollAdjustment {
@@ -659,4 +691,130 @@ model FactoryPayrollAdjustment {
 
   @@index([employeeId, date])
   @@map("factory_payroll_adjustments")
+}
+
+// ---------- Back Office module ----------
+// A third employee population — no shift schedule, no daily attendance, just
+// salary + a pay-frequency choice. Mirrors FactoryEmployee's shape (same
+// hireDate/resignDate + statutory-deduction fields, same adjustment ledger +
+// change-log pattern) minus everything room/team/position-specific.
+
+model BackOfficeEmployee {
+  id           String                  @id @default(cuid())
+  name         String
+  phone        String?
+  position     String? // free text (e.g. "บัญชี", "IT") — no fixed job-title enum needed
+  salary       Decimal?                @db.Decimal(10, 2)
+  payFrequency BackOfficePayFrequency  @default(SEMI_MONTHLY)
+  hireDate     DateTime?
+  resignDate   DateTime?
+  notes        String?
+
+  bankName          String?
+  bankAccountNumber String?
+  bankAccountName   String?
+
+  socialSecurityEnabled Boolean  @default(false)
+  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled Boolean  @default(false)
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  changeLogs         BackOfficeEmployeeChangeLog[]
+  payrollAdjustments BackOfficePayrollAdjustment[]
+  payrollRunLines    BackOfficePayrollRunLine[]
+
+  @@map("backoffice_employees")
+}
+
+// Mirrors FactoryEmployeeChangeLog exactly.
+model BackOfficeEmployeeChangeLog {
+  id              String              @id @default(cuid())
+  employeeId      String
+  employee        BackOfficeEmployee  @relation(fields: [employeeId], references: [id])
+  changedByUserId String
+  changedByUser   UserAccount         @relation("BackOfficeEmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
+  action          String // CREATE | UPDATE | RESIGN | RESTORE
+  changes         Json
+  createdAt       DateTime            @default(now())
+
+  @@index([employeeId])
+  @@map("backoffice_employee_change_logs")
+}
+
+// Mirrors BranchPayrollAdjustment/FactoryPayrollAdjustment exactly — same OT/
+// ขาด/ลา/เบิก/Holiday ledger, same approval sign-off.
+model BackOfficePayrollAdjustment {
+  id               String                @id @default(cuid())
+  employeeId       String
+  employee         BackOfficeEmployee    @relation(fields: [employeeId], references: [id])
+  date             DateTime              @db.Date
+  type             PayrollAdjustmentType
+  amount           Decimal               @db.Decimal(10, 2)
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount           @relation("BackOfficePayrollAdjustmentRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime              @default(now())
+  approvedByUserId String?
+  approvedByUser   UserAccount?          @relation("BackOfficePayrollAdjustmentApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
+
+  @@index([employeeId, date])
+  @@map("backoffice_payroll_adjustments")
+}
+
+// Mirrors PayrollRunLine, FK'd to FactoryEmployee instead of Employee — needed
+// because PayrollRunLine.employeeId has a hard FK to Employee, so factory
+// closed-period snapshots can't live in that table.
+model FactoryPayrollRunLine {
+  id           String          @id @default(cuid())
+  payrollRunId String
+  payrollRun   PayrollRun      @relation(fields: [payrollRunId], references: [id])
+  employeeId   String
+  employee     FactoryEmployee @relation(fields: [employeeId], references: [id])
+  employeeName String
+
+  salary              Decimal @db.Decimal(10, 2)
+  paidCalendarDays     Int
+  rangeWorkDays        Int // informational, from FactoryDailyAttendance
+  otHours              Decimal @db.Decimal(4, 1) // informational
+  otPay                Decimal @db.Decimal(10, 2)
+  holidayPay           Decimal @default(0) @db.Decimal(10, 2)
+  adjustmentDeduction  Decimal @default(0) @db.Decimal(10, 2)
+  utilityDeduction     Decimal @db.Decimal(10, 2)
+  socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2)
+  withholdingTax          Decimal @default(0) @db.Decimal(10, 2)
+  basePay              Decimal @db.Decimal(10, 2)
+  totalPay             Decimal @db.Decimal(10, 2)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId])
+  @@map("factory_payroll_run_lines")
+}
+
+// Mirrors FactoryPayrollRunLine, FK'd to BackOfficeEmployee.
+model BackOfficePayrollRunLine {
+  id           String             @id @default(cuid())
+  payrollRunId String
+  payrollRun   PayrollRun         @relation(fields: [payrollRunId], references: [id])
+  employeeId   String
+  employee     BackOfficeEmployee @relation(fields: [employeeId], references: [id])
+  employeeName String
+  payFrequency BackOfficePayFrequency
+
+  salary                  Decimal @db.Decimal(10, 2)
+  paidCalendarDays        Int
+  otPay                   Decimal @db.Decimal(10, 2)
+  holidayPay              Decimal @default(0) @db.Decimal(10, 2)
+  adjustmentDeduction     Decimal @default(0) @db.Decimal(10, 2)
+  socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2)
+  withholdingTax          Decimal @default(0) @db.Decimal(10, 2)
+  basePay                 Decimal @db.Decimal(10, 2)
+  totalPay                Decimal @db.Decimal(10, 2)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId])
+  @@map("backoffice_payroll_run_lines")
 }

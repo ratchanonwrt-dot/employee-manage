@@ -13,10 +13,12 @@ export interface PayrollDisplayRow {
   paidCalendarDays?: number;
   leaveDays?: number;
   otDays?: number;
+  holidayDays?: number;
   halfDays: number;
   specialDays?: number;
   basePay: number;
   otPay?: number;
+  holidayPay?: number;
   adjustmentDeduction?: number;
   transportTotal?: number;
   transportActual?: number;
@@ -29,7 +31,7 @@ export interface PayrollDisplayRow {
 
 const typeShort: Record<string, string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
-type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "deduction" | "transport" | "utility" | "totalPay";
+type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "holidayPay" | "deduction" | "transport" | "utility" | "totalPay";
 
 function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
   switch (key) {
@@ -45,6 +47,8 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
       return r.basePay;
     case "otPay":
       return r.otPay ?? 0;
+    case "holidayPay":
+      return r.holidayPay ?? 0;
     case "deduction":
       return r.adjustmentDeduction ?? 0;
     case "transport":
@@ -71,7 +75,7 @@ export default function PayrollResultsTable({
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
-  const colCount = mode === "branch" ? 11 : 6;
+  const colCount = mode === "branch" ? 12 : 6;
 
   const sortedRows = [...rows].sort((a, b) => {
     const va = sortValue(a, sortKey);
@@ -112,6 +116,7 @@ export default function PayrollResultsTable({
             {mode === "branch" && <SortableHeader label="OT (วัน)" sortKeyFor="otDays" className="px-3 py-3 text-center" />}
             <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
             {mode === "branch" && <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="ค่าวันหยุด" sortKeyFor="holidayPay" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />}
@@ -178,6 +183,9 @@ export default function PayrollResultsTable({
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-right font-medium text-purple-700">{(r.otPay ?? 0) > 0 ? `${r.otPay!.toLocaleString()} ฿` : "-"}</td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium text-emerald-700">{(r.holidayPay ?? 0) > 0 ? `${r.holidayPay!.toLocaleString()} ฿` : "-"}</td>
                     )}
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-right font-medium">

@@ -6,7 +6,7 @@
 export interface PermissionDef {
   key: string;
   label: string;
-  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing" | "payroll";
+  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing" | "payroll" | "backoffice";
 }
 
 export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
@@ -17,6 +17,7 @@ export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
   factory: "โรงงาน",
   housing: "ที่พักพนักงานสาขา",
   payroll: "การจ่ายเงินเดือน",
+  backoffice: "พนักงาน Back Office",
 };
 
 export const PERMISSIONS: PermissionDef[] = [
@@ -37,6 +38,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.bankAccount", label: "แก้ไขบัญชีธนาคารพนักงาน", category: "employee" },
   { key: "employee.edit.status", label: "ลบ/กู้คืนพนักงาน", category: "employee" },
   { key: "employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "employee" },
+  { key: "employee.edit.socialSecurity", label: "แก้ไขยอดหักประกันสังคม", category: "employee" },
+  { key: "employee.edit.withholdingTax", label: "แก้ไขสถานะหักภาษี ณ ที่จ่าย 3%", category: "employee" },
 
   // สาขา
   { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
@@ -64,6 +67,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "report.staffDetail.view", label: "ดูสรุปเงินเดือนรายคน", category: "report" },
   { key: "report.monthlySummary.view", label: "ดูสรุปประจำเดือน", category: "report" },
   { key: "report.factoryPayroll.view", label: "ดูรายงานคำนวณเงินเดือนโรงงาน", category: "report" },
+  { key: "report.backOfficePayroll.view", label: "ดูรายงานคำนวณเงินเดือน Back Office", category: "report" },
 
   // โรงงาน
   { key: "factory.employee.create", label: "เพิ่มพนักงานโรงงานใหม่", category: "factory" },
@@ -77,6 +81,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "factory" },
   { key: "factory.employee.edit.status", label: "ลบ/กู้คืนพนักงานโรงงาน", category: "factory" },
   { key: "factory.employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "factory" },
+  { key: "factory.employee.edit.socialSecurity", label: "แก้ไขยอดหักประกันสังคม", category: "factory" },
+  { key: "factory.employee.edit.withholdingTax", label: "แก้ไขสถานะหักภาษี ณ ที่จ่าย 3%", category: "factory" },
   { key: "factory.team.create", label: "เพิ่ม/แก้ไขทีมงานโรงงาน", category: "factory" },
   { key: "factory.room.create", label: "เพิ่มห้องพักใหม่", category: "factory" },
   { key: "factory.room.edit.roomNumber", label: "แก้ไขเลขห้อง", category: "factory" },
@@ -97,6 +103,21 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "housing.room.edit.status", label: "เปิด/ปิดใช้งานห้อง", category: "housing" },
   { key: "housing.room.edit.head", label: "กำหนดหัวหน้าห้อง", category: "housing" },
   { key: "housing.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "housing" },
+
+  // พนักงาน Back Office
+  { key: "backoffice.employee.create", label: "เพิ่มพนักงาน Back Office ใหม่", category: "backoffice" },
+  { key: "backoffice.employee.edit.name", label: "แก้ไขชื่อ", category: "backoffice" },
+  { key: "backoffice.employee.edit.phone", label: "แก้ไขเบอร์โทร", category: "backoffice" },
+  { key: "backoffice.employee.edit.position", label: "แก้ไขตำแหน่งงาน", category: "backoffice" },
+  { key: "backoffice.employee.edit.salary", label: "แก้ไขเงินเดือน", category: "backoffice" },
+  { key: "backoffice.employee.edit.payFrequency", label: "แก้ไขความถี่จ่ายเงินเดือน (เดือนละครั้ง/2 ครั้ง)", category: "backoffice" },
+  { key: "backoffice.employee.edit.notes", label: "แก้ไขหมายเหตุ", category: "backoffice" },
+  { key: "backoffice.employee.edit.status", label: "ลบ/กู้คืนพนักงาน Back Office", category: "backoffice" },
+  { key: "backoffice.employee.edit.bankAccount", label: "แก้ไขบัญชีธนาคารพนักงาน", category: "backoffice" },
+  { key: "backoffice.employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "backoffice" },
+  { key: "backoffice.employee.edit.socialSecurity", label: "แก้ไขยอดหักประกันสังคม", category: "backoffice" },
+  { key: "backoffice.employee.edit.withholdingTax", label: "แก้ไขสถานะหักภาษี ณ ที่จ่าย 3%", category: "backoffice" },
+  { key: "backoffice.attendance.edit", label: "บันทึก OT/ขาด/ลา/เบิก Back Office", category: "backoffice" },
 
   // การจ่ายเงินเดือน
   { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },
@@ -128,6 +149,9 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   isActive: "employee.edit.status",
   hireDate: "employee.edit.employmentDates",
   resignDate: "employee.edit.employmentDates",
+  socialSecurityEnabled: "employee.edit.socialSecurity",
+  socialSecurityAmount: "employee.edit.socialSecurity",
+  withholdingTaxEnabled: "employee.edit.withholdingTax",
 };
 
 export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
@@ -159,6 +183,27 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   isActive: "factory.employee.edit.status",
   hireDate: "factory.employee.edit.employmentDates",
   resignDate: "factory.employee.edit.employmentDates",
+  socialSecurityEnabled: "factory.employee.edit.socialSecurity",
+  socialSecurityAmount: "factory.employee.edit.socialSecurity",
+  withholdingTaxEnabled: "factory.employee.edit.withholdingTax",
+};
+
+export const BACKOFFICE_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
+  name: "backoffice.employee.edit.name",
+  phone: "backoffice.employee.edit.phone",
+  position: "backoffice.employee.edit.position",
+  salary: "backoffice.employee.edit.salary",
+  payFrequency: "backoffice.employee.edit.payFrequency",
+  notes: "backoffice.employee.edit.notes",
+  isActive: "backoffice.employee.edit.status",
+  bankName: "backoffice.employee.edit.bankAccount",
+  bankAccountNumber: "backoffice.employee.edit.bankAccount",
+  bankAccountName: "backoffice.employee.edit.bankAccount",
+  hireDate: "backoffice.employee.edit.employmentDates",
+  resignDate: "backoffice.employee.edit.employmentDates",
+  socialSecurityEnabled: "backoffice.employee.edit.socialSecurity",
+  socialSecurityAmount: "backoffice.employee.edit.socialSecurity",
+  withholdingTaxEnabled: "backoffice.employee.edit.withholdingTax",
 };
 
 export const FACTORY_ROOM_FIELD_PERMISSION: Record<string, string> = {

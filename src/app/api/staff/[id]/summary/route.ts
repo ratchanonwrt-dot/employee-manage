@@ -55,6 +55,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const adj = adjustmentMap.get(params.id);
     const otDays = adj?.otCount ?? 0;
     const otPay = adj?.otAmount ?? 0;
+    const holidayDays = adj?.holidayCount ?? 0;
+    const holidayPay = adj?.holidayAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
     let transportTotal = 0;
 
@@ -76,7 +78,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     const basePay = employee.employeeType === "PART_TIME" ? salary * workDays : salary; // full month = full salary
-    const totalPay = basePay + otPay + transportTotal - adjustmentDeduction;
+    const totalPay = basePay + otPay + holidayPay + transportTotal - adjustmentDeduction;
 
     return {
       month,
@@ -84,8 +86,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       offDays,
       availableDays,
       otDays,
+      holidayDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay,
+      holidayPay,
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       transportTotal,
       totalPay: Math.round(totalPay * 100) / 100,

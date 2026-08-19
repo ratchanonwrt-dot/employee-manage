@@ -109,8 +109,10 @@ export async function GET(req: NextRequest) {
     // ledger — always additive on top of basePay, never affecting the ratio above.
     const adj = adjustments.get(e.id);
     const otPay = adj?.otAmount ?? 0;
+    const holidayPay = adj?.holidayAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
     const otDays = adj?.otCount ?? 0;
+    const holidayDays = adj?.holidayCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
 
     // Everyone is assumed employed the full month by default — basePay is
@@ -144,7 +146,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const totalPay = basePay + otPay - utilityDeduction - adjustmentDeduction;
+    const totalPay = basePay + otPay + holidayPay - utilityDeduction - adjustmentDeduction;
 
     return {
       id: e.id,
@@ -158,8 +160,10 @@ export async function GET(req: NextRequest) {
       leaveDays,
       otHours: otHoursInRange,
       otDays,
+      holidayDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay: Math.round(otPay * 100) / 100,
+      holidayPay: Math.round(holidayPay * 100) / 100,
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,

@@ -20,10 +20,13 @@ export const STANDARD_MONTH_DAYS = 30;
 export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdjustmentType; amount: number }[]): AdjustmentMap {
   const map: AdjustmentMap = new Map();
   for (const r of rows) {
-    const totals = map.get(r.employeeId) ?? { otAmount: 0, deductionAmount: 0, otCount: 0, leaveCount: 0 };
+    const totals = map.get(r.employeeId) ?? { otAmount: 0, holidayAmount: 0, deductionAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
     if (r.type === "OT") {
       totals.otAmount += r.amount;
       totals.otCount += 1;
+    } else if (r.type === "HOLIDAY") {
+      totals.holidayAmount += r.amount;
+      totals.holidayCount += 1;
     } else {
       totals.deductionAmount += r.amount;
       if (r.type === "LEAVE") totals.leaveCount += 1;
@@ -132,8 +135,10 @@ export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | 
  * never affect the work-day ratio, only otPay/totalPay directly. */
 export interface AdjustmentTotals {
   otAmount: number;
+  holidayAmount: number; // HOLIDAY (ค่าทำงานวันหยุด) — additive like OT, but never deferred to month-end
   deductionAmount: number; // ABSENCE + LEAVE + LATE combined
   otCount: number;
+  holidayCount: number;
   leaveCount: number;
 }
 export type AdjustmentMap = Map<string, AdjustmentTotals>; // employeeId -> totals for this range
@@ -158,11 +163,13 @@ export interface BranchPayrollRow {
   rangeOffDays: number;
   paidCalendarDays: number; // calendar days actually employed in range — the real basePay numerator for FIXED/ROTATING (out of STANDARD_MONTH_DAYS)
   otDays: number; // count of OT-type adjustment entries in range (informational; otPay is the actual sum)
+  holidayDays: number; // count of HOLIDAY-type adjustment entries in range (informational; holidayPay is the actual sum)
   leaveDays: number; // count of LEAVE-type adjustment entries in range (informational)
   halfDays: number;
   specialDays: number; // PART_TIME days paid a one-off manager-typed rate instead of salary/HALF_DAY_RATE
   basePay: number;
   otPay: number;
+  holidayPay: number; // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
   adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
   transportTotal: number;
   transportActual: number;
@@ -301,8 +308,10 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     // never affecting the work-day ratio above.
     const adj = adjustments.get(s.id);
     const otPay = adj?.otAmount ?? 0;
+    const holidayPay = adj?.holidayAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
     const otDays = adj?.otCount ?? 0;
+    const holidayDays = adj?.holidayCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
 
     // "actual" mode already pays the true cost for this range, so no advance
@@ -330,7 +339,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
-    const totalPay = basePay + otPay + transportTotal - utilityDeduction - adjustmentDeduction;
+    const totalPay = basePay + otPay + holidayPay + transportTotal - utilityDeduction - adjustmentDeduction;
 
     return {
       id: s.id,
@@ -342,11 +351,13 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       rangeOffDays,
       paidCalendarDays,
       otDays,
+      holidayDays,
       leaveDays,
       halfDays,
       specialDays,
       basePay: Math.round(basePay * 100) / 100,
       otPay,
+      holidayPay,
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       transportTotal: Math.round(transportTotal * 100) / 100,
       transportActual: Math.round(actualTransportTotal * 100) / 100,

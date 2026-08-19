@@ -106,9 +106,11 @@ export async function POST(req: NextRequest) {
     rangeOffDays: number;
     leaveDays: number;
     otDays: number;
+    holidayDays: number;
     halfDays: number;
     basePay: number;
     otPay: number;
+    holidayPay: number;
     adjustmentDeduction: number;
     transportTotal: number;
     utilityDeduction: number;
@@ -163,9 +165,11 @@ export async function POST(req: NextRequest) {
       rangeOffDays: 0,
       leaveDays: 0,
       otDays: 0,
+      holidayDays: 0,
       halfDays: r.halfDays,
       basePay: r.basePay,
       otPay: 0,
+      holidayPay: 0,
       adjustmentDeduction: 0,
       transportTotal: 0,
       utilityDeduction: 0,
@@ -268,9 +272,11 @@ export async function POST(req: NextRequest) {
       rangeOffDays: r.rangeOffDays,
       leaveDays: r.leaveDays,
       otDays: r.otDays,
+      holidayDays: r.holidayDays,
       halfDays: r.halfDays,
       basePay: r.basePay,
       otPay: r.otPay,
+      holidayPay: r.holidayPay,
       adjustmentDeduction: r.adjustmentDeduction,
       transportTotal: r.transportTotal,
       utilityDeduction: r.utilityDeduction,

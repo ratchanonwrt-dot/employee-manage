@@ -51,7 +51,7 @@ const postSchema = z
   .object({
     employeeId: z.string(),
     date: z.string().regex(DATE_RE),
-    type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE", "ADVANCE"]),
+    type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE", "ADVANCE", "HOLIDAY"]),
     amount: z.number().min(0),
     note: z.string().optional(),
   })
