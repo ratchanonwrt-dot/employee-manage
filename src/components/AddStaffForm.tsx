@@ -26,6 +26,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
   const [salary, setSalary] = useState("");
   const [isDailyRate, setIsDailyRate] = useState(false);
   const [dailyRateAmount, setDailyRateAmount] = useState("");
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
+  const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(false);
   const [transportPerTrip, setTransportPerTrip] = useState("");
   const [minDaysOff, setMinDaysOff] = useState("4");
   const [notes, setNotes] = useState("");
@@ -58,6 +61,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         salary: salary ? Number(salary) : undefined,
         isDailyRate: employeeType !== "PART_TIME" ? isDailyRate : undefined,
         dailyRateAmount: employeeType !== "PART_TIME" && isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : undefined,
+        socialSecurityEnabled,
+        socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
+        withholdingTaxEnabled,
         transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
         notes: notes || undefined,
@@ -79,6 +85,9 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
     setSalary("");
     setIsDailyRate(false);
     setDailyRateAmount("");
+    setSocialSecurityEnabled(false);
+    setSocialSecurityAmount("");
+    setWithholdingTaxEnabled(false);
     setTransportPerTrip("");
     setNotes("");
     setAllowedBranches([]);
@@ -148,6 +157,25 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
       <label className="flex items-center gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={hasOwnVehicle} onChange={(e) => setHasOwnVehicle(e.target.checked)} />
         มีรถส่วนตัว
+      </label>
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+        หักประกันสังคม
+      </label>
+      {socialSecurityEnabled && (
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="ยอดหักประกันสังคม (บาท)"
+          value={socialSecurityAmount}
+          onChange={(e) => setSocialSecurityAmount(e.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+      )}
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
+        หัก ณ ที่จ่าย 3%
       </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

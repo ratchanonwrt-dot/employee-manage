@@ -123,6 +123,27 @@ export interface PayrollStaffInput {
   // usual flat salary/30 proration — see basePay branch in computeBranchPayrollRows.
   isDailyRate?: boolean;
   dailyRateAmount?: number | null;
+  // Statutory deductions — see computeStatutoryDeductions below.
+  socialSecurityEnabled?: boolean;
+  socialSecurityAmount?: number | null;
+  withholdingTaxEnabled?: boolean;
+}
+
+/** Social security is a manager-typed flat baht amount, charged once a month —
+ * `applyOnceMonthlyDeductions` is the same gate the utility-bill deduction
+ * already uses (branch Period 2 / factory second-half / the PT week containing
+ * the month's last day), so it's never double-counted across two half-month runs.
+ * Withholding tax is a flat 3% of that period's gross pay, computed every time
+ * this is called regardless of the gate — real WHT is withheld on every payment,
+ * not once a month. */
+export function computeStatutoryDeductions(
+  gross: number,
+  staff: { socialSecurityEnabled?: boolean; socialSecurityAmount?: number | null; withholdingTaxEnabled?: boolean },
+  applyOnceMonthlyDeductions: boolean
+): { socialSecurityDeduction: number; withholdingTax: number } {
+  const socialSecurityDeduction = staff.socialSecurityEnabled && applyOnceMonthlyDeductions ? (staff.socialSecurityAmount ?? 0) : 0;
+  const withholdingTax = staff.withholdingTaxEnabled ? Math.round(gross * 0.03 * 100) / 100 : 0;
+  return { socialSecurityDeduction, withholdingTax };
 }
 
 /** A day only counts toward a pay period's worked/off tally if it falls within
@@ -188,6 +209,8 @@ export interface BranchPayrollRow {
   adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
   utilityDeduction: number;
   utilityBillEntered: boolean;
+  socialSecurityDeduction: number; // manager-typed flat amount; once-a-month, same gate as utilityDeduction
+  withholdingTax: number; // 3% of (basePay + otPay), every period
   totalPay: number;
 }
 
@@ -293,7 +316,9 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
-    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction;
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(basePay + otPay, s, applyUtilityDeduction);
+
+    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
 
     return {
       id: s.id,
@@ -317,6 +342,8 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,
+      socialSecurityDeduction,
+      withholdingTax,
       totalPay: Math.round(totalPay * 100) / 100,
     };
   });
@@ -330,7 +357,17 @@ export interface PtPayrollRow {
   halfDays: number;
   specialDays: number;
   basePay: number;
+  socialSecurityDeduction: number;
+  withholdingTax: number;
   totalPay: number;
+}
+
+/** True if `d` is the last calendar day of its month — used to gate PT's
+ * once-a-month social security deduction to whichever week contains it,
+ * since PT weeks (Mon-Sun) don't align to month boundaries. */
+function isLastDayOfMonth(d: Date): boolean {
+  const next = new Date(d.getTime() + 86400000);
+  return next.getUTCMonth() !== d.getUTCMonth();
 }
 
 export interface ComputePtWeeklyParams {
@@ -368,6 +405,9 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     }
     const fullDays = rangeWorkDays - halfDays - specialDays;
     const basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
+    const containsMonthEnd = weekDates.some(isLastDayOfMonth);
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(basePay, s, containsMonthEnd);
+    const totalPay = basePay - socialSecurityDeduction - withholdingTax;
     return {
       id: s.id,
       name: s.name,
@@ -376,7 +416,9 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
       halfDays,
       specialDays,
       basePay: Math.round(basePay * 100) / 100,
-      totalPay: Math.round(basePay * 100) / 100,
+      socialSecurityDeduction,
+      withholdingTax,
+      totalPay: Math.round(totalPay * 100) / 100,
     };
   });
 }

@@ -592,6 +592,8 @@ model PayrollRunLine {
   adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
   transportTotal   Decimal @db.Decimal(10, 2) // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range (manual ledger entries, not auto-calculated)
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
+  socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount; once-a-month, same gate as utilityDeduction
+  withholdingTax          Decimal @default(0) @db.Decimal(10, 2) // 3% of (basePay + otPay), every period
   totalPay         Decimal @db.Decimal(10, 2)
 
   @@unique([payrollRunId, employeeId])

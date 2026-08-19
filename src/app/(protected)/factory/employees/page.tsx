@@ -118,6 +118,7 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
                   employee={{
                     ...e,
                     salary: e.salary != null ? Number(e.salary) : null,
+                    socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null,
                     otHourlyRate: e.otHourlyRate != null ? Number(e.otHourlyRate) : null,
                   }}
                   rooms={rooms}

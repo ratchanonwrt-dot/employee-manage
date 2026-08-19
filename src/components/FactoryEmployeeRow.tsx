@@ -24,6 +24,9 @@ interface FactoryEmployee {
   phone: string | null;
   position: Position | null;
   salary: number | null;
+  socialSecurityEnabled: boolean;
+  socialSecurityAmount: number | null;
+  withholdingTaxEnabled: boolean;
   otHourlyRate: number | null;
   roomId: string | null;
   room: { roomNumber: string } | null;
@@ -54,6 +57,9 @@ const changeFieldLabel: Record<string, string> = {
   phone: "เบอร์โทร",
   position: "ตำแหน่ง",
   salary: "เงินเดือน",
+  socialSecurityEnabled: "หักประกันสังคม",
+  socialSecurityAmount: "ยอดหักประกันสังคม",
+  withholdingTaxEnabled: "หัก ณ ที่จ่าย 3%",
   otHourlyRate: "อัตรา OT/ชั่วโมง",
   roomId: "ห้องพัก",
   teamId: "ทีมงาน",
@@ -74,6 +80,9 @@ const FIELD_PERMISSION: Record<string, string> = {
   phone: "factory.employee.edit.phone",
   position: "factory.employee.edit.position",
   salary: "factory.employee.edit.salary",
+  socialSecurityEnabled: "factory.employee.edit.socialSecurity",
+  socialSecurityAmount: "factory.employee.edit.socialSecurity",
+  withholdingTaxEnabled: "factory.employee.edit.withholdingTax",
   otHourlyRate: "factory.employee.edit.otHourlyRate",
   roomId: "factory.employee.edit.room",
   teamId: "factory.employee.edit.team",
@@ -105,6 +114,9 @@ export default function FactoryEmployeeRow({
   const [phone, setPhone] = useState(employee.phone ?? "");
   const [position, setPosition] = useState<Position>(employee.position ?? "PACKING");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState(employee.socialSecurityAmount != null ? String(employee.socialSecurityAmount) : "");
+  const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(employee.withholdingTaxEnabled);
   const [otHourlyRate, setOtHourlyRate] = useState(employee.otHourlyRate != null ? String(employee.otHourlyRate) : "");
   const [roomId, setRoomId] = useState(employee.roomId ?? "");
   const [teamId, setTeamId] = useState(employee.teamId ?? "");
@@ -138,6 +150,9 @@ export default function FactoryEmployeeRow({
     if (canEdit("phone")) body.phone = phone || null;
     if (canEdit("position")) body.position = isCrepeTeam ? position : null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
+    if (canEdit("withholdingTaxEnabled")) body.withholdingTaxEnabled = withholdingTaxEnabled;
     if (canEdit("otHourlyRate")) body.otHourlyRate = otHourlyRate ? Number(otHourlyRate) : null;
     if (canEdit("roomId")) body.roomId = roomId || null;
     if (canEdit("teamId")) body.teamId = teamId || null;
@@ -333,6 +348,29 @@ export default function FactoryEmployeeRow({
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("socialSecurityEnabled") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+                  หักประกันสังคม
+                </label>
+              )}
+              {canEdit("socialSecurityEnabled") && socialSecurityEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ยอดหักประกันสังคม (บาท)"
+                  value={socialSecurityAmount}
+                  onChange={(e) => setSocialSecurityAmount(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("withholdingTaxEnabled") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
+                  หัก ณ ที่จ่าย 3%
+                </label>
               )}
               <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
                 {loading ? "กำลังบันทึก..." : "บันทึก"}

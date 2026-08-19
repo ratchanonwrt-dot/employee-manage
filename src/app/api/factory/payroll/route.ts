@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS, selectAdjustmentRowsForPeriod } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS, selectAdjustmentRowsForPeriod, computeStatutoryDeductions } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -51,7 +51,19 @@ export async function GET(req: NextRequest) {
   const [employees, attendance, rooms, bills, adjustmentRows] = await Promise.all([
     prisma.factoryEmployee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, position: true, salary: true, otHourlyRate: true, roomId: true, hireDate: true, resignDate: true },
+      select: {
+        id: true,
+        name: true,
+        position: true,
+        salary: true,
+        otHourlyRate: true,
+        roomId: true,
+        hireDate: true,
+        resignDate: true,
+        socialSecurityEnabled: true,
+        socialSecurityAmount: true,
+        withholdingTaxEnabled: true,
+      },
       orderBy: [{ position: "asc" }, { name: "asc" }],
     }),
     prisma.factoryDailyAttendance.findMany({ where: { date: { gte: first, lte: last } } }),
@@ -148,7 +160,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction;
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
+      basePay + otPay,
+      { socialSecurityEnabled: e.socialSecurityEnabled, socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null, withholdingTaxEnabled: e.withholdingTaxEnabled },
+      applyUtilityDeduction
+    );
+
+    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -171,6 +189,8 @@ export async function GET(req: NextRequest) {
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,
+      socialSecurityDeduction,
+      withholdingTax,
       totalPay: Math.round(totalPay * 100) / 100,
     };
   });

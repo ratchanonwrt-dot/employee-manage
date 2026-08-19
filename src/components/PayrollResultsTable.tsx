@@ -23,12 +23,28 @@ export interface PayrollDisplayRow {
   adjustmentDeduction?: number;
   utilityDeduction?: number;
   utilityBillEntered?: boolean;
+  socialSecurityDeduction?: number;
+  withholdingTax?: number;
   totalPay: number;
 }
 
 const typeShort: Record<string, string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
-type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "holidayPay" | "transport" | "otherIncome" | "deduction" | "utility" | "totalPay";
+type SortKey =
+  | "name"
+  | "salary"
+  | "workDays"
+  | "otDays"
+  | "basePay"
+  | "otPay"
+  | "holidayPay"
+  | "transport"
+  | "otherIncome"
+  | "deduction"
+  | "utility"
+  | "socialSecurity"
+  | "withholdingTax"
+  | "totalPay";
 
 function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
   switch (key) {
@@ -54,6 +70,10 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
       return r.adjustmentDeduction ?? 0;
     case "utility":
       return r.utilityDeduction ?? 0;
+    case "socialSecurity":
+      return r.socialSecurityDeduction ?? 0;
+    case "withholdingTax":
+      return r.withholdingTax ?? 0;
     case "totalPay":
       return r.totalPay;
   }
@@ -63,7 +83,7 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
-  const colCount = mode === "branch" ? 13 : 6;
+  const colCount = mode === "branch" ? 15 : 7;
 
   const sortedRows = [...rows].sort((a, b) => {
     const va = sortValue(a, sortKey);
@@ -109,6 +129,8 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
             {mode === "branch" && <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />}
+            <SortableHeader label="ประกันสังคม" sortKeyFor="socialSecurity" className="px-3 py-3 text-right" />
+            <SortableHeader label="หัก 3%" sortKeyFor="withholdingTax" className="px-3 py-3 text-right" />
             <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
           </tr>
         </thead>
@@ -189,6 +211,12 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
                         {r.utilityBillEntered === false && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
                       </td>
                     )}
+                    <td className="px-3 py-2 text-right font-medium">
+                      {(r.socialSecurityDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.socialSecurityDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      {(r.withholdingTax ?? 0) > 0 ? <span className="text-red-600">-{r.withholdingTax!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                    </td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
               );

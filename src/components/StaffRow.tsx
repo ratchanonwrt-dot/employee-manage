@@ -30,6 +30,9 @@ interface Staff {
   salary: number | null;
   isDailyRate: boolean;
   dailyRateAmount: number | null;
+  socialSecurityEnabled: boolean;
+  socialSecurityAmount: number | null;
+  withholdingTaxEnabled: boolean;
   transportPerTrip: number | null;
   minDaysOffPerMonth: number;
   notes: string | null;
@@ -67,6 +70,9 @@ const changeFieldLabel: Record<string, string> = {
   salary: "เงินเดือน/ค่าแรง",
   isDailyRate: "รับเงินเป็นวัน (Daily Rate)",
   dailyRateAmount: "ค่าแรง/วัน (Daily Rate)",
+  socialSecurityEnabled: "หักประกันสังคม",
+  socialSecurityAmount: "ยอดหักประกันสังคม",
+  withholdingTaxEnabled: "หัก ณ ที่จ่าย 3%",
   transportPerTrip: "ค่ารถ/เที่ยว",
   minDaysOffPerMonth: "วันหยุดขั้นต่ำ/เดือน",
   notes: "หมายเหตุ",
@@ -108,6 +114,9 @@ const FIELD_PERMISSION: Record<string, string> = {
   salary: "employee.edit.salary",
   isDailyRate: "employee.edit.dailyRate",
   dailyRateAmount: "employee.edit.dailyRate",
+  socialSecurityEnabled: "employee.edit.socialSecurity",
+  socialSecurityAmount: "employee.edit.socialSecurity",
+  withholdingTaxEnabled: "employee.edit.withholdingTax",
   transportPerTrip: "employee.edit.transportPerTrip",
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
   notes: "employee.edit.notes",
@@ -150,6 +159,9 @@ export default function StaffRow({
   const [salary, setSalary] = useState(staff.salary != null ? String(staff.salary) : "");
   const [isDailyRate, setIsDailyRate] = useState(staff.isDailyRate);
   const [dailyRateAmount, setDailyRateAmount] = useState(staff.dailyRateAmount != null ? String(staff.dailyRateAmount) : "");
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(staff.socialSecurityEnabled);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState(staff.socialSecurityAmount != null ? String(staff.socialSecurityAmount) : "");
+  const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(staff.withholdingTaxEnabled);
   const [transportPerTrip, setTransportPerTrip] = useState(staff.transportPerTrip != null ? String(staff.transportPerTrip) : "");
   const [minDaysOff, setMinDaysOff] = useState(String(staff.minDaysOffPerMonth));
   const [notes, setNotes] = useState(staff.notes ?? "");
@@ -199,6 +211,9 @@ export default function StaffRow({
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("isDailyRate")) body.isDailyRate = isDailyRate;
     if (canEdit("isDailyRate")) body.dailyRateAmount = isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
+    if (canEdit("withholdingTaxEnabled")) body.withholdingTaxEnabled = withholdingTaxEnabled;
     if (canEdit("transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
     if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
     if (canEdit("notes")) body.notes = notes || null;
@@ -430,6 +445,29 @@ export default function StaffRow({
                   onChange={(e) => setDailyRateAmount(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {canEdit("socialSecurityEnabled") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+                  หักประกันสังคม
+                </label>
+              )}
+              {canEdit("socialSecurityEnabled") && socialSecurityEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ยอดหักประกันสังคม (บาท)"
+                  value={socialSecurityAmount}
+                  onChange={(e) => setSocialSecurityAmount(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("withholdingTaxEnabled") && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
+                  หัก ณ ที่จ่าย 3%
+                </label>
               )}
               {canEdit("minDaysOffPerMonth") && (
                 <div>

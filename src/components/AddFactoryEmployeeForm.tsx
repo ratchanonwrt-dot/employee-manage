@@ -30,6 +30,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
   const [phone, setPhone] = useState("");
   const [position, setPosition] = useState<Position>("PACKING");
   const [salary, setSalary] = useState("");
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
+  const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(false);
   const [otHourlyRate, setOtHourlyRate] = useState("");
   const [roomId, setRoomId] = useState("");
   const [teamId, setTeamId] = useState("");
@@ -53,6 +56,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
         phone: phone || undefined,
         position: isCrepeTeam ? position : undefined,
         salary: salary ? Number(salary) : undefined,
+        socialSecurityEnabled,
+        socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
+        withholdingTaxEnabled,
         otHourlyRate: otHourlyRate ? Number(otHourlyRate) : undefined,
         roomId: roomId || undefined,
         teamId: teamId || undefined,
@@ -68,6 +74,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     setName("");
     setPhone("");
     setSalary("");
+    setSocialSecurityEnabled(false);
+    setSocialSecurityAmount("");
+    setWithholdingTaxEnabled(false);
     setOtHourlyRate("");
     setNotes("");
     router.refresh();
@@ -121,6 +130,25 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
       />
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+        หักประกันสังคม
+      </label>
+      {socialSecurityEnabled && (
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="ยอดหักประกันสังคม (บาท)"
+          value={socialSecurityAmount}
+          onChange={(e) => setSocialSecurityAmount(e.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+      )}
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
+        หัก ณ ที่จ่าย 3%
+      </label>
       <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
         {loading ? "กำลังเพิ่ม..." : "เพิ่มพนักงานโรงงาน"}
       </button>

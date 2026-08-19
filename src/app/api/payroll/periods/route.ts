@@ -112,6 +112,8 @@ export async function POST(req: NextRequest) {
     adjustmentDeduction: number;
     transportTotal: number;
     utilityDeduction: number;
+    socialSecurityDeduction: number;
+    withholdingTax: number;
     totalPay: number;
   }[];
 
@@ -120,7 +122,18 @@ export async function POST(req: NextRequest) {
     const [staffList, assignments, overrides] = await Promise.all([
       prisma.employee.findMany({
         where: { isActive: true, employeeType: "PART_TIME" },
-        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
+        select: {
+          id: true,
+          name: true,
+          employeeType: true,
+          salary: true,
+          roomId: true,
+          hireDate: true,
+          resignDate: true,
+          socialSecurityEnabled: true,
+          socialSecurityAmount: true,
+          withholdingTaxEnabled: true,
+        },
       }),
       prisma.weeklyShiftAssignment.findMany(),
       prisma.dailyShiftOverride.findMany({ where: { date: { gte: weekDates[0], lte: weekDates[6] } } }),
@@ -145,6 +158,9 @@ export async function POST(req: NextRequest) {
       roomId: s.roomId,
       hireDate: s.hireDate,
       resignDate: s.resignDate,
+      socialSecurityEnabled: s.socialSecurityEnabled,
+      socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+      withholdingTaxEnabled: s.withholdingTaxEnabled,
     }));
     const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
     lines = rows.map((r) => ({
@@ -166,6 +182,8 @@ export async function POST(req: NextRequest) {
       adjustmentDeduction: 0,
       transportTotal: 0,
       utilityDeduction: 0,
+      socialSecurityDeduction: r.socialSecurityDeduction,
+      withholdingTax: r.withholdingTax,
       totalPay: r.totalPay,
     }));
   } else {
@@ -177,7 +195,20 @@ export async function POST(req: NextRequest) {
       // PART_TIME never appears here — paid only via the dedicated PT weekly payroll.
       prisma.employee.findMany({
         where: { isActive: true, employeeType: { not: "PART_TIME" } },
-        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true, isDailyRate: true, dailyRateAmount: true },
+        select: {
+          id: true,
+          name: true,
+          employeeType: true,
+          salary: true,
+          roomId: true,
+          hireDate: true,
+          resignDate: true,
+          isDailyRate: true,
+          dailyRateAmount: true,
+          socialSecurityEnabled: true,
+          socialSecurityAmount: true,
+          withholdingTaxEnabled: true,
+        },
       }),
       prisma.weeklyShiftAssignment.findMany(),
       prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
@@ -220,6 +251,9 @@ export async function POST(req: NextRequest) {
       resignDate: s.resignDate,
       isDailyRate: s.isDailyRate,
       dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
+      socialSecurityEnabled: s.socialSecurityEnabled,
+      socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+      withholdingTaxEnabled: s.withholdingTaxEnabled,
     }));
 
     const rows = computeBranchPayrollRows({
@@ -253,6 +287,8 @@ export async function POST(req: NextRequest) {
       adjustmentDeduction: r.adjustmentDeduction,
       transportTotal: r.transportPay,
       utilityDeduction: r.utilityDeduction,
+      socialSecurityDeduction: r.socialSecurityDeduction,
+      withholdingTax: r.withholdingTax,
       totalPay: r.totalPay,
     }));
   }

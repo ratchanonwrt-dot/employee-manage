@@ -40,6 +40,8 @@ export async function GET(req: NextRequest) {
         rangeWorkDays: l.rangeWorkDays,
         halfDays: l.halfDays,
         basePay: Number(l.basePay),
+        socialSecurityDeduction: Number(l.socialSecurityDeduction),
+        withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),
       })),
     });
@@ -48,7 +50,18 @@ export async function GET(req: NextRequest) {
   const [staffList, assignments, overrides] = await Promise.all([
     prisma.employee.findMany({
       where: { isActive: true, employeeType: "PART_TIME" },
-      select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
+      select: {
+        id: true,
+        name: true,
+        employeeType: true,
+        salary: true,
+        roomId: true,
+        hireDate: true,
+        resignDate: true,
+        socialSecurityEnabled: true,
+        socialSecurityAmount: true,
+        withholdingTaxEnabled: true,
+      },
       orderBy: { name: "asc" },
     }),
     prisma.weeklyShiftAssignment.findMany(),
@@ -75,6 +88,9 @@ export async function GET(req: NextRequest) {
     roomId: s.roomId,
     hireDate: s.hireDate,
     resignDate: s.resignDate,
+    socialSecurityEnabled: s.socialSecurityEnabled,
+    socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+    withholdingTaxEnabled: s.withholdingTaxEnabled,
   }));
 
   const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });

@@ -22,6 +22,8 @@ interface PayrollRow {
   otherIncomeAmount: number;
   utilityDeduction: number;
   utilityBillEntered: boolean;
+  socialSecurityDeduction: number;
+  withholdingTax: number;
   totalPay: number;
 }
 
@@ -44,7 +46,7 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-type SortKey = "name" | "workDays" | "otHours" | "basePay" | "otPay" | "holidayPay" | "transport" | "otherIncome" | "utility" | "totalPay";
+type SortKey = "name" | "workDays" | "otHours" | "basePay" | "otPay" | "holidayPay" | "transport" | "otherIncome" | "utility" | "socialSecurity" | "withholdingTax" | "totalPay";
 
 function sortValue(r: PayrollRow, key: SortKey): number | string {
   switch (key) {
@@ -66,6 +68,10 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
       return r.otherIncomeAmount;
     case "utility":
       return r.utilityDeduction;
+    case "socialSecurity":
+      return r.socialSecurityDeduction;
+    case "withholdingTax":
+      return r.withholdingTax;
     case "totalPay":
       return r.totalPay;
   }
@@ -219,13 +225,15 @@ export default function FactoryPayrollPage() {
                 <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />
                 <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />
                 <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />
+                <SortableHeader label="ประกันสังคม" sortKeyFor="socialSecurity" className="px-3 py-3 text-right" />
+                <SortableHeader label="หัก 3%" sortKeyFor="withholdingTax" className="px-3 py-3 text-right" />
                 <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={13} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานโรงงาน
                   </td>
                 </tr>
@@ -261,6 +269,12 @@ export default function FactoryPayrollPage() {
                       {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                       {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
                     </td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      {r.socialSecurityDeduction > 0 ? <span className="text-red-600">-{r.socialSecurityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      {r.withholdingTax > 0 ? <span className="text-red-600">-{r.withholdingTax.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                    </td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
                 ))
@@ -269,7 +283,7 @@ export default function FactoryPayrollPage() {
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={10} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={12} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>
