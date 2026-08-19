@@ -103,6 +103,9 @@ export default function Nav({
     ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
   ];
   const approvalLinks = [
+    ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"]
+      ? [{ href: "/payroll/summary", label: "สรุปเงินเดือนรวม", icon: "🧮" }]
+      : []),
     ...(permissions["payroll.entryApproval.approve"] ? [{ href: "/approvals", label: "Approve ก่อนปิดรอบ", icon: "✅" }] : []),
     ...(permissions["employee.edit.employmentDates"] || permissions["factory.employee.edit.employmentDates"]
       ? [{ href: "/employment-dates", label: "เริ่มงาน/ลาออกไม่เต็มเดือน", icon: "📆" }]
