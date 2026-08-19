@@ -36,6 +36,12 @@ export async function GET(req: NextRequest) {
   const monthDates = datesOfMonth(month);
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
+  // Utility bill is a once-a-month charge — only deduct it when this query
+  // covers the second half of the month (16 onward), same as branch payroll
+  // deducting it only in Period 2. A "1-15"/"1-7" query never deducts it, so
+  // it isn't double-counted across two half-month payroll runs.
+  const sixteenth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 16));
+  const applyUtilityDeduction = rangeEnd >= sixteenth;
 
   const [employees, attendance, rooms, bills, adjustmentRows] = await Promise.all([
     prisma.factoryEmployee.findMany({
@@ -110,14 +116,16 @@ export async function GET(req: NextRequest) {
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
-    const room = e.roomId ? roomById.get(e.roomId) : null;
-    if (room && room.location === "OUTSIDE_FACTORY") {
-      const bill = billByRoomId.get(room.id);
-      const occupantCount = room.occupants.length;
-      if (bill && occupantCount > 0) {
-        utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
-      } else {
-        utilityBillEntered = false;
+    if (applyUtilityDeduction) {
+      const room = e.roomId ? roomById.get(e.roomId) : null;
+      if (room && room.location === "OUTSIDE_FACTORY") {
+        const bill = billByRoomId.get(room.id);
+        const occupantCount = room.occupants.length;
+        if (bill && occupantCount > 0) {
+          utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
+        } else {
+          utilityBillEntered = false;
+        }
       }
     }
 
