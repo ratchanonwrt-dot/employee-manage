@@ -160,8 +160,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
     const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
-      basePay + otPay,
+      netBeforeWithholding,
       { socialSecurityEnabled: e.socialSecurityEnabled, socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null, withholdingTaxEnabled: e.withholdingTaxEnabled },
       applyUtilityDeduction
     );

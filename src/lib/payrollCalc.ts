@@ -133,16 +133,19 @@ export interface PayrollStaffInput {
  * `applyOnceMonthlyDeductions` is the same gate the utility-bill deduction
  * already uses (branch Period 2 / factory second-half / the PT week containing
  * the month's last day), so it's never double-counted across two half-month runs.
- * Withholding tax is a flat 3% of that period's gross pay, computed every time
- * this is called regardless of the gate — real WHT is withheld on every payment,
- * not once a month. */
+ * Withholding tax is a flat 3% of NET income for that period — every addition
+ * (basePay/OT/Holiday Pay/transport/other income) minus ABSENCE/LEAVE/LATE/
+ * ADVANCE/OTHER_DEDUCTION ledger entries, but NOT utility or social security
+ * (those come out of what's left after WHT, not before) — computed every time
+ * this is called regardless of the once-a-month gate, since real WHT is
+ * withheld on every payment. */
 export function computeStatutoryDeductions(
-  gross: number,
+  netBeforeWithholding: number,
   staff: { socialSecurityEnabled?: boolean; socialSecurityAmount?: number | null; withholdingTaxEnabled?: boolean },
   applyOnceMonthlyDeductions: boolean
 ): { socialSecurityDeduction: number; withholdingTax: number } {
   const socialSecurityDeduction = staff.socialSecurityEnabled && applyOnceMonthlyDeductions ? (staff.socialSecurityAmount ?? 0) : 0;
-  const withholdingTax = staff.withholdingTaxEnabled ? Math.round(gross * 0.03 * 100) / 100 : 0;
+  const withholdingTax = staff.withholdingTaxEnabled ? Math.round(Math.max(0, netBeforeWithholding) * 0.03 * 100) / 100 : 0;
   return { socialSecurityDeduction, withholdingTax };
 }
 
@@ -316,7 +319,8 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
-    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(basePay + otPay, s, applyUtilityDeduction);
+    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(netBeforeWithholding, s, applyUtilityDeduction);
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
 
