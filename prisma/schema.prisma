@@ -230,12 +230,15 @@ model Employee {
   bankAccountName   String? // in case it differs from the employee's registered name
 
   // Statutory deductions — see src/lib/payrollCalc.ts computeStatutoryDeductions.
-  // socialSecurityAmount is a manager-typed baht figure (no formula, same
-  // philosophy as the adjustment ledger); withholding tax is a flat 3% of
-  // that period's gross pay when enabled.
-  socialSecurityEnabled Boolean  @default(false)
-  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
-  withholdingTaxEnabled Boolean  @default(false)
+  // Social security is two independent manager-typed baht figures (no formula,
+  // same philosophy as the adjustment ledger) — one deducted every time Period 1
+  // is paid, the other every time Period 2 is paid (HR splits the real monthly
+  // SSO contribution across the two pay periods however they choose). Withholding
+  // tax is a flat 3% of that period's net pay when enabled, every period.
+  socialSecurityEnabled        Boolean  @default(false)
+  socialSecurityAmountPeriod1  Decimal? @db.Decimal(10, 2)
+  socialSecurityAmountPeriod2  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled        Boolean  @default(false)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -422,9 +425,10 @@ model FactoryEmployee {
   notes        String?
 
   // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.
-  socialSecurityEnabled Boolean  @default(false)
-  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
-  withholdingTaxEnabled Boolean  @default(false)
+  socialSecurityEnabled        Boolean  @default(false)
+  socialSecurityAmountPeriod1  Decimal? @db.Decimal(10, 2)
+  socialSecurityAmountPeriod2  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled        Boolean  @default(false)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -701,9 +705,10 @@ model BackOfficeEmployee {
   bankAccountNumber String?
   bankAccountName   String?
 
-  socialSecurityEnabled Boolean  @default(false)
-  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
-  withholdingTaxEnabled Boolean  @default(false)
+  socialSecurityEnabled        Boolean  @default(false)
+  socialSecurityAmountPeriod1  Decimal? @db.Decimal(10, 2)
+  socialSecurityAmountPeriod2  Decimal? @db.Decimal(10, 2)
+  withholdingTaxEnabled        Boolean  @default(false)
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())

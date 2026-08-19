@@ -131,7 +131,8 @@ export async function POST(req: NextRequest) {
           hireDate: true,
           resignDate: true,
           socialSecurityEnabled: true,
-          socialSecurityAmount: true,
+          socialSecurityAmountPeriod1: true,
+          socialSecurityAmountPeriod2: true,
           withholdingTaxEnabled: true,
         },
       }),
@@ -159,7 +160,8 @@ export async function POST(req: NextRequest) {
       hireDate: s.hireDate,
       resignDate: s.resignDate,
       socialSecurityEnabled: s.socialSecurityEnabled,
-      socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+      socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
+      socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
       withholdingTaxEnabled: s.withholdingTaxEnabled,
     }));
     const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
@@ -206,7 +208,8 @@ export async function POST(req: NextRequest) {
           isDailyRate: true,
           dailyRateAmount: true,
           socialSecurityEnabled: true,
-          socialSecurityAmount: true,
+          socialSecurityAmountPeriod1: true,
+          socialSecurityAmountPeriod2: true,
           withholdingTaxEnabled: true,
         },
       }),
@@ -252,7 +255,8 @@ export async function POST(req: NextRequest) {
       isDailyRate: s.isDailyRate,
       dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
       socialSecurityEnabled: s.socialSecurityEnabled,
-      socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+      socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
+      socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
       withholdingTaxEnabled: s.withholdingTaxEnabled,
     }));
 

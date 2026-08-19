@@ -151,7 +151,8 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   hireDate: "employee.edit.employmentDates",
   resignDate: "employee.edit.employmentDates",
   socialSecurityEnabled: "employee.edit.socialSecurity",
-  socialSecurityAmount: "employee.edit.socialSecurity",
+  socialSecurityAmountPeriod1: "employee.edit.socialSecurity",
+  socialSecurityAmountPeriod2: "employee.edit.socialSecurity",
   withholdingTaxEnabled: "employee.edit.withholdingTax",
 };
 
@@ -185,7 +186,8 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   hireDate: "factory.employee.edit.employmentDates",
   resignDate: "factory.employee.edit.employmentDates",
   socialSecurityEnabled: "factory.employee.edit.socialSecurity",
-  socialSecurityAmount: "factory.employee.edit.socialSecurity",
+  socialSecurityAmountPeriod1: "factory.employee.edit.socialSecurity",
+  socialSecurityAmountPeriod2: "factory.employee.edit.socialSecurity",
   withholdingTaxEnabled: "factory.employee.edit.withholdingTax",
 };
 
@@ -203,7 +205,8 @@ export const BACKOFFICE_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   hireDate: "backoffice.employee.edit.employmentDates",
   resignDate: "backoffice.employee.edit.employmentDates",
   socialSecurityEnabled: "backoffice.employee.edit.socialSecurity",
-  socialSecurityAmount: "backoffice.employee.edit.socialSecurity",
+  socialSecurityAmountPeriod1: "backoffice.employee.edit.socialSecurity",
+  socialSecurityAmountPeriod2: "backoffice.employee.edit.socialSecurity",
   withholdingTaxEnabled: "backoffice.employee.edit.withholdingTax",
 };
 

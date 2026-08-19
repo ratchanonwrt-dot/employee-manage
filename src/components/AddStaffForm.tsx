@@ -27,7 +27,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
   const [isDailyRate, setIsDailyRate] = useState(false);
   const [dailyRateAmount, setDailyRateAmount] = useState("");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
-  const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
+  const [socialSecurityAmountPeriod1, setSocialSecurityAmountPeriod1] = useState("");
+  const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState("");
   const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(false);
   const [transportPerTrip, setTransportPerTrip] = useState("");
   const [minDaysOff, setMinDaysOff] = useState("4");
@@ -62,7 +63,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         isDailyRate: employeeType !== "PART_TIME" ? isDailyRate : undefined,
         dailyRateAmount: employeeType !== "PART_TIME" && isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : undefined,
         socialSecurityEnabled,
-        socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
+        socialSecurityAmountPeriod1: socialSecurityEnabled && socialSecurityAmountPeriod1 ? Number(socialSecurityAmountPeriod1) : undefined,
+        socialSecurityAmountPeriod2: socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : undefined,
         withholdingTaxEnabled,
         transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
@@ -86,7 +88,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
     setIsDailyRate(false);
     setDailyRateAmount("");
     setSocialSecurityEnabled(false);
-    setSocialSecurityAmount("");
+    setSocialSecurityAmountPeriod1("");
+    setSocialSecurityAmountPeriod2("");
     setWithholdingTaxEnabled(false);
     setTransportPerTrip("");
     setNotes("");
@@ -167,9 +170,20 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
           type="number"
           min={0}
           step="0.01"
-          placeholder="ยอดหักประกันสังคม (บาท)"
-          value={socialSecurityAmount}
-          onChange={(e) => setSocialSecurityAmount(e.target.value)}
+          placeholder="ยอดหักประกันสังคม งวด 1 (บาท)"
+          value={socialSecurityAmountPeriod1}
+          onChange={(e) => setSocialSecurityAmountPeriod1(e.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+      )}
+      {socialSecurityEnabled && (
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="ยอดหักประกันสังคม งวด 2 (บาท)"
+          value={socialSecurityAmountPeriod2}
+          onChange={(e) => setSocialSecurityAmountPeriod2(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
       )}

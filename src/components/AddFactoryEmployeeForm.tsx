@@ -31,7 +31,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
   const [position, setPosition] = useState<Position>("PACKING");
   const [salary, setSalary] = useState("");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
-  const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
+  const [socialSecurityAmountPeriod1, setSocialSecurityAmountPeriod1] = useState("");
+  const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState("");
   const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(false);
   const [otHourlyRate, setOtHourlyRate] = useState("");
   const [roomId, setRoomId] = useState("");
@@ -57,7 +58,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
         position: isCrepeTeam ? position : undefined,
         salary: salary ? Number(salary) : undefined,
         socialSecurityEnabled,
-        socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
+        socialSecurityAmountPeriod1: socialSecurityEnabled && socialSecurityAmountPeriod1 ? Number(socialSecurityAmountPeriod1) : undefined,
+        socialSecurityAmountPeriod2: socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : undefined,
         withholdingTaxEnabled,
         otHourlyRate: otHourlyRate ? Number(otHourlyRate) : undefined,
         roomId: roomId || undefined,
@@ -75,7 +77,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     setPhone("");
     setSalary("");
     setSocialSecurityEnabled(false);
-    setSocialSecurityAmount("");
+    setSocialSecurityAmountPeriod1("");
+    setSocialSecurityAmountPeriod2("");
     setWithholdingTaxEnabled(false);
     setOtHourlyRate("");
     setNotes("");
@@ -139,9 +142,20 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
           type="number"
           min={0}
           step="0.01"
-          placeholder="ยอดหักประกันสังคม (บาท)"
-          value={socialSecurityAmount}
-          onChange={(e) => setSocialSecurityAmount(e.target.value)}
+          placeholder="ยอดหักประกันสังคม งวด 1 (บาท)"
+          value={socialSecurityAmountPeriod1}
+          onChange={(e) => setSocialSecurityAmountPeriod1(e.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+      )}
+      {socialSecurityEnabled && (
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="ยอดหักประกันสังคม งวด 2 (บาท)"
+          value={socialSecurityAmountPeriod2}
+          onChange={(e) => setSocialSecurityAmountPeriod2(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
       )}

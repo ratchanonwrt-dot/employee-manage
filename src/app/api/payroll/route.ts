@@ -127,7 +127,8 @@ export async function GET(req: NextRequest) {
         isDailyRate: true,
         dailyRateAmount: true,
         socialSecurityEnabled: true,
-        socialSecurityAmount: true,
+        socialSecurityAmountPeriod1: true,
+        socialSecurityAmountPeriod2: true,
         withholdingTaxEnabled: true,
       },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
@@ -175,7 +176,8 @@ export async function GET(req: NextRequest) {
     isDailyRate: s.isDailyRate,
     dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
     socialSecurityEnabled: s.socialSecurityEnabled,
-    socialSecurityAmount: s.socialSecurityAmount != null ? Number(s.socialSecurityAmount) : null,
+    socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
+    socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
     withholdingTaxEnabled: s.withholdingTaxEnabled,
   }));
 

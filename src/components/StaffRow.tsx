@@ -31,7 +31,8 @@ interface Staff {
   isDailyRate: boolean;
   dailyRateAmount: number | null;
   socialSecurityEnabled: boolean;
-  socialSecurityAmount: number | null;
+  socialSecurityAmountPeriod1: number | null;
+  socialSecurityAmountPeriod2: number | null;
   withholdingTaxEnabled: boolean;
   transportPerTrip: number | null;
   minDaysOffPerMonth: number;
@@ -71,7 +72,8 @@ const changeFieldLabel: Record<string, string> = {
   isDailyRate: "รับเงินเป็นวัน (Daily Rate)",
   dailyRateAmount: "ค่าแรง/วัน (Daily Rate)",
   socialSecurityEnabled: "หักประกันสังคม",
-  socialSecurityAmount: "ยอดหักประกันสังคม",
+  socialSecurityAmountPeriod1: "ยอดหักประกันสังคม (งวด 1)",
+  socialSecurityAmountPeriod2: "ยอดหักประกันสังคม (งวด 2)",
   withholdingTaxEnabled: "หัก ณ ที่จ่าย 3%",
   transportPerTrip: "ค่ารถ/เที่ยว",
   minDaysOffPerMonth: "วันหยุดขั้นต่ำ/เดือน",
@@ -115,7 +117,8 @@ const FIELD_PERMISSION: Record<string, string> = {
   isDailyRate: "employee.edit.dailyRate",
   dailyRateAmount: "employee.edit.dailyRate",
   socialSecurityEnabled: "employee.edit.socialSecurity",
-  socialSecurityAmount: "employee.edit.socialSecurity",
+  socialSecurityAmountPeriod1: "employee.edit.socialSecurity",
+  socialSecurityAmountPeriod2: "employee.edit.socialSecurity",
   withholdingTaxEnabled: "employee.edit.withholdingTax",
   transportPerTrip: "employee.edit.transportPerTrip",
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
@@ -160,7 +163,8 @@ export default function StaffRow({
   const [isDailyRate, setIsDailyRate] = useState(staff.isDailyRate);
   const [dailyRateAmount, setDailyRateAmount] = useState(staff.dailyRateAmount != null ? String(staff.dailyRateAmount) : "");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(staff.socialSecurityEnabled);
-  const [socialSecurityAmount, setSocialSecurityAmount] = useState(staff.socialSecurityAmount != null ? String(staff.socialSecurityAmount) : "");
+  const [socialSecurityAmountPeriod1, setSocialSecurityAmountPeriod1] = useState(staff.socialSecurityAmountPeriod1 != null ? String(staff.socialSecurityAmountPeriod1) : "");
+  const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState(staff.socialSecurityAmountPeriod2 != null ? String(staff.socialSecurityAmountPeriod2) : "");
   const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(staff.withholdingTaxEnabled);
   const [transportPerTrip, setTransportPerTrip] = useState(staff.transportPerTrip != null ? String(staff.transportPerTrip) : "");
   const [minDaysOff, setMinDaysOff] = useState(String(staff.minDaysOffPerMonth));
@@ -212,7 +216,8 @@ export default function StaffRow({
     if (canEdit("isDailyRate")) body.isDailyRate = isDailyRate;
     if (canEdit("isDailyRate")) body.dailyRateAmount = isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
-    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod1 = socialSecurityEnabled && socialSecurityAmountPeriod1 ? Number(socialSecurityAmountPeriod1) : null;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod2 = socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : null;
     if (canEdit("withholdingTaxEnabled")) body.withholdingTaxEnabled = withholdingTaxEnabled;
     if (canEdit("transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
     if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
@@ -457,9 +462,20 @@ export default function StaffRow({
                   type="number"
                   min={0}
                   step="0.01"
-                  placeholder="ยอดหักประกันสังคม (บาท)"
-                  value={socialSecurityAmount}
-                  onChange={(e) => setSocialSecurityAmount(e.target.value)}
+                  placeholder="ยอดหักประกันสังคม งวด 1 (บาท)"
+                  value={socialSecurityAmountPeriod1}
+                  onChange={(e) => setSocialSecurityAmountPeriod1(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("socialSecurityEnabled") && socialSecurityEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ยอดหักประกันสังคม งวด 2 (บาท)"
+                  value={socialSecurityAmountPeriod2}
+                  onChange={(e) => setSocialSecurityAmountPeriod2(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
               )}

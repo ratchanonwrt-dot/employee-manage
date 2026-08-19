@@ -61,7 +61,8 @@ export async function GET(req: NextRequest) {
         hireDate: true,
         resignDate: true,
         socialSecurityEnabled: true,
-        socialSecurityAmount: true,
+        socialSecurityAmountPeriod1: true,
+        socialSecurityAmountPeriod2: true,
         withholdingTaxEnabled: true,
       },
       orderBy: [{ position: "asc" }, { name: "asc" }],
@@ -163,8 +164,13 @@ export async function GET(req: NextRequest) {
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
     const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
       netBeforeWithholding,
-      { socialSecurityEnabled: e.socialSecurityEnabled, socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null, withholdingTaxEnabled: e.withholdingTaxEnabled },
-      applyUtilityDeduction
+      {
+        socialSecurityEnabled: e.socialSecurityEnabled,
+        socialSecurityAmountPeriod1: e.socialSecurityAmountPeriod1 != null ? Number(e.socialSecurityAmountPeriod1) : null,
+        socialSecurityAmountPeriod2: e.socialSecurityAmountPeriod2 != null ? Number(e.socialSecurityAmountPeriod2) : null,
+        withholdingTaxEnabled: e.withholdingTaxEnabled,
+      },
+      isSecondHalf
     );
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;

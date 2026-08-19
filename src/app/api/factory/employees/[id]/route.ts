@@ -16,7 +16,8 @@ const schema = z.object({
   position: z.enum(["PACKING", "MACHINE", "STOCK", "RECIPE", "OFFICER"]).nullable().optional(),
   salary: z.number().min(0).nullable().optional(),
   socialSecurityEnabled: z.boolean().optional(),
-  socialSecurityAmount: z.number().min(0).nullable().optional(),
+  socialSecurityAmountPeriod1: z.number().min(0).nullable().optional(),
+  socialSecurityAmountPeriod2: z.number().min(0).nullable().optional(),
   withholdingTaxEnabled: z.boolean().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
   roomId: z.string().nullable().optional(),
@@ -47,7 +48,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.position !== undefined && canEdit("position")) data.position = parsed.data.position;
   if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
   if (parsed.data.socialSecurityEnabled !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityEnabled = parsed.data.socialSecurityEnabled;
-  if (parsed.data.socialSecurityAmount !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmount = parsed.data.socialSecurityAmount;
+  if (parsed.data.socialSecurityAmountPeriod1 !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmountPeriod1 = parsed.data.socialSecurityAmountPeriod1;
+  if (parsed.data.socialSecurityAmountPeriod2 !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmountPeriod2 = parsed.data.socialSecurityAmountPeriod2;
   if (parsed.data.withholdingTaxEnabled !== undefined && canEdit("withholdingTaxEnabled")) data.withholdingTaxEnabled = parsed.data.withholdingTaxEnabled;
   if (parsed.data.otHourlyRate !== undefined && canEdit("otHourlyRate")) data.otHourlyRate = parsed.data.otHourlyRate;
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;

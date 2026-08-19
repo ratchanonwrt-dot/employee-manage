@@ -21,7 +21,8 @@ const schema = z.object({
   isDailyRate: z.boolean().optional(),
   dailyRateAmount: z.number().min(0).nullable().optional(),
   socialSecurityEnabled: z.boolean().optional(),
-  socialSecurityAmount: z.number().min(0).nullable().optional(),
+  socialSecurityAmountPeriod1: z.number().min(0).nullable().optional(),
+  socialSecurityAmountPeriod2: z.number().min(0).nullable().optional(),
   withholdingTaxEnabled: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
@@ -63,7 +64,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.isDailyRate !== undefined && canEdit("dailyRate")) data.isDailyRate = parsed.data.isDailyRate;
   if (parsed.data.dailyRateAmount !== undefined && canEdit("dailyRate")) data.dailyRateAmount = parsed.data.dailyRateAmount;
   if (parsed.data.socialSecurityEnabled !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityEnabled = parsed.data.socialSecurityEnabled;
-  if (parsed.data.socialSecurityAmount !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmount = parsed.data.socialSecurityAmount;
+  if (parsed.data.socialSecurityAmountPeriod1 !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmountPeriod1 = parsed.data.socialSecurityAmountPeriod1;
+  if (parsed.data.socialSecurityAmountPeriod2 !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmountPeriod2 = parsed.data.socialSecurityAmountPeriod2;
   if (parsed.data.withholdingTaxEnabled !== undefined && canEdit("withholdingTaxEnabled")) data.withholdingTaxEnabled = parsed.data.withholdingTaxEnabled;
   if (parsed.data.transportPerTrip !== undefined && canEdit("transportPerTrip")) data.transportPerTrip = parsed.data.transportPerTrip;
   if (parsed.data.minDaysOffPerMonth !== undefined && canEdit("minDaysOffPerMonth")) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;

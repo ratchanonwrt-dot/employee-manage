@@ -125,26 +125,31 @@ export interface PayrollStaffInput {
   dailyRateAmount?: number | null;
   // Statutory deductions — see computeStatutoryDeductions below.
   socialSecurityEnabled?: boolean;
-  socialSecurityAmount?: number | null;
+  socialSecurityAmountPeriod1?: number | null;
+  socialSecurityAmountPeriod2?: number | null;
   withholdingTaxEnabled?: boolean;
 }
 
-/** Social security is a manager-typed flat baht amount, charged once a month —
- * `applyOnceMonthlyDeductions` is the same gate the utility-bill deduction
- * already uses (branch Period 2 / factory second-half / the PT week containing
- * the month's last day), so it's never double-counted across two half-month runs.
- * Withholding tax is a flat 3% of NET income for that period — every addition
- * (basePay/OT/Holiday Pay/transport/other income) minus ABSENCE/LEAVE/LATE/
- * ADVANCE/OTHER_DEDUCTION ledger entries, but NOT utility or social security
- * (those come out of what's left after WHT, not before) — computed every time
- * this is called regardless of the once-a-month gate, since real WHT is
- * withheld on every payment. */
+/** Social security is two independent manager-typed flat baht amounts — one
+ * deducted every time Period 1 is paid, the other every time Period 2 is paid
+ * (HR splits the real monthly SSO contribution across the two pay periods
+ * however they choose; neither is derived from the other). `isSecondHalf`
+ * picks which of the two applies — the same boolean the utility-bill deduction
+ * already uses to tell branch Period 2 / factory second-half apart from
+ * Period 1 / first-half. Withholding tax is a flat 3% of NET income for that
+ * period — every addition (basePay/OT/Holiday Pay/transport/other income)
+ * minus ABSENCE/LEAVE/LATE/ADVANCE/OTHER_DEDUCTION ledger entries, but NOT
+ * utility or social security (those come out of what's left after WHT, not
+ * before) — computed every time this is called, since real WHT is withheld
+ * on every payment. */
 export function computeStatutoryDeductions(
   netBeforeWithholding: number,
-  staff: { socialSecurityEnabled?: boolean; socialSecurityAmount?: number | null; withholdingTaxEnabled?: boolean },
-  applyOnceMonthlyDeductions: boolean
+  staff: { socialSecurityEnabled?: boolean; socialSecurityAmountPeriod1?: number | null; socialSecurityAmountPeriod2?: number | null; withholdingTaxEnabled?: boolean },
+  isSecondHalf: boolean
 ): { socialSecurityDeduction: number; withholdingTax: number } {
-  const socialSecurityDeduction = staff.socialSecurityEnabled && applyOnceMonthlyDeductions ? (staff.socialSecurityAmount ?? 0) : 0;
+  const socialSecurityDeduction = staff.socialSecurityEnabled
+    ? (isSecondHalf ? staff.socialSecurityAmountPeriod2 : staff.socialSecurityAmountPeriod1) ?? 0
+    : 0;
   const withholdingTax = staff.withholdingTaxEnabled ? Math.round(Math.max(0, netBeforeWithholding) * 0.03 * 100) / 100 : 0;
   return { socialSecurityDeduction, withholdingTax };
 }
@@ -409,8 +414,14 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     }
     const fullDays = rangeWorkDays - halfDays - specialDays;
     const basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
+    // PT has no Period 1/2 concept (paid weekly) — unlike branch/factory, social
+    // security here is the FULL monthly amount (both fields summed), deducted
+    // once in whichever week contains the month's last day. WHT ignores the
+    // isSecondHalf param entirely, so passing `false` here is harmless.
     const containsMonthEnd = weekDates.some(isLastDayOfMonth);
-    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(basePay, s, containsMonthEnd);
+    const { withholdingTax } = computeStatutoryDeductions(basePay, s, false);
+    const socialSecurityDeduction =
+      s.socialSecurityEnabled && containsMonthEnd ? (s.socialSecurityAmountPeriod1 ?? 0) + (s.socialSecurityAmountPeriod2 ?? 0) : 0;
     const totalPay = basePay - socialSecurityDeduction - withholdingTax;
     return {
       id: s.id,
