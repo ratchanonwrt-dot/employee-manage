@@ -77,10 +77,11 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
   }
 }
 
+type Period = "period1" | "period2";
+
 export default function FactoryPayrollPage() {
   const [month, setMonth] = useState(currentMonth());
-  const [startDay, setStartDay] = useState(1);
-  const [endDay, setEndDay] = useState(7);
+  const [period, setPeriod] = useState<Period>("period1");
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -88,12 +89,14 @@ export default function FactoryPayrollPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const totalMonthDays = daysInMonth(month);
+  const startDay = period === "period1" ? 1 : 16;
+  const endDay = period === "period1" ? 15 : totalMonthDays;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     const start = `${month}-${pad(startDay)}`;
-    const end = `${month}-${pad(Math.min(endDay, totalMonthDays))}`;
+    const end = `${month}-${pad(endDay)}`;
     const res = await fetch(`/api/factory/payroll?start=${start}&end=${end}`);
     const data = await res.json();
     if (res.ok) {
@@ -103,16 +106,11 @@ export default function FactoryPayrollPage() {
       setRows([]);
     }
     setLoading(false);
-  }, [month, startDay, endDay, totalMonthDays]);
+  }, [month, startDay, endDay]);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  function preset(s: number, e: number) {
-    setStartDay(s);
-    setEndDay(e);
-  }
 
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
 
@@ -150,7 +148,7 @@ export default function FactoryPayrollPage() {
         ทุกคนคิดว่าทำงานเต็มเดือนเป็นค่าเริ่มต้น หารเต็มเดือน 30 วันเสมอ — ถ้ามีใครลาออก/พึ่งเข้างานไม่เต็มเดือน ให้ไปกรอกที่หน้า &quot;เริ่มงาน/ลาออกไม่เต็มเดือน&quot;
         ถ้าหยุดเกินวันหยุดปกติ/เบิกเงินล่วงหน้า ให้บันทึกที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; ระบบจะหักให้อัตโนมัติในงวดที่ตรงกับวันที่บันทึก (งวด 1-15 จ่าย 20 นี้เลย)
         <br />
-        <span className="text-brand-600">OT และค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน) จ่าย/หักรวมครั้งเดียวตอนงวดสิ้นเดือน (16 เป็นต้นไป) เท่านั้น</span> — งวด 1-15/1-7 จะไม่มียอด OT หรือยอดหักค่าน้ำค่าไฟ
+        <span className="text-brand-600">OT, ค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน) และประกันสังคม จ่าย/หักรวมครั้งเดียวเฉพาะงวดที่ 2 (16-สิ้นเดือน) เท่านั้น</span> — งวดที่ 1 (1-15) จะไม่มียอด OT/ค่าน้ำค่าไฟ/ประกันสังคม
         <br />
         <span className="text-emerald-600">ค่าทำงานวันหยุดจ่ายทุกงวดตามวันที่บันทึก ไม่รอสิ้นเดือนเหมือน OT</span>
         <br />
@@ -167,42 +165,12 @@ export default function FactoryPayrollPage() {
         />
 
         <div className="flex gap-1">
-          <button onClick={() => preset(1, 7)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === 7 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
-            1-7
+          <button onClick={() => setPeriod("period1")} className={clsx("rounded-full px-4 py-2 text-sm font-bold", period === "period1" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+            งวดที่ 1 (1-15) จ่าย 20
           </button>
-          <button onClick={() => preset(1, 15)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === 15 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
-            1-15
+          <button onClick={() => setPeriod("period2")} className={clsx("rounded-full px-4 py-2 text-sm font-bold", period === "period2" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
+            งวดที่ 2 (16-สิ้นเดือน) จ่าย 5 เดือนถัดไป
           </button>
-          <button onClick={() => preset(16, 30)} className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 16 && endDay === 30 ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}>
-            16-30
-          </button>
-          <button
-            onClick={() => preset(1, totalMonthDays)}
-            className={clsx("rounded-full px-3 py-1 text-xs font-bold", startDay === 1 && endDay === totalMonthDays ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600")}
-          >
-            เต็มเดือน
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1 text-sm">
-          <span className="font-medium text-gray-500">กำหนดเอง:</span>
-          <input
-            type="number"
-            min={1}
-            max={totalMonthDays}
-            value={startDay}
-            onChange={(e) => setStartDay(Number(e.target.value))}
-            className="w-14 rounded border border-gray-300 px-1 py-1 text-center text-sm font-bold"
-          />
-          <span>-</span>
-          <input
-            type="number"
-            min={1}
-            max={totalMonthDays}
-            value={endDay}
-            onChange={(e) => setEndDay(Number(e.target.value))}
-            className="w-14 rounded border border-gray-300 px-1 py-1 text-center text-sm font-bold"
-          />
         </div>
       </div>
 

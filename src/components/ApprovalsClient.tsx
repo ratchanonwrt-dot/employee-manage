@@ -226,7 +226,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                         <span className="font-bold text-green-600">ไม่หักเงิน</span>
                       ) : (
                         <>
-                          {e.type === "OT" || e.type === "HOLIDAY" ? "+" : "-"}
+                          {ADDITIVE_TYPES.has(e.type) ? "+" : "-"}
                           {e.amount.toLocaleString()} บาท
                         </>
                       )}
