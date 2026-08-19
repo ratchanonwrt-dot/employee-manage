@@ -13,6 +13,7 @@ interface PayrollRow {
   monthlyWorkDays: number;
   rangeWorkDays: number;
   rangeOffDays: number;
+  paidCalendarDays: number;
   otHours: number;
   basePay: number;
   otPay: number;
@@ -47,7 +48,7 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
     case "name":
       return r.name;
     case "workDays":
-      return r.rangeWorkDays;
+      return r.paidCalendarDays;
     case "otHours":
       return r.otHours;
     case "basePay":
@@ -130,7 +131,10 @@ export default function FactoryPayrollPage() {
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เงินเดือนพนักงานโรงงาน</h1>
-      <p className="mb-4 text-sm text-gray-500">หารตามวันทำงานจริง + OT ตามชั่วโมง × อัตรา/คน − ค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน)</p>
+      <p className="mb-4 text-sm text-gray-500">
+        ทุกคนคิดว่าทำงานเต็มเดือนเป็นค่าเริ่มต้น หารเต็มเดือน 30 วันเสมอ — ถ้ามีใครลาออก/พึ่งเข้างานไม่เต็มเดือน ให้ไปกรอกที่หน้า &quot;เริ่มงาน/ลาออกไม่เต็มเดือน&quot;
+        ถ้าหยุดเกินวันหยุดปกติให้บันทึก ขาด/ลา ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; ระบบจะหักให้อัตโนมัติ + OT ตามชั่วโมง × อัตรา/คน − ค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน)
+      </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">เดือน</label>
@@ -192,7 +196,7 @@ export default function FactoryPayrollPage() {
               <tr>
                 <SortableHeader label="ชื่อ" sortKeyFor="name" className="px-4 py-3" />
                 <th className="px-3 py-3">ตำแหน่ง</th>
-                <SortableHeader label="ทำงาน (ช่วง/เดือน)" sortKeyFor="workDays" className="px-3 py-3 text-center" />
+                <SortableHeader label="จ่ายตามวัน (/30)" sortKeyFor="workDays" className="px-3 py-3 text-center" />
                 <SortableHeader label="OT (ชม.)" sortKeyFor="otHours" className="px-3 py-3 text-center" />
                 <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
                 <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />
@@ -219,7 +223,13 @@ export default function FactoryPayrollPage() {
                       )}
                     </td>
                     <td className="px-3 py-2 text-center font-bold text-gray-700">
-                      {r.rangeWorkDays}/{r.monthlyWorkDays}
+                      {r.paidCalendarDays}/30
+                      <span
+                        className="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-500"
+                        title="วันที่บันทึกเวลาทำงานจริง (ข้อมูลอ้างอิง ไม่ใช้คิดเงิน)"
+                      >
+                        ตามบันทึก {r.rangeWorkDays}/{r.monthlyWorkDays}
+                      </span>
                     </td>
                     <td className="px-3 py-2 text-center">
                       {r.otHours > 0 ? <span className="rounded-full bg-purple-100 px-2 py-0.5 font-bold text-purple-700">{r.otHours}</span> : <span className="text-gray-300">0</span>}

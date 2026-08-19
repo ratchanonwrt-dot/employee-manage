@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, withinEmployment } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -63,6 +63,8 @@ export async function GET(req: NextRequest) {
   const rows = employees.map((e) => {
     const records = attendanceByEmployee.get(e.id) ?? [];
 
+    // Informational only (shown to HR as "logged X of Y days in Aug"); basePay
+    // no longer depends on daily attendance being marked at all — see below.
     let monthlyWorkDays = 0;
     for (const r of records) {
       if (r.status === "WORKING") monthlyWorkDays++;
@@ -90,8 +92,21 @@ export async function GET(req: NextRequest) {
     const otDays = adj?.otCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
 
+    // Everyone is assumed employed the full month by default — basePay is
+    // calendar days actually employed in this range (clipped by hireDate/
+    // resignDate) over a flat 30-day month, same as branch payroll. Nobody
+    // needs to mark daily attendance just to get paid; ABSENCE/LEAVE entries
+    // on the adjustment ledger are how a manager docks pay for time off
+    // beyond the normal allowance.
+    let paidCalendarDays = 0;
+    for (const d of monthDates) {
+      if (d < rangeStart || d > rangeEnd) continue;
+      if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
+      paidCalendarDays++;
+    }
+
     const salary = e.salary != null ? Number(e.salary) : 0;
-    const basePay = monthlyWorkDays > 0 ? salary * (rangeWorkDays / monthlyWorkDays) : 0;
+    const basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -116,6 +131,7 @@ export async function GET(req: NextRequest) {
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
+      paidCalendarDays,
       leaveDays,
       otHours: otHoursInRange,
       otDays,
