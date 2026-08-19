@@ -24,6 +24,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
   const [canWorkAlone, setCanWorkAlone] = useState(false);
   const [hasOwnVehicle, setHasOwnVehicle] = useState(false);
   const [salary, setSalary] = useState("");
+  const [isDailyRate, setIsDailyRate] = useState(false);
+  const [dailyRateAmount, setDailyRateAmount] = useState("");
   const [transportPerTrip, setTransportPerTrip] = useState("");
   const [minDaysOff, setMinDaysOff] = useState("4");
   const [notes, setNotes] = useState("");
@@ -54,6 +56,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         canWorkAlone,
         hasOwnVehicle,
         salary: salary ? Number(salary) : undefined,
+        isDailyRate: employeeType !== "PART_TIME" ? isDailyRate : undefined,
+        dailyRateAmount: employeeType !== "PART_TIME" && isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : undefined,
         transportPerTrip: transportPerTrip ? Number(transportPerTrip) : undefined,
         minDaysOffPerMonth: minDaysOff ? Number(minDaysOff) : undefined,
         notes: notes || undefined,
@@ -73,6 +77,8 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
     setName("");
     setPhone("");
     setSalary("");
+    setIsDailyRate(false);
+    setDailyRateAmount("");
     setTransportPerTrip("");
     setNotes("");
     setAllowedBranches([]);
@@ -110,6 +116,25 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
       />
       <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      {employeeType !== "PART_TIME" && (
+        <>
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            <input type="checkbox" checked={isDailyRate} onChange={(e) => setIsDailyRate(e.target.checked)} />
+            รับเงินเป็นวัน (Daily Rate)
+          </label>
+          {isDailyRate && (
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder="ค่าแรง/วัน (บาท)"
+              value={dailyRateAmount}
+              onChange={(e) => setDailyRateAmount(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            />
+          )}
+        </>
+      )}
       <div>
         <label className="mb-1 block text-xs font-bold text-gray-500" title="วันหยุดขั้นต่ำ/เดือน (กฎหมายแรงงาน)">
           วันหยุดขั้นต่ำ/เดือน

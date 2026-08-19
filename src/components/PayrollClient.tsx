@@ -27,7 +27,7 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-export default function PayrollClient({ canClose, canEditTransportAdvance }: { canClose: boolean; canEditTransportAdvance: boolean }) {
+export default function PayrollClient({ canClose }: { canClose: boolean }) {
   const [mode, setMode] = useState<Mode>("period1");
   const [month, setMonth] = useState(currentMonth());
   const [startDay, setStartDay] = useState(1);
@@ -37,13 +37,8 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
   const [closedByName, setClosedByName] = useState<string | null>(null);
-  const [transportAdvanceMonth, setTransportAdvanceMonth] = useState<string | null>(null);
   const [confirmations, setConfirmations] = useState<{ rows: BranchConfirmationRow[]; allConfirmed: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
-  // Separate from `loading`: only gates the very first render. Keeping the
-  // table mounted across a background refresh (e.g. after adding a transport
-  // advance entry) avoids remounting PayrollResultsTable, which would reset
-  // its expanded-row state right after the user just interacted with it.
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +60,6 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
       setPayrollRunId(data.payrollRunId ?? null);
       setClosedAt(data.closedAt ?? null);
       setClosedByName(data.closedByName ?? null);
-      setTransportAdvanceMonth(data.transportAdvanceMonth ?? null);
     } else {
       setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
       setRows([]);
@@ -195,24 +189,13 @@ export default function PayrollClient({ canClose, canEditTransportAdvance }: { c
         </div>
       )}
 
-      {mode === "period2" && transportAdvanceMonth && (
-        <p className="mb-1 text-xs font-medium text-teal-700">
-          คอลัมน์ &quot;ค่ารถ&quot; ด้านล่างคือค่ารถล่วงหน้าสำหรับเดือน {transportAdvanceMonth} (ประมาณจากตารางเวรประจำปัจจุบัน ไม่ใช่ค่ารถจริงของช่วง 16-สิ้นเดือนนี้)
-        </p>
-      )}
-      {mode !== "custom" && (
-        <p className="mb-3 text-xs font-medium text-gray-500">
-          ถ้าค่ารถจริงที่พนักงานทำงานมากกว่าที่จ่ายล่วงหน้าไปแล้ว ระบบจะบวกส่วนที่ขาดเข้าคอลัมน์ &quot;ค่ารถ&quot; ให้อัตโนมัติ — กด &quot;รายละเอียด&quot; ที่แถวพนักงาน (หอ/สลับได้) เพื่อดูหรือบันทึกว่าจ่ายล่วงหน้าไปแล้วเท่าไหร่
-        </p>
-      )}
+      <p className="mb-3 text-xs font-medium text-gray-500">
+        คอลัมน์ &quot;ค่ารถ&quot; และ &quot;อื่นๆ&quot; คือยอดที่บันทึกไว้ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; (ค่ารถเบิกล่วงหน้า/เบิกคืน, เงินได้อื่นๆ) — บวกเข้าตามงวดที่ตรงกับวันที่บันทึก ไม่มีการคำนวณอัตโนมัติจากตารางเวรอีกต่อไป
+      </p>
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
-      {!initialized ? (
-        <p className="text-gray-400">กำลังโหลด...</p>
-      ) : (
-        <PayrollResultsTable rows={rows} mode="branch" canEditTransportAdvance={canEditTransportAdvance} onRefresh={load} />
-      )}
+      {!initialized ? <p className="text-gray-400">กำลังโหลด...</p> : <PayrollResultsTable rows={rows} mode="branch" />}
     </div>
   );
 }

@@ -18,6 +18,8 @@ interface PayrollRow {
   basePay: number;
   otPay: number;
   holidayPay: number;
+  transportPay: number;
+  otherIncomeAmount: number;
   utilityDeduction: number;
   utilityBillEntered: boolean;
   totalPay: number;
@@ -42,7 +44,7 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-type SortKey = "name" | "workDays" | "otHours" | "basePay" | "otPay" | "holidayPay" | "utility" | "totalPay";
+type SortKey = "name" | "workDays" | "otHours" | "basePay" | "otPay" | "holidayPay" | "transport" | "otherIncome" | "utility" | "totalPay";
 
 function sortValue(r: PayrollRow, key: SortKey): number | string {
   switch (key) {
@@ -58,6 +60,10 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
       return r.otPay;
     case "holidayPay":
       return r.holidayPay;
+    case "transport":
+      return r.transportPay;
+    case "otherIncome":
+      return r.otherIncomeAmount;
     case "utility":
       return r.utilityDeduction;
     case "totalPay":
@@ -141,6 +147,8 @@ export default function FactoryPayrollPage() {
         <span className="text-brand-600">OT และค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน) จ่าย/หักรวมครั้งเดียวตอนงวดสิ้นเดือน (16 เป็นต้นไป) เท่านั้น</span> — งวด 1-15/1-7 จะไม่มียอด OT หรือยอดหักค่าน้ำค่าไฟ
         <br />
         <span className="text-emerald-600">ค่าทำงานวันหยุดจ่ายทุกงวดตามวันที่บันทึก ไม่รอสิ้นเดือนเหมือน OT</span>
+        <br />
+        ค่ารถเบิกล่วงหน้า/เบิกคืน และเงินได้อื่นๆ บันทึกได้ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; เช่นกัน — บวกเข้าตามงวดที่ตรงกับวันที่บันทึก
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -208,6 +216,8 @@ export default function FactoryPayrollPage() {
                 <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
                 <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />
                 <SortableHeader label="ค่าวันหยุด" sortKeyFor="holidayPay" className="px-3 py-3 text-right" />
+                <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />
+                <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />
                 <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />
                 <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
               </tr>
@@ -215,7 +225,7 @@ export default function FactoryPayrollPage() {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={11} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานโรงงาน
                   </td>
                 </tr>
@@ -245,6 +255,8 @@ export default function FactoryPayrollPage() {
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     <td className="px-3 py-2 text-right font-medium text-purple-700">{r.otPay > 0 ? `${r.otPay.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-emerald-700">{r.holidayPay > 0 ? `${r.holidayPay.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium text-emerald-700">{r.transportPay > 0 ? `${r.transportPay.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium text-emerald-700">{r.otherIncomeAmount > 0 ? `${r.otherIncomeAmount.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium">
                       {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                       {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
@@ -257,7 +269,7 @@ export default function FactoryPayrollPage() {
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={8} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={10} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

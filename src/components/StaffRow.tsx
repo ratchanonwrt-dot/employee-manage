@@ -28,6 +28,8 @@ interface Staff {
   canWorkAlone: boolean;
   hasOwnVehicle: boolean;
   salary: number | null;
+  isDailyRate: boolean;
+  dailyRateAmount: number | null;
   transportPerTrip: number | null;
   minDaysOffPerMonth: number;
   notes: string | null;
@@ -63,6 +65,8 @@ const changeFieldLabel: Record<string, string> = {
   canWorkAlone: "ยืนคนเดียวได้",
   hasOwnVehicle: "มีรถส่วนตัว",
   salary: "เงินเดือน/ค่าแรง",
+  isDailyRate: "รับเงินเป็นวัน (Daily Rate)",
+  dailyRateAmount: "ค่าแรง/วัน (Daily Rate)",
   transportPerTrip: "ค่ารถ/เที่ยว",
   minDaysOffPerMonth: "วันหยุดขั้นต่ำ/เดือน",
   notes: "หมายเหตุ",
@@ -102,6 +106,8 @@ const FIELD_PERMISSION: Record<string, string> = {
   canWorkAlone: "employee.edit.canWorkAlone",
   hasOwnVehicle: "employee.edit.hasOwnVehicle",
   salary: "employee.edit.salary",
+  isDailyRate: "employee.edit.dailyRate",
+  dailyRateAmount: "employee.edit.dailyRate",
   transportPerTrip: "employee.edit.transportPerTrip",
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
   notes: "employee.edit.notes",
@@ -142,6 +148,8 @@ export default function StaffRow({
   const [canWorkAlone, setCanWorkAlone] = useState(staff.canWorkAlone);
   const [hasOwnVehicle, setHasOwnVehicle] = useState(staff.hasOwnVehicle);
   const [salary, setSalary] = useState(staff.salary != null ? String(staff.salary) : "");
+  const [isDailyRate, setIsDailyRate] = useState(staff.isDailyRate);
+  const [dailyRateAmount, setDailyRateAmount] = useState(staff.dailyRateAmount != null ? String(staff.dailyRateAmount) : "");
   const [transportPerTrip, setTransportPerTrip] = useState(staff.transportPerTrip != null ? String(staff.transportPerTrip) : "");
   const [minDaysOff, setMinDaysOff] = useState(String(staff.minDaysOffPerMonth));
   const [notes, setNotes] = useState(staff.notes ?? "");
@@ -189,6 +197,8 @@ export default function StaffRow({
     if (canEdit("canWorkAlone")) body.canWorkAlone = canWorkAlone;
     if (canEdit("hasOwnVehicle")) body.hasOwnVehicle = hasOwnVehicle;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    if (canEdit("isDailyRate")) body.isDailyRate = isDailyRate;
+    if (canEdit("isDailyRate")) body.dailyRateAmount = isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null;
     if (canEdit("transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
     if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
     if (canEdit("notes")) body.notes = notes || null;
@@ -278,7 +288,11 @@ export default function StaffRow({
           <span className={`rounded-full px-2 py-1 text-xs font-medium ${typeBadgeClass[staff.employeeType]}`}>{typeLabel[staff.employeeType]}</span>
         </td>
         <td className="px-4 py-2 text-gray-500">
-          {staff.salary != null ? `${Number(staff.salary).toLocaleString()}${staff.employeeType === "PART_TIME" ? "/วัน" : "/ด."}` : "-"}
+          {staff.isDailyRate && staff.dailyRateAmount != null
+            ? `${Number(staff.dailyRateAmount).toLocaleString()}/วัน (Daily Rate)`
+            : staff.salary != null
+              ? `${Number(staff.salary).toLocaleString()}${staff.employeeType === "PART_TIME" ? "/วัน" : "/ด."}`
+              : "-"}
         </td>
         <td className="px-4 py-2 text-gray-500">{staff.transportPerTrip != null ? `${Number(staff.transportPerTrip).toLocaleString()}` : "-"}</td>
         <td className="whitespace-nowrap px-4 py-2">
@@ -399,6 +413,23 @@ export default function StaffRow({
               )}
               {canEdit("transportPerTrip") && (
                 <input type="number" min={0} step="0.01" placeholder="ค่ารถ/เที่ยว (บาท)" value={transportPerTrip} onChange={(e) => setTransportPerTrip(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("isDailyRate") && employeeType !== "PART_TIME" && (
+                <label className="flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={isDailyRate} onChange={(e) => setIsDailyRate(e.target.checked)} />
+                  รับเงินเป็นวัน (Daily Rate)
+                </label>
+              )}
+              {canEdit("isDailyRate") && employeeType !== "PART_TIME" && isDailyRate && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ค่าแรง/วัน (บาท)"
+                  value={dailyRateAmount}
+                  onChange={(e) => setDailyRateAmount(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
               )}
               {canEdit("minDaysOffPerMonth") && (
                 <div>

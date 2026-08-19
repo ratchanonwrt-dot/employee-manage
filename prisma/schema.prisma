@@ -157,7 +157,6 @@ model UserAccount {
   factoryAttendanceRecorded  FactoryDailyAttendance[]   @relation("FactoryAttendanceRecordedBy")
   payrollRunsClosed          PayrollRun[]               @relation("PayrollRunClosedBy")
   branchPeriodConfirmations  BranchPeriodConfirmation[] @relation("BranchPeriodConfirmedBy")
-  transportAdvancesRecorded  TransportAdvancePayment[]  @relation("TransportAdvanceRecordedBy")
   branchPayrollAdjustmentsRecorded  BranchPayrollAdjustment[]  @relation("BranchPayrollAdjustmentRecordedBy")
   factoryPayrollAdjustmentsRecorded FactoryPayrollAdjustment[] @relation("FactoryPayrollAdjustmentRecordedBy")
   overridesApproved                 DailyShiftOverride[]       @relation("OverrideApprovedBy")
@@ -208,6 +207,12 @@ model Employee {
   // Monthly salary for ROTATING/FIXED staff; day/shift rate for PART_TIME staff
   // (see api/payroll — the two employee types are paid on different bases).
   salary             Decimal?     @db.Decimal(10, 2)
+  // A ROTATING/FIXED employee who is nonetheless paid per day actually worked
+  // instead of the usual flat salary/30 proration — dailyRateAmount is a
+  // manually-typed rate (never derived from salary) used only when this is
+  // true; basePay then follows PART_TIME's day-counting instead.
+  isDailyRate        Boolean      @default(false)
+  dailyRateAmount    Decimal?     @db.Decimal(10, 2)
   // Optional partial-month markers for payroll proration: a day outside
   // [hireDate, resignDate] never counts toward a pay period's worked days,
   // even if the weekly pattern says WORKING — see payrollCalc.ts withinEmployment.
@@ -242,7 +247,6 @@ model Employee {
   allowedBranches   EmployeeAllowedBranch[]
   changeLogs        EmployeeChangeLog[]
   payrollRunLines   PayrollRunLine[]
-  transportAdvancePayments TransportAdvancePayment[]
   headOfRooms       StaffRoom[] @relation("StaffRoomHead")
   payrollAdjustments BranchPayrollAdjustment[]
 
@@ -547,7 +551,6 @@ model PayrollRun {
   periodStart DateTime          @db.Date
   periodEnd   DateTime          @db.Date
   payDate     DateTime          @db.Date
-  transportAdvanceMonth String? // "YYYY-MM"; only set on BRANCH_PERIOD_2 runs
   otRate      Decimal           @db.Decimal(10, 2) // snapshot of OT_RATE_PER_DAY at close time
   note        String?
 
@@ -585,8 +588,9 @@ model PayrollRunLine {
   basePay          Decimal @db.Decimal(10, 2)
   otPay            Decimal @db.Decimal(10, 2)
   holidayPay       Decimal @default(0) @db.Decimal(10, 2) // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
-  adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
-  transportTotal   Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only: next-month advance; else 0
+  otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // sum of OTHER_INCOME adjustment amounts in range
+  adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
+  transportTotal   Decimal @db.Decimal(10, 2) // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range (manual ledger entries, not auto-calculated)
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
   totalPay         Decimal @db.Decimal(10, 2)
 
@@ -613,29 +617,6 @@ model BranchPeriodConfirmation {
   @@map("branch_period_confirmations")
 }
 
-// Manual record of a transport advance already paid to a ROTATING employee,
-// covering a specific date range. Auto-created whenever a BRANCH_PERIOD_2 run
-// closes (one row per employee, covering the whole upcoming month that was
-// advanced), and also enterable by hand for advances paid outside the system
-// (e.g. before this feature existed, or an ad hoc cash advance). This is what
-// lets payroll reconcile "actual transport cost for a period" against "what
-// was already advanced" so only the shortfall gets added to pay.
-model TransportAdvancePayment {
-  id               String      @id @default(cuid())
-  employeeId       String
-  employee         Employee    @relation(fields: [employeeId], references: [id])
-  amount           Decimal     @db.Decimal(10, 2)
-  coverStart       DateTime    @db.Date
-  coverEnd         DateTime    @db.Date
-  note             String?
-  recordedByUserId String
-  recordedByUser   UserAccount @relation("TransportAdvanceRecordedBy", fields: [recordedByUserId], references: [id])
-  createdAt        DateTime    @default(now())
-
-  @@index([employeeId])
-  @@map("transport_advance_payments")
-}
-
 // ---------- Payroll adjustments (OT / ขาด / ลา / มาสาย) ----------
 // A standalone, always-additive manual entry a Manager records against one
 // employee on one date — kept separate from (and never altering) the
@@ -647,12 +628,16 @@ model TransportAdvancePayment {
 // this is an appendable ledger, not an upsert-by-day record like the two
 // models above.
 enum PayrollAdjustmentType {
-  OT      // เพิ่มเงินเดือน — จ่ายรวมเฉพาะงวดสิ้นเดือน (งวด 2) เท่านั้น ไม่ว่าจะบันทึกวันไหนในเดือน
-  ABSENCE // ขาดงาน — หักเงินเดือน
-  LEAVE   // ลา — หักเงินเดือน (พิมพ์ 0 ได้ถ้าลาแบบไม่หัก)
-  LATE    // มาสาย — หักเงินเดือน
-  ADVANCE // เบิกล่วงหน้า — หักเงินเดือนงวดที่ไวสุดหลังวันที่เบิก
-  HOLIDAY // ค่าทำงานวันหยุด — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือนเหมือน OT)
+  OT                // เพิ่มเงินเดือน — จ่ายรวมเฉพาะงวดสิ้นเดือน (งวด 2) เท่านั้น ไม่ว่าจะบันทึกวันไหนในเดือน
+  ABSENCE           // ขาดงาน — หักเงินเดือน
+  LEAVE             // ลา — หักเงินเดือน (พิมพ์ 0 ได้ถ้าลาแบบไม่หัก)
+  LATE              // มาสาย — หักเงินเดือน
+  ADVANCE           // เบิกล่วงหน้า — หักเงินเดือนงวดที่ไวสุดหลังวันที่เบิก
+  HOLIDAY           // ค่าทำงานวันหยุด — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือนเหมือน OT)
+  TRANSPORT_ADVANCE // ค่ารถเบิกล่วงหน้า — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือน)
+  TRANSPORT_REPAY   // ค่ารถเบิกคืน — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือน)
+  OTHER_INCOME      // เงินได้อื่นๆ — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก
+  OTHER_DEDUCTION   // รายหักอื่นๆ — หักเงินเดือน
 }
 
 model BranchPayrollAdjustment {

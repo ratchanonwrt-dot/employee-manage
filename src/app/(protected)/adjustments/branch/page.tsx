@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY";
+type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY" | "OTHER_INCOME" | "OTHER_DEDUCTION";
 
 interface Employee {
   id: string;
@@ -21,7 +21,18 @@ interface Entry {
   createdAt: string;
 }
 
-const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย", ADVANCE: "เบิกล่วงหน้า", HOLIDAY: "ค่าทำงานวันหยุด" };
+const TYPE_LABEL: Record<AdjustmentType, string> = {
+  OT: "OT",
+  ABSENCE: "ขาดงาน",
+  LEAVE: "ลา",
+  LATE: "มาสาย",
+  ADVANCE: "เบิกล่วงหน้า",
+  HOLIDAY: "ค่าทำงานวันหยุด",
+  TRANSPORT_ADVANCE: "ค่ารถเบิกล่วงหน้า",
+  TRANSPORT_REPAY: "ค่ารถเบิกคืน",
+  OTHER_INCOME: "เงินได้อื่นๆ",
+  OTHER_DEDUCTION: "หักอื่นๆ",
+};
 const TYPE_BADGE: Record<AdjustmentType, string> = {
   OT: "bg-purple-100 text-purple-700",
   ABSENCE: "bg-red-100 text-red-700",
@@ -29,7 +40,13 @@ const TYPE_BADGE: Record<AdjustmentType, string> = {
   LATE: "bg-orange-100 text-orange-700",
   ADVANCE: "bg-amber-100 text-amber-700",
   HOLIDAY: "bg-emerald-100 text-emerald-700",
+  TRANSPORT_ADVANCE: "bg-teal-100 text-teal-700",
+  TRANSPORT_REPAY: "bg-teal-100 text-teal-700",
+  OTHER_INCOME: "bg-emerald-100 text-emerald-700",
+  OTHER_DEDUCTION: "bg-red-100 text-red-700",
 };
+
+const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME"]);
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -150,6 +167,10 @@ export default function BranchAdjustmentsPage() {
               <option value="LATE">มาสาย (หักเงินเดือน)</option>
               <option value="ADVANCE">เบิกล่วงหน้า (หักเงินเดือน)</option>
               <option value="HOLIDAY">ค่าทำงานวันหยุด (บวกเงินเดือน)</option>
+              <option value="TRANSPORT_ADVANCE">ค่ารถเบิกล่วงหน้า (บวกเงินเดือน)</option>
+              <option value="TRANSPORT_REPAY">ค่ารถเบิกคืน (บวกเงินเดือน)</option>
+              <option value="OTHER_INCOME">เงินได้อื่นๆ (บวกเงินเดือน)</option>
+              <option value="OTHER_DEDUCTION">หักอื่นๆ (หักเงินเดือน)</option>
             </select>
           </div>
           {type === "LEAVE" && (
@@ -232,8 +253,8 @@ export default function BranchAdjustmentsPage() {
                       {e.type === "LEAVE" && e.amount === 0 ? (
                         <span className="text-green-600">ไม่หักเงิน</span>
                       ) : (
-                        <span className={e.type === "OT" || e.type === "HOLIDAY" ? "text-purple-700" : "text-red-600"}>
-                          {e.type === "OT" || e.type === "HOLIDAY" ? "+" : "-"}
+                        <span className={ADDITIVE_TYPES.has(e.type) ? "text-purple-700" : "text-red-600"}>
+                          {ADDITIVE_TYPES.has(e.type) ? "+" : "-"}
                           {e.amount.toLocaleString()} ฿
                         </span>
                       )}

@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import TransportAdvancePanel from "@/components/TransportAdvancePanel";
+import { useState } from "react";
 
 export interface PayrollDisplayRow {
   id: string;
@@ -19,11 +18,9 @@ export interface PayrollDisplayRow {
   basePay: number;
   otPay?: number;
   holidayPay?: number;
+  transportPay?: number;
+  otherIncomeAmount?: number;
   adjustmentDeduction?: number;
-  transportTotal?: number;
-  transportActual?: number;
-  transportAlreadyAdvanced?: number;
-  transportShortfall?: number;
   utilityDeduction?: number;
   utilityBillEntered?: boolean;
   totalPay: number;
@@ -31,7 +28,7 @@ export interface PayrollDisplayRow {
 
 const typeShort: Record<string, string> = { ROTATING: "1", FIXED: "2", PART_TIME: "PT" };
 
-type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "holidayPay" | "deduction" | "transport" | "utility" | "totalPay";
+type SortKey = "name" | "salary" | "workDays" | "otDays" | "basePay" | "otPay" | "holidayPay" | "transport" | "otherIncome" | "deduction" | "utility" | "totalPay";
 
 function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
   switch (key) {
@@ -49,10 +46,12 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
       return r.otPay ?? 0;
     case "holidayPay":
       return r.holidayPay ?? 0;
+    case "transport":
+      return r.transportPay ?? 0;
+    case "otherIncome":
+      return r.otherIncomeAmount ?? 0;
     case "deduction":
       return r.adjustmentDeduction ?? 0;
-    case "transport":
-      return r.transportTotal ?? 0;
     case "utility":
       return r.utilityDeduction ?? 0;
     case "totalPay":
@@ -60,22 +59,11 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
   }
 }
 
-export default function PayrollResultsTable({
-  rows,
-  mode,
-  canEditTransportAdvance = false,
-  onRefresh,
-}: {
-  rows: PayrollDisplayRow[];
-  mode: "branch" | "pt";
-  canEditTransportAdvance?: boolean;
-  onRefresh?: () => void;
-}) {
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDisplayRow[]; mode: "branch" | "pt" }) {
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
-  const colCount = mode === "branch" ? 12 : 6;
+  const colCount = mode === "branch" ? 13 : 6;
 
   const sortedRows = [...rows].sort((a, b) => {
     const va = sortValue(a, sortKey);
@@ -117,8 +105,9 @@ export default function PayrollResultsTable({
             <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
             {mode === "branch" && <SortableHeader label="OT พิเศษ" sortKeyFor="otPay" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่าวันหยุด" sortKeyFor="holidayPay" className="px-3 py-3 text-right" />}
-            {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />}
             <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
           </tr>
@@ -132,12 +121,8 @@ export default function PayrollResultsTable({
             </tr>
           ) : (
             sortedRows.map((r) => {
-              const showTransportDetail = mode === "branch" && r.employeeType === "ROTATING";
-              const shortfall = r.transportShortfall ?? 0;
-              const isExpanded = expandedId === r.id;
               return (
-                <Fragment key={r.id}>
-                  <tr className="border-t border-gray-100">
+                <tr key={r.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
                     {mode === "branch" && (
                       <td className="px-3 py-2">
@@ -188,26 +173,14 @@ export default function PayrollResultsTable({
                       <td className="px-3 py-2 text-right font-medium text-emerald-700">{(r.holidayPay ?? 0) > 0 ? `${r.holidayPay!.toLocaleString()} ฿` : "-"}</td>
                     )}
                     {mode === "branch" && (
-                      <td className="px-3 py-2 text-right font-medium">
-                        {(r.adjustmentDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.adjustmentDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
-                      </td>
+                      <td className="px-3 py-2 text-right font-medium text-emerald-700">{(r.transportPay ?? 0) > 0 ? `${r.transportPay!.toLocaleString()} ฿` : "-"}</td>
                     )}
                     {mode === "branch" && (
-                      <td className="px-3 py-2 text-right">
-                        <div className="font-medium text-gray-700">{(r.transportTotal ?? 0) > 0 ? `${r.transportTotal!.toLocaleString()} ฿` : "-"}</div>
-                        {showTransportDetail && (
-                          <div className="mt-0.5 flex items-center justify-end gap-1">
-                            {shortfall > 0 && (
-                              <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">ขาด +{shortfall.toLocaleString()}</span>
-                            )}
-                            <button
-                              onClick={() => setExpandedId(isExpanded ? null : r.id)}
-                              className="text-[11px] font-bold text-brand-600 underline hover:text-brand-700"
-                            >
-                              {isExpanded ? "ซ่อน" : "รายละเอียด"}
-                            </button>
-                          </div>
-                        )}
+                      <td className="px-3 py-2 text-right font-medium text-emerald-700">{(r.otherIncomeAmount ?? 0) > 0 ? `${r.otherIncomeAmount!.toLocaleString()} ฿` : "-"}</td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium">
+                        {(r.adjustmentDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.adjustmentDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                       </td>
                     )}
                     {mode === "branch" && (
@@ -218,21 +191,6 @@ export default function PayrollResultsTable({
                     )}
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
-                  {isExpanded && showTransportDetail && (
-                    <tr className="border-t border-gray-100 bg-gray-50">
-                      <td colSpan={colCount} className="px-4 py-3">
-                        <TransportAdvancePanel
-                          employeeId={r.id}
-                          canEdit={canEditTransportAdvance}
-                          actual={r.transportActual ?? 0}
-                          alreadyAdvanced={r.transportAlreadyAdvanced ?? 0}
-                          shortfall={shortfall}
-                          onRefresh={() => onRefresh?.()}
-                        />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
               );
             })
           )}

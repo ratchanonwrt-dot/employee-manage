@@ -4,14 +4,11 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, OT_RATE_PER_DAY } from "@/lib/shiftCoverage";
 import {
   computeBranchPayrollRows,
-  estimateTransportAdvance,
-  nextMonthStr,
   buildAdjustmentMap,
   selectAdjustmentRowsForPeriod,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
-  type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
@@ -83,7 +80,6 @@ export async function GET(req: NextRequest) {
         payrollRunId: existingRun.id,
         closedAt: existingRun.closedAt,
         closedByName: existingRun.closedByUser.name,
-        transportAdvanceMonth: existingRun.transportAdvanceMonth,
         rows: existingRun.lines.map((l) => ({
           id: l.employeeId,
           name: l.employeeName,
@@ -99,11 +95,9 @@ export async function GET(req: NextRequest) {
           basePay: Number(l.basePay),
           otPay: Number(l.otPay),
           holidayPay: Number(l.holidayPay),
+          transportPay: Number(l.transportTotal),
+          otherIncomeAmount: Number(l.otherIncomeAmount),
           adjustmentDeduction: Number(l.adjustmentDeduction),
-          transportTotal: Number(l.transportTotal),
-          transportActual: 0,
-          transportAlreadyAdvanced: 0,
-          transportShortfall: 0,
           utilityDeduction: Number(l.utilityDeduction),
           utilityBillEntered: true,
           totalPay: Number(l.totalPay),
@@ -116,19 +110,17 @@ export async function GET(req: NextRequest) {
   const first = monthDates[0];
   const last = monthDates[monthDates.length - 1];
 
-  const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
+  const [staffList, assignments, overrides, rooms, utilityBills, adjustmentRows] = await Promise.all([
     // PART_TIME never appears here — paid only via the dedicated PT weekly payroll.
     prisma.employee.findMany({
       where: { isActive: true, employeeType: { not: "PART_TIME" } },
-      select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
+      select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true, isDailyRate: true, dailyRateAmount: true },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
-    prisma.branch.findMany({ where: { isActive: true } }),
     prisma.weeklyShiftAssignment.findMany(),
     prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
     prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
     prisma.staffRoomUtilityBill.findMany({ where: { month } }),
-    prisma.transportAdvancePayment.findMany(),
     // Whole month — OT only pays out in BRANCH_PERIOD_2 regardless of which
     // half of the month it was recorded in, so this can't be range-scoped
     // to just this period; selectAdjustmentRowsForPeriod below sorts it out.
@@ -155,7 +147,6 @@ export async function GET(req: NextRequest) {
     monthEnd: last,
   });
   const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
-  const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
   const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
   const staffInputs = staffList.map((s) => ({
@@ -166,31 +157,9 @@ export async function GET(req: NextRequest) {
     roomId: s.roomId,
     hireDate: s.hireDate,
     resignDate: s.resignDate,
+    isDailyRate: s.isDailyRate,
+    dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
   }));
-
-  const advancePayments: AdvancePaymentMap = new Map();
-  for (const p of advancePaymentRows) {
-    const list = advancePayments.get(p.employeeId) ?? [];
-    list.push({ amount: Number(p.amount), coverStart: p.coverStart, coverEnd: p.coverEnd });
-    advancePayments.set(p.employeeId, list);
-  }
-
-  let transportAdvanceMonth: string | null = null;
-  const transportMode =
-    periodType === "BRANCH_PERIOD_1"
-      ? ({ kind: "zero" } as const)
-      : periodType === "BRANCH_PERIOD_2"
-        ? (() => {
-            transportAdvanceMonth = nextMonthStr(month);
-            const amounts = estimateTransportAdvance({
-              targetMonthDates: datesOfMonth(transportAdvanceMonth),
-              staffList: staffInputs,
-              weeklyByStaff,
-              branchById,
-            });
-            return { kind: "advance", amounts } as const;
-          })()
-        : ({ kind: "actual" } as const);
 
   const rows = computeBranchPayrollRows({
     monthDates,
@@ -202,11 +171,8 @@ export async function GET(req: NextRequest) {
     adjustments,
     roomById,
     billByRoomId,
-    branchById,
-    advancePayments,
-    transportMode,
     applyUtilityDeduction: periodType === "BRANCH_PERIOD_2" || periodType === null,
   });
 
-  return NextResponse.json({ start: startStr, end: endStr, otRate: OT_RATE_PER_DAY, periodType, closed: false, transportAdvanceMonth, rows });
+  return NextResponse.json({ start: startStr, end: endStr, otRate: OT_RATE_PER_DAY, periodType, closed: false, rows });
 }

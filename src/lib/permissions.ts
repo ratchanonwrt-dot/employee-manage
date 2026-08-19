@@ -40,6 +40,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "employee" },
   { key: "employee.edit.socialSecurity", label: "แก้ไขยอดหักประกันสังคม", category: "employee" },
   { key: "employee.edit.withholdingTax", label: "แก้ไขสถานะหักภาษี ณ ที่จ่าย 3%", category: "employee" },
+  { key: "employee.edit.dailyRate", label: "แก้ไขสถานะ/ยอดรับเงินเป็นวัน (Daily Rate)", category: "employee" },
 
   // สาขา
   { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
@@ -122,7 +123,6 @@ export const PERMISSIONS: PermissionDef[] = [
   // การจ่ายเงินเดือน
   { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },
   { key: "payroll.period.close", label: "ปิดรอบจ่ายเงินเดือน + Export (ล็อกยอดถาวร)", category: "payroll" },
-  { key: "payroll.transportAdvance.edit", label: "บันทึก/ลบ ค่ารถล่วงหน้าที่จ่ายไปแล้ว", category: "payroll" },
   { key: "payroll.entryApproval.approve", label: "Approve ตารางเข้าเวร/OT/ขาด/ลา/สาย รายรายการ", category: "payroll" },
 ];
 
@@ -138,6 +138,7 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   canWorkAlone: "employee.edit.canWorkAlone",
   hasOwnVehicle: "employee.edit.hasOwnVehicle",
   salary: "employee.edit.salary",
+  dailyRate: "employee.edit.dailyRate",
   transportPerTrip: "employee.edit.transportPerTrip",
   minDaysOffPerMonth: "employee.edit.minDaysOffPerMonth",
   notes: "employee.edit.notes",

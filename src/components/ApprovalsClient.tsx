@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 
 type Kind = "schedule" | "branch-adjustments" | "factory-adjustments";
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY";
+type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY" | "OTHER_INCOME" | "OTHER_DEDUCTION";
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 
 interface ScheduleEntry {
@@ -41,7 +41,19 @@ const TABS: { key: Kind; label: string }[] = [
 ];
 
 const STATUS_LABEL: Record<ShiftStatus, string> = { WORKING: "ทำงาน", OFF: "หยุด", AVAILABLE: "ว่าง", NOT_SCHEDULED: "ไม่เข้ากะ" };
-const TYPE_LABEL: Record<AdjustmentType, string> = { OT: "OT", ABSENCE: "ขาดงาน", LEAVE: "ลา", LATE: "มาสาย", ADVANCE: "เบิกล่วงหน้า", HOLIDAY: "ค่าทำงานวันหยุด" };
+const TYPE_LABEL: Record<AdjustmentType, string> = {
+  OT: "OT",
+  ABSENCE: "ขาดงาน",
+  LEAVE: "ลา",
+  LATE: "มาสาย",
+  ADVANCE: "เบิกล่วงหน้า",
+  HOLIDAY: "ค่าทำงานวันหยุด",
+  TRANSPORT_ADVANCE: "ค่ารถเบิกล่วงหน้า",
+  TRANSPORT_REPAY: "ค่ารถเบิกคืน",
+  OTHER_INCOME: "เงินได้อื่นๆ",
+  OTHER_DEDUCTION: "หักอื่นๆ",
+};
+const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME"]);
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -207,7 +219,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                     <td className="px-4 py-2 text-gray-600">{e.date}</td>
                     <td className="px-4 py-2 font-bold text-gray-800">{e.employeeName}</td>
                     <td className="px-4 py-2">
-                      <span className={clsx("rounded-full px-2 py-0.5 text-xs font-bold", e.type === "OT" || e.type === "HOLIDAY" ? "bg-purple-100 text-purple-700" : "bg-red-100 text-red-700")}>
+                      <span className={clsx("rounded-full px-2 py-0.5 text-xs font-bold", ADDITIVE_TYPES.has(e.type) ? "bg-purple-100 text-purple-700" : "bg-red-100 text-red-700")}>
                         {TYPE_LABEL[e.type]}
                       </span>{" "}
                       {e.type === "LEAVE" && e.amount === 0 ? (

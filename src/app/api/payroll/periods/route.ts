@@ -6,15 +6,12 @@ import { datesOfWeek, datesOfMonth, OT_RATE_PER_DAY, dateKey } from "@/lib/shift
 import {
   computeBranchPayrollRows,
   computePtWeeklyPayrollRows,
-  estimateTransportAdvance,
   derivePeriodDates,
-  nextMonthStr,
   buildAdjustmentMap,
   selectAdjustmentRowsForPeriod,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
-  type AdvancePaymentMap,
 } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
 
@@ -111,17 +108,12 @@ export async function POST(req: NextRequest) {
     basePay: number;
     otPay: number;
     holidayPay: number;
+    otherIncomeAmount: number;
     adjustmentDeduction: number;
     transportTotal: number;
     utilityDeduction: number;
     totalPay: number;
   }[];
-  let transportAdvanceMonth: string | null = null;
-  // Set only for BRANCH_PERIOD_2 — used after the transaction commits to
-  // auto-record "we advanced this much for next month" per employee, so a
-  // future period can reconcile actual attendance against it without HR
-  // having to re-enter what the system already calculated.
-  let nextMonthAdvanceAmounts: Map<string, number> | null = null;
 
   if (periodType === "PART_TIME_WEEKLY") {
     const weekDates = datesOfWeek(dateKey(periodStart));
@@ -170,6 +162,7 @@ export async function POST(req: NextRequest) {
       basePay: r.basePay,
       otPay: 0,
       holidayPay: 0,
+      otherIncomeAmount: 0,
       adjustmentDeduction: 0,
       transportTotal: 0,
       utilityDeduction: 0,
@@ -180,18 +173,16 @@ export async function POST(req: NextRequest) {
     const monthDates = datesOfMonth(month);
     const first = monthDates[0];
     const last = monthDates[monthDates.length - 1];
-    const [staffList, branches, assignments, overrides, rooms, utilityBills, advancePaymentRows, adjustmentRows] = await Promise.all([
+    const [staffList, assignments, overrides, rooms, utilityBills, adjustmentRows] = await Promise.all([
       // PART_TIME never appears here — paid only via the dedicated PT weekly payroll.
       prisma.employee.findMany({
         where: { isActive: true, employeeType: { not: "PART_TIME" } },
-        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true },
+        select: { id: true, name: true, employeeType: true, salary: true, roomId: true, hireDate: true, resignDate: true, isDailyRate: true, dailyRateAmount: true },
       }),
-      prisma.branch.findMany({ where: { isActive: true } }),
       prisma.weeklyShiftAssignment.findMany(),
       prisma.dailyShiftOverride.findMany({ where: { date: { gte: first, lte: last } } }),
       prisma.staffRoom.findMany({ include: { occupants: { where: { isActive: true }, select: { id: true } } } }),
       prisma.staffRoomUtilityBill.findMany({ where: { month } }),
-      prisma.transportAdvancePayment.findMany(),
       // Whole month — OT only pays out in BRANCH_PERIOD_2 regardless of which
       // half of the month it was recorded in; selectAdjustmentRowsForPeriod
       // below sorts out what actually counts for this specific period.
@@ -217,7 +208,6 @@ export async function POST(req: NextRequest) {
       monthEnd: last,
     });
     const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
-    const branchById = new Map(branches.map((b) => [b.id, { id: b.id, transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null }]));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
     const staffInputs = staffList.map((s) => ({
@@ -228,24 +218,9 @@ export async function POST(req: NextRequest) {
       roomId: s.roomId,
       hireDate: s.hireDate,
       resignDate: s.resignDate,
+      isDailyRate: s.isDailyRate,
+      dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
     }));
-
-    const advancePayments: AdvancePaymentMap = new Map();
-    for (const p of advancePaymentRows) {
-      const list = advancePayments.get(p.employeeId) ?? [];
-      list.push({ amount: Number(p.amount), coverStart: p.coverStart, coverEnd: p.coverEnd });
-      advancePayments.set(p.employeeId, list);
-    }
-
-    const transportMode =
-      periodType === "BRANCH_PERIOD_1"
-        ? ({ kind: "zero" } as const)
-        : (() => {
-            transportAdvanceMonth = nextMonthStr(month);
-            const amounts = estimateTransportAdvance({ targetMonthDates: datesOfMonth(transportAdvanceMonth), staffList: staffInputs, weeklyByStaff, branchById });
-            nextMonthAdvanceAmounts = amounts;
-            return { kind: "advance", amounts } as const;
-          })();
 
     const rows = computeBranchPayrollRows({
       monthDates,
@@ -257,9 +232,6 @@ export async function POST(req: NextRequest) {
       adjustments,
       roomById,
       billByRoomId,
-      branchById,
-      advancePayments,
-      transportMode,
       applyUtilityDeduction: periodType === "BRANCH_PERIOD_2",
     });
     lines = rows.map((r) => ({
@@ -277,8 +249,9 @@ export async function POST(req: NextRequest) {
       basePay: r.basePay,
       otPay: r.otPay,
       holidayPay: r.holidayPay,
+      otherIncomeAmount: r.otherIncomeAmount,
       adjustmentDeduction: r.adjustmentDeduction,
-      transportTotal: r.transportTotal,
+      transportTotal: r.transportPay,
       utilityDeduction: r.utilityDeduction,
       totalPay: r.totalPay,
     }));
@@ -292,7 +265,6 @@ export async function POST(req: NextRequest) {
           periodStart,
           periodEnd,
           payDate,
-          transportAdvanceMonth,
           otRate: OT_RATE_PER_DAY,
           closedByUserId: staff.accountId,
           note,
@@ -301,23 +273,6 @@ export async function POST(req: NextRequest) {
       await tx.payrollRunLine.createMany({
         data: lines.map((l) => ({ ...l, payrollRunId: created.id })),
       });
-      if (nextMonthAdvanceAmounts && transportAdvanceMonth) {
-        const advanceMonthDates = datesOfMonth(transportAdvanceMonth);
-        const coverStart = advanceMonthDates[0];
-        const coverEnd = advanceMonthDates[advanceMonthDates.length - 1];
-        for (const [employeeId, amount] of nextMonthAdvanceAmounts) {
-          await tx.transportAdvancePayment.create({
-            data: {
-              employeeId,
-              amount,
-              coverStart,
-              coverEnd,
-              note: `สร้างอัตโนมัติจากปิดรอบงวด 2 (ค่ารถล่วงหน้าเดือน ${transportAdvanceMonth})`,
-              recordedByUserId: staff.accountId,
-            },
-          });
-        }
-      }
       return created;
     });
     return NextResponse.json({ ok: true, payrollRunId: run.id });

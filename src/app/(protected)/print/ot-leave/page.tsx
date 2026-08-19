@@ -20,6 +20,10 @@ const TITLE: Record<PayrollAdjustmentType, string> = {
   LATE: "ใบมาสาย",
   ADVANCE: "ใบเบิกเงินล่วงหน้า",
   HOLIDAY: "ใบค่าทำงานวันหยุด",
+  TRANSPORT_ADVANCE: "ใบค่ารถเบิกล่วงหน้า",
+  TRANSPORT_REPAY: "ใบค่ารถเบิกคืน",
+  OTHER_INCOME: "ใบเงินได้อื่นๆ",
+  OTHER_DEDUCTION: "ใบหักอื่นๆ",
 };
 
 const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
@@ -29,6 +33,10 @@ const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
   LATE: "ยอดหัก (หักเงินเดือน)",
   ADVANCE: "ยอดเบิก (หักเงินเดือน)",
   HOLIDAY: "ยอดค่าทำงานวันหยุด (บวกเงินเดือน)",
+  TRANSPORT_ADVANCE: "ยอดค่ารถเบิกล่วงหน้า (บวกเงินเดือน)",
+  TRANSPORT_REPAY: "ยอดค่ารถเบิกคืน (บวกเงินเดือน)",
+  OTHER_INCOME: "ยอดเงินได้อื่นๆ (บวกเงินเดือน)",
+  OTHER_DEDUCTION: "ยอดหัก (หักเงินเดือน)",
 };
 
 const POSITION_LABEL: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };

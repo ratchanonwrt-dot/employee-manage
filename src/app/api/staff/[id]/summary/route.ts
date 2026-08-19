@@ -57,7 +57,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const otPay = adj?.otAmount ?? 0;
     const holidayDays = adj?.holidayCount ?? 0;
     const holidayPay = adj?.holidayAmount ?? 0;
+    const transportLedgerPay = adj?.transportPay ?? 0; // manual TRANSPORT_ADVANCE/TRANSPORT_REPAY ledger entries
+    const otherIncomeAmount = adj?.otherIncomeAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
+    // Informational live estimate from the destination branch's transportPerTrip,
+    // independent of (and in addition to) the manual ledger entries above.
     let transportTotal = 0;
 
     for (const d of dates) {
@@ -78,7 +82,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     }
 
     const basePay = employee.employeeType === "PART_TIME" ? salary * workDays : salary; // full month = full salary
-    const totalPay = basePay + otPay + holidayPay + transportTotal - adjustmentDeduction;
+    const totalPay = basePay + otPay + holidayPay + transportTotal + transportLedgerPay + otherIncomeAmount - adjustmentDeduction;
 
     return {
       month,

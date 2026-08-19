@@ -150,6 +150,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
                   staff={{
                     ...s,
                     salary: s.salary != null ? Number(s.salary) : null,
+                    dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
                     transportPerTrip: s.transportPerTrip != null ? Number(s.transportPerTrip) : null,
                     allowedBranchIds: s.allowedBranches.map((p) => p.branchId),
                   }}

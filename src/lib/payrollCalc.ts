@@ -20,16 +20,27 @@ export const STANDARD_MONTH_DAYS = 30;
 export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdjustmentType; amount: number }[]): AdjustmentMap {
   const map: AdjustmentMap = new Map();
   for (const r of rows) {
-    const totals = map.get(r.employeeId) ?? { otAmount: 0, holidayAmount: 0, deductionAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
-    if (r.type === "OT") {
-      totals.otAmount += r.amount;
-      totals.otCount += 1;
-    } else if (r.type === "HOLIDAY") {
-      totals.holidayAmount += r.amount;
-      totals.holidayCount += 1;
-    } else {
-      totals.deductionAmount += r.amount;
-      if (r.type === "LEAVE") totals.leaveCount += 1;
+    const totals =
+      map.get(r.employeeId) ?? { otAmount: 0, holidayAmount: 0, transportPay: 0, otherIncomeAmount: 0, deductionAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
+    switch (r.type) {
+      case "OT":
+        totals.otAmount += r.amount;
+        totals.otCount += 1;
+        break;
+      case "HOLIDAY":
+        totals.holidayAmount += r.amount;
+        totals.holidayCount += 1;
+        break;
+      case "TRANSPORT_ADVANCE":
+      case "TRANSPORT_REPAY":
+        totals.transportPay += r.amount;
+        break;
+      case "OTHER_INCOME":
+        totals.otherIncomeAmount += r.amount;
+        break;
+      default: // ABSENCE, LEAVE, LATE, ADVANCE, OTHER_DEDUCTION
+        totals.deductionAmount += r.amount;
+        if (r.type === "LEAVE") totals.leaveCount += 1;
     }
     map.set(r.employeeId, totals);
   }
@@ -38,8 +49,9 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
 
 /** OT only ever pays out in the end-of-month period (BRANCH_PERIOD_2) — an OT
  * entry recorded earlier in the month waits until then, and BRANCH_PERIOD_1
- * never pays OT at all. Every other adjustment type (ABSENCE/LEAVE/LATE/ADVANCE)
- * stays scoped to whichever period's date range it actually falls in, same as
+ * never pays OT at all. Every other adjustment type (ABSENCE/LEAVE/LATE/ADVANCE/
+ * HOLIDAY/TRANSPORT_ADVANCE/TRANSPORT_REPAY/OTHER_INCOME/OTHER_DEDUCTION) stays
+ * scoped to whichever period's date range it actually falls in, same as
  * always. Pass in the WHOLE MONTH's rows — this decides what counts per period. */
 export function selectAdjustmentRowsForPeriod<T extends { type: PayrollAdjustmentType; date: Date }>(
   rows: T[],
@@ -107,6 +119,10 @@ export interface PayrollStaffInput {
   // Optional partial-month employment window — see withinEmployment below.
   hireDate?: Date | null;
   resignDate?: Date | null;
+  // A ROTATING/FIXED employee paid per day actually worked instead of the
+  // usual flat salary/30 proration — see basePay branch in computeBranchPayrollRows.
+  isDailyRate?: boolean;
+  dailyRateAmount?: number | null;
 }
 
 /** A day only counts toward a pay period's worked/off tally if it falls within
@@ -136,17 +152,14 @@ export type OverrideMap = Map<string, { status: ShiftStatus; branchId: string | 
 export interface AdjustmentTotals {
   otAmount: number;
   holidayAmount: number; // HOLIDAY (ค่าทำงานวันหยุด) — additive like OT, but never deferred to month-end
-  deductionAmount: number; // ABSENCE + LEAVE + LATE combined
+  transportPay: number; // TRANSPORT_ADVANCE + TRANSPORT_REPAY combined — manual ledger entries, additive, never deferred
+  otherIncomeAmount: number; // OTHER_INCOME — additive, never deferred
+  deductionAmount: number; // ABSENCE + LEAVE + LATE + OTHER_DEDUCTION combined
   otCount: number;
   holidayCount: number;
   leaveCount: number;
 }
 export type AdjustmentMap = Map<string, AdjustmentTotals>; // employeeId -> totals for this range
-
-export interface BranchLike {
-  id: string;
-  transportPerTrip: number | null;
-}
 
 export interface RoomLike {
   id: string;
@@ -170,47 +183,12 @@ export interface BranchPayrollRow {
   basePay: number;
   otPay: number;
   holidayPay: number; // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
-  adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE adjustment amounts in range
-  transportTotal: number;
-  transportActual: number;
-  transportAlreadyAdvanced: number;
-  transportShortfall: number;
+  transportPay: number; // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range — manual ledger entries, never deferred
+  otherIncomeAmount: number; // sum of OTHER_INCOME adjustment amounts in range
+  adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
   utilityDeduction: number;
   utilityBillEntered: boolean;
   totalPay: number;
-}
-
-/** How transport should be priced for this calculation:
- * - "actual": sum the actually-worked branch's transportPerTrip per day in range (legacy free-range mode) — already true cost, no advance reconciliation applies.
- * - "zero": no transport line at all (BRANCH_PERIOD_1) EXCEPT for a shortfall reconciliation (see below).
- * - "advance": a precomputed next-month estimate per employee, ignoring actual attendance in range (BRANCH_PERIOD_2), PLUS a shortfall reconciliation for this range. */
-export type TransportMode = { kind: "actual" } | { kind: "zero" } | { kind: "advance"; amounts: Map<string, number> };
-
-export interface TransportAdvanceRecord {
-  amount: number;
-  coverStart: Date;
-  coverEnd: Date;
-}
-export type AdvancePaymentMap = Map<string, TransportAdvanceRecord[]>; // employeeId -> records
-
-/** Prorates each advance record's amount evenly across the days it covers, and
- * sums the portion that falls within [rangeStart, rangeEnd] — so a single
- * advance spanning a whole month splits correctly between Period 1 and Period 2
- * instead of being counted as "already paid" in both. */
-function advanceAlreadyPaidInRange(records: TransportAdvanceRecord[] | undefined, rangeStart: Date, rangeEnd: Date): number {
-  if (!records || records.length === 0) return 0;
-  let total = 0;
-  for (const rec of records) {
-    const totalDays = Math.round((rec.coverEnd.getTime() - rec.coverStart.getTime()) / 86400000) + 1;
-    if (totalDays <= 0) continue;
-    const perDay = rec.amount / totalDays;
-    const overlapStart = rec.coverStart > rangeStart ? rec.coverStart : rangeStart;
-    const overlapEnd = rec.coverEnd < rangeEnd ? rec.coverEnd : rangeEnd;
-    if (overlapStart > overlapEnd) continue;
-    const overlapDays = Math.round((overlapEnd.getTime() - overlapStart.getTime()) / 86400000) + 1;
-    total += perDay * overlapDays;
-  }
-  return total;
 }
 
 export interface ComputeBranchPayrollParams {
@@ -223,28 +201,11 @@ export interface ComputeBranchPayrollParams {
   adjustments: AdjustmentMap; // employeeId -> totals already scoped to [rangeStart, rangeEnd]
   roomById: Map<string, RoomLike>;
   billByRoomId: Map<string, { totalBill: number }>;
-  branchById: Map<string, BranchLike>;
-  advancePayments: AdvancePaymentMap;
-  transportMode: TransportMode;
   applyUtilityDeduction: boolean;
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const {
-    monthDates,
-    rangeStart,
-    rangeEnd,
-    staffList,
-    weeklyByStaff,
-    overrideByKey,
-    adjustments,
-    roomById,
-    billByRoomId,
-    branchById,
-    advancePayments,
-    transportMode,
-    applyUtilityDeduction,
-  } = params;
+  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, roomById, billByRoomId, applyUtilityDeduction } = params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -264,7 +225,6 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let halfDays = 0;
     let specialDays = 0;
     let specialPayTotal = 0;
-    let actualTransportTotal = 0;
     // Calendar days actually employed within this period (clipped by
     // hireDate/resignDate) — the FIXED/ROTATING basePay numerator. Counts
     // every day regardless of WORKING/OFF status, since rest days are paid.
@@ -283,10 +243,6 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
         } else if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") {
           halfDays++;
         }
-        if (s.employeeType === "ROTATING" && actual.branchId) {
-          const branch = branchById.get(actual.branchId);
-          if (branch?.transportPerTrip != null) actualTransportTotal += Number(branch.transportPerTrip) * 2;
-        }
       } else if (actual.status === "OFF") {
         rangeOffDays++;
       }
@@ -300,29 +256,27 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       // manager typed for that day, replacing both entirely.
       const fullDays = rangeWorkDays - halfDays - specialDays;
       basePay = salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
+    } else if (s.isDailyRate) {
+      // Permanent (ROTATING/FIXED) staff paid per day actually worked instead
+      // of the flat salary/30 proration — rest/off days are NOT paid, unlike
+      // the normal FIXED/ROTATING model. Rate is manually typed, never derived.
+      basePay = (s.dailyRateAmount ?? 0) * rangeWorkDays;
     } else {
       basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
     }
-    // OT/absence/leave/late are all manager-recorded adjustments (see the
-    // dedicated "OT/ขาด/ลา/สาย" page) — always additive on top of basePay,
-    // never affecting the work-day ratio above.
+    // OT/holiday/transport/other-income/absence/leave/late are all
+    // manager-recorded adjustments (see the dedicated "OT/ขาด/ลา/เบิก" page) —
+    // always additive/subtractive on top of basePay, never affecting the
+    // work-day ratio above.
     const adj = adjustments.get(s.id);
     const otPay = adj?.otAmount ?? 0;
     const holidayPay = adj?.holidayAmount ?? 0;
+    const transportPay = adj?.transportPay ?? 0;
+    const otherIncomeAmount = adj?.otherIncomeAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
     const otDays = adj?.otCount ?? 0;
     const holidayDays = adj?.holidayCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
-
-    // "actual" mode already pays the true cost for this range, so no advance
-    // reconciliation applies there. "zero"/"advance" modes only ever pay part
-    // (or none) of the true cost directly, so top them up with whatever's left
-    // after netting out any advance already recorded for these dates.
-    const alreadyAdvanced = s.employeeType === "ROTATING" ? advanceAlreadyPaidInRange(advancePayments.get(s.id), rangeStart, rangeEnd) : 0;
-    const transportShortfall = transportMode.kind === "actual" ? 0 : Math.max(0, actualTransportTotal - alreadyAdvanced);
-
-    const baseTransportTotal = transportMode.kind === "actual" ? actualTransportTotal : transportMode.kind === "advance" ? (transportMode.amounts.get(s.id) ?? 0) : 0;
-    const transportTotal = baseTransportTotal + transportShortfall;
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -339,7 +293,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
-    const totalPay = basePay + otPay + holidayPay + transportTotal - utilityDeduction - adjustmentDeduction;
+    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction;
 
     return {
       id: s.id,
@@ -358,44 +312,14 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       basePay: Math.round(basePay * 100) / 100,
       otPay,
       holidayPay,
+      transportPay: Math.round(transportPay * 100) / 100,
+      otherIncomeAmount: Math.round(otherIncomeAmount * 100) / 100,
       adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
-      transportTotal: Math.round(transportTotal * 100) / 100,
-      transportActual: Math.round(actualTransportTotal * 100) / 100,
-      transportAlreadyAdvanced: Math.round(alreadyAdvanced * 100) / 100,
-      transportShortfall: Math.round(transportShortfall * 100) / 100,
       utilityDeduction: Math.round(utilityDeduction * 100) / 100,
       utilityBillEntered,
       totalPay: Math.round(totalPay * 100) / 100,
     };
   });
-}
-
-export interface EstimateTransportAdvanceParams {
-  targetMonthDates: Date[]; // datesOfMonth(upcoming "YYYY-MM")
-  staffList: PayrollStaffInput[]; // only ROTATING rows matter, but harmless to pass all
-  weeklyByStaff: WeeklyPatternMap; // CURRENT weekly pattern — the future month has no overrides yet
-  branchById: Map<string, BranchLike>;
-}
-
-/** Projects each ROTATING employee's current weekly pattern across a future month's
- * calendar to estimate next month's transport cost — a one-shot estimate, never
- * reconciled later against what actually happens that month. */
-export function estimateTransportAdvance(params: EstimateTransportAdvanceParams): Map<string, number> {
-  const { targetMonthDates, staffList, weeklyByStaff, branchById } = params;
-  const result = new Map<string, number>();
-  for (const s of staffList) {
-    if (s.employeeType !== "ROTATING") continue;
-    const weekly = weeklyByStaff.get(s.id) ?? {};
-    let total = 0;
-    for (const d of targetMonthDates) {
-      const resolved = resolveForDate(d, weekly, null);
-      if (resolved.status !== "WORKING" || !resolved.branchId) continue;
-      const branch = branchById.get(resolved.branchId);
-      if (branch?.transportPerTrip != null) total += Number(branch.transportPerTrip) * 2;
-    }
-    if (total > 0) result.set(s.id, Math.round(total * 100) / 100);
-  }
-  return result;
 }
 
 export interface PtPayrollRow {
