@@ -68,11 +68,20 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
   );
 }
 
-export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: { canViewBranch: boolean; canViewFactory: boolean }) {
+export default function PayrollSummaryClient({
+  canViewBranch,
+  canViewFactory,
+  canViewOffice,
+}: {
+  canViewBranch: boolean;
+  canViewFactory: boolean;
+  canViewOffice: boolean;
+}) {
   const [month, setMonth] = useState(currentMonth());
   const [period, setPeriod] = useState<Period>("period1");
   const [branchRows, setBranchRows] = useState<Row[]>([]);
   const [factoryRows, setFactoryRows] = useState<Row[]>([]);
+  const [officeRows, setOfficeRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,11 +94,14 @@ export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: 
     setLoading(true);
     setError(null);
     try {
-      const [branchRes, factoryRes] = await Promise.all([
+      const [branchRes, factoryRes, officeRes] = await Promise.all([
         canViewBranch ? fetch(`/api/payroll?periodType=${branchPeriodType}&month=${month}`) : null,
         canViewFactory
           ? fetch(`/api/factory/payroll?start=${month}-${pad(factoryStart)}&end=${month}-${pad(factoryEnd)}`)
           : null,
+        // OFFICE has no period1/period2 concept — always the whole month,
+        // independent of the branch/factory period toggle above.
+        canViewOffice ? fetch(`/api/office/payroll?month=${month}`) : null,
       ]);
       if (branchRes) {
         const data = await branchRes.json();
@@ -101,10 +113,15 @@ export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: 
         if (factoryRes.ok) setFactoryRows(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay })));
         else setError((prev) => prev ?? data.error ?? "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ");
       }
+      if (officeRes) {
+        const data = await officeRes.json();
+        if (officeRes.ok) setOfficeRows(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay })));
+        else setError((prev) => prev ?? data.error ?? "โหลดข้อมูลเงินเดือนออฟฟิสไม่สำเร็จ");
+      }
     } finally {
       setLoading(false);
     }
-  }, [month, branchPeriodType, factoryStart, factoryEnd, canViewBranch, canViewFactory]);
+  }, [month, branchPeriodType, factoryStart, factoryEnd, canViewBranch, canViewFactory, canViewOffice]);
 
   useEffect(() => {
     load();
@@ -112,7 +129,8 @@ export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: 
 
   const branchTotal = branchRows.reduce((sum, r) => sum + r.totalPay, 0);
   const factoryTotal = factoryRows.reduce((sum, r) => sum + r.totalPay, 0);
-  const grandTotal = branchTotal + factoryTotal;
+  const officeTotal = officeRows.reduce((sum, r) => sum + r.totalPay, 0);
+  const grandTotal = branchTotal + factoryTotal + officeTotal;
 
   return (
     <div>
@@ -141,7 +159,7 @@ export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: 
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-gray-400">ยอดรวมสาขา</p>
           <p className="mt-1 text-2xl font-extrabold text-gray-800">{branchTotal.toLocaleString()} ฿</p>
@@ -150,15 +168,20 @@ export default function PayrollSummaryClient({ canViewBranch, canViewFactory }: 
           <p className="text-xs font-bold uppercase tracking-wide text-gray-400">ยอดรวมโรงงาน</p>
           <p className="mt-1 text-2xl font-extrabold text-gray-800">{factoryTotal.toLocaleString()} ฿</p>
         </div>
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-wide text-gray-400">ยอดรวมออฟฟิส</p>
+          <p className="mt-1 text-2xl font-extrabold text-gray-800">{officeTotal.toLocaleString()} ฿</p>
+        </div>
         <div className="rounded-2xl border-2 border-brand-200 bg-brand-50 p-4 shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-brand-600">ยอดรวมทั้งหมด</p>
           <p className="mt-1 text-2xl font-extrabold text-brand-700">{grandTotal.toLocaleString()} ฿</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {canViewBranch && <SimpleTable title="พนักงานสาขา" rows={branchRows} loading={loading} accentClass="bg-brand-600" />}
         {canViewFactory && <SimpleTable title="พนักงานโรงงาน" rows={factoryRows} loading={loading} accentClass="bg-teal-600" />}
+        {canViewOffice && <SimpleTable title="พนักงานออฟฟิส (รวมทั้งเดือน)" rows={officeRows} loading={loading} accentClass="bg-amber-600" />}
       </div>
     </div>
   );

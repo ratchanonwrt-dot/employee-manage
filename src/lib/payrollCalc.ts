@@ -95,6 +95,14 @@ export function derivePeriodDates(periodType: PayrollPeriodType, opts: { month?:
   }
   if (!opts.month) throw new Error("month required for branch period types");
   const monthDates = datesOfMonth(opts.month);
+  if (periodType === "OFFICE_MONTHLY") {
+    const periodStart = monthDates[0];
+    const periodEnd = monthDates[monthDates.length - 1];
+    const nextMonth = nextMonthStr(opts.month);
+    const [ny, nm] = nextMonth.split("-").map(Number);
+    const payDate = new Date(Date.UTC(ny, nm - 1, 1)); // 1st of next month
+    return { periodStart, periodEnd, payDate };
+  }
   if (periodType === "BRANCH_PERIOD_1") {
     const periodStart = monthDates[0];
     const periodEnd = monthDates[14];

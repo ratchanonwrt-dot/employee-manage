@@ -129,13 +129,13 @@ export default async function OtLeaveSlipPage({
   if (!session?.user) return <NotFound message="กรุณาเข้าสู่ระบบก่อน" />;
 
   const { kind, id } = searchParams;
-  if ((kind !== "branch" && kind !== "factory") || !id) {
+  if ((kind !== "branch" && kind !== "factory" && kind !== "office") || !id) {
     return <NotFound message="ลิงก์ไม่ถูกต้อง" />;
   }
 
   const role = session.user.role!;
   const permissions = await getPermissionMap(role);
-  const requiredPermission = kind === "branch" ? "today.override.edit" : "factory.attendance.edit";
+  const requiredPermission = kind === "branch" ? "today.override.edit" : kind === "factory" ? "factory.attendance.edit" : "office.attendance.edit";
   if (!hasPermission(permissions, requiredPermission)) {
     return <NotFound message="ไม่มีสิทธิ์เข้าถึงหน้านี้" />;
   }
@@ -160,7 +160,27 @@ export default async function OtLeaveSlipPage({
     return <Slip data={data} />;
   }
 
-  const entry = await prisma.factoryPayrollAdjustment.findUnique({
+  if (kind === "factory") {
+    const entry = await prisma.factoryPayrollAdjustment.findUnique({
+      where: { id },
+      include: { employee: { select: { name: true, position: true } }, recordedByUser: { select: { name: true } } },
+    });
+    if (!entry) return <NotFound message="ไม่พบข้อมูล" />;
+
+    const data: SlipData = {
+      title: TITLE[entry.type],
+      employeeName: entry.employee.name,
+      positionOrBranch: entry.employee.position ? (POSITION_LABEL[entry.employee.position] ?? null) : null,
+      ...amountLabelAndValue(entry.type, Number(entry.amount)),
+      note: entry.note,
+      recordedByName: entry.recordedByUser.name,
+      recordedAt: entry.createdAt,
+      date: entry.date,
+    };
+    return <Slip data={data} />;
+  }
+
+  const entry = await prisma.officePayrollAdjustment.findUnique({
     where: { id },
     include: { employee: { select: { name: true, position: true } }, recordedByUser: { select: { name: true } } },
   });
@@ -169,7 +189,7 @@ export default async function OtLeaveSlipPage({
   const data: SlipData = {
     title: TITLE[entry.type],
     employeeName: entry.employee.name,
-    positionOrBranch: entry.employee.position ? (POSITION_LABEL[entry.employee.position] ?? null) : null,
+    positionOrBranch: entry.employee.position,
     ...amountLabelAndValue(entry.type, Number(entry.amount)),
     note: entry.note,
     recordedByName: entry.recordedByUser.name,

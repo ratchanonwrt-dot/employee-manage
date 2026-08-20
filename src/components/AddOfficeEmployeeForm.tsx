@@ -1,0 +1,78 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function AddOfficeEmployeeForm() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [position, setPosition] = useState("");
+  const [salary, setSalary] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankAccountName, setBankAccountName] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    const res = await fetch("/api/office/employees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        phone: phone || undefined,
+        position: position || undefined,
+        salary: salary ? Number(salary) : undefined,
+        bankName: bankName || undefined,
+        bankAccountNumber: bankAccountNumber || undefined,
+        bankAccountName: bankAccountName || undefined,
+        notes: notes || undefined,
+      }),
+    });
+    const data = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(data.error ?? "เพิ่มพนักงานไม่สำเร็จ");
+      return;
+    }
+    setName("");
+    setPhone("");
+    setPosition("");
+    setSalary("");
+    setBankName("");
+    setBankAccountNumber("");
+    setBankAccountName("");
+    setNotes("");
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
+      <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ตำแหน่งงาน" value={position} onChange={(e) => setPosition(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="เงินเดือน (บาท)"
+        value={salary}
+        onChange={(e) => setSalary(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
+      <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+        {loading ? "กำลังเพิ่ม..." : "เพิ่มพนักงานออฟฟิส"}
+      </button>
+      {error && <p className="col-span-full text-xs text-red-600">{error}</p>}
+    </form>
+  );
+}

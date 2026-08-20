@@ -38,6 +38,11 @@ const factoryLinks = [
   { href: "/adjustments/factory", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
 ];
 
+const officeLinks = [
+  { href: "/office/employees", label: "พนักงานออฟฟิส", icon: "🗂️" },
+  { href: "/adjustments/office", label: "OT/ลา", icon: "📝" },
+];
+
 interface NavLink {
   href: string;
   label: string;
@@ -102,8 +107,12 @@ export default function Nav({
     ...factoryLinks,
     ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
   ];
+  const officeGroupLinks = [
+    ...officeLinks,
+    ...(permissions["report.officePayroll.view"] ? [{ href: "/office/payroll", label: "เงินเดือนออฟฟิส", icon: "💼" }] : []),
+  ];
   const approvalLinks = [
-    ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"]
+    ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"] || permissions["report.officePayroll.view"]
       ? [{ href: "/payroll/summary", label: "สรุปเงินเดือนรวม", icon: "🧮" }]
       : []),
     ...(permissions["payroll.entryApproval.approve"] ? [{ href: "/approvals", label: "Approve ก่อนปิดรอบ", icon: "✅" }] : []),
@@ -159,6 +168,7 @@ export default function Nav({
           <NavGroup title="พนักงานสาขา" links={branchStaffGroupLinks} pathname={pathname} />
           <NavGroup title="ห้องพักและเงินเดือนสาขา" links={branchOpsGroupLinks} pathname={pathname} />
           <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
+          <NavGroup title="พนักงานออฟฟิส" links={officeGroupLinks} pathname={pathname} />
           <NavGroup links={approvalLinks} pathname={pathname} />
           <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
         </nav>

@@ -10,8 +10,9 @@ export default async function PayrollSummaryPage() {
 
   const canViewBranch = hasPermission(permissions, "report.payroll.view");
   const canViewFactory = hasPermission(permissions, "report.factoryPayroll.view");
+  const canViewOffice = hasPermission(permissions, "report.officePayroll.view");
 
-  if (!canViewBranch && !canViewFactory) {
+  if (!canViewBranch && !canViewFactory && !canViewOffice) {
     return (
       <div className="mx-auto max-w-md py-24 text-center">
         <p className="text-lg font-bold text-gray-400">ไม่มีสิทธิ์เข้าถึงหน้านี้</p>
@@ -19,5 +20,5 @@ export default async function PayrollSummaryPage() {
     );
   }
 
-  return <PayrollSummaryClient canViewBranch={canViewBranch} canViewFactory={canViewFactory} />;
+  return <PayrollSummaryClient canViewBranch={canViewBranch} canViewFactory={canViewFactory} canViewOffice={canViewOffice} />;
 }
