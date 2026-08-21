@@ -89,9 +89,10 @@ export interface PeriodDates {
 }
 
 /** Derives the exact (periodStart, periodEnd, payDate) for a period type, per
- * the confirmed pay calendar: branch Period 1 = days 1-15, paid the 20th of
- * the same month; Period 2 = day 16-end, paid the 5th of next month; PT
- * weekly = Mon-Sun, paid the following Monday. */
+ * the confirmed pay calendar: branch/factory Period 1 = days 1-15, paid the
+ * 20th of the same month; Period 2 = day 16-end, paid the 5th of next month
+ * (identical calendar for both branch and factory); PT weekly = Mon-Sun, paid
+ * the following Monday; OFFICE_MONTHLY = whole month, paid the 1st of next month. */
 export function derivePeriodDates(periodType: PayrollPeriodType, opts: { month?: string; weekStart?: string }): PeriodDates {
   if (periodType === "PART_TIME_WEEKLY") {
     if (!opts.weekStart) throw new Error("weekStart required for PART_TIME_WEEKLY");
@@ -110,13 +111,13 @@ export function derivePeriodDates(periodType: PayrollPeriodType, opts: { month?:
     const payDate = new Date(Date.UTC(ny, nm - 1, 1)); // 1st of next month
     return { periodStart, periodEnd, payDate };
   }
-  if (periodType === "BRANCH_PERIOD_1") {
+  if (periodType === "BRANCH_PERIOD_1" || periodType === "FACTORY_PERIOD_1") {
     const periodStart = monthDates[0];
     const periodEnd = monthDates[14];
     const payDate = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), 20));
     return { periodStart, periodEnd, payDate };
   }
-  // BRANCH_PERIOD_2
+  // BRANCH_PERIOD_2 / FACTORY_PERIOD_2 — same 16th-to-end, paid-the-5th-of-next-month calendar
   const periodStart = monthDates[15];
   const periodEnd = monthDates[monthDates.length - 1];
   const nextMonth = nextMonthStr(opts.month);
@@ -449,6 +450,242 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
       basePay: roundMoney(basePay),
       socialSecurityDeduction,
       withholdingTax,
+      totalPay: roundMoney(totalPay),
+    };
+  });
+}
+
+export interface FactoryPayrollRow {
+  id: string;
+  name: string;
+  position: string | null;
+  salary: number;
+  monthlyWorkDays: number;
+  rangeWorkDays: number;
+  rangeOffDays: number;
+  paidCalendarDays: number;
+  leaveDays: number;
+  otHours: number;
+  otDays: number;
+  holidayDays: number;
+  basePay: number;
+  otPay: number;
+  holidayPay: number;
+  transportPay: number;
+  otherIncomeAmount: number;
+  adjustmentDeduction: number;
+  utilityDeduction: number;
+  utilityBillEntered: boolean;
+  socialSecurityDeduction: number;
+  withholdingTax: number;
+  totalPay: number;
+}
+
+export interface FactoryEmployeeInput {
+  id: string;
+  name: string;
+  position: string | null;
+  salary: number;
+  roomId: string | null;
+  hireDate: Date | null;
+  resignDate: Date | null;
+  socialSecurityEnabled: boolean;
+  socialSecurityAmountPeriod1: number | null;
+  socialSecurityAmountPeriod2: number | null;
+  withholdingTaxEnabled: boolean;
+}
+
+export interface FactoryAttendanceRecord {
+  date: Date;
+  status: string; // "WORKING" | "OFF" | ...
+  otHours: number;
+}
+
+export interface FactoryRoomLike {
+  id: string;
+  location: string; // "INSIDE_FACTORY" | "OUTSIDE_FACTORY"
+  occupantCount: number;
+}
+
+export interface ComputeFactoryPayrollParams {
+  monthDates: Date[];
+  rangeStart: Date;
+  rangeEnd: Date;
+  employees: FactoryEmployeeInput[];
+  attendanceByEmployee: Map<string, FactoryAttendanceRecord[]>;
+  adjustments: AdjustmentMap;
+  roomById: Map<string, FactoryRoomLike>;
+  billByRoomId: Map<string, { totalBill: number }>;
+  applyUtilityDeduction: boolean;
+  isSecondHalf: boolean;
+}
+
+/** Factory's equivalent of computeBranchPayrollRows — same statutory-deduction
+ * and utility-bill mechanics, but keyed off FactoryDailyAttendance (informational
+ * work/off day counts) instead of a weekly shift pattern, and utility deduction
+ * only applies to rooms located OUTSIDE_FACTORY (INSIDE_FACTORY rooms are a
+ * flat company-covered lump sum, never charged to workers). */
+export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): FactoryPayrollRow[] {
+  const { monthDates, rangeStart, rangeEnd, employees, attendanceByEmployee, adjustments, roomById, billByRoomId, applyUtilityDeduction, isSecondHalf } = params;
+
+  return employees.map((e) => {
+    const records = attendanceByEmployee.get(e.id) ?? [];
+
+    // Informational only — basePay no longer depends on daily attendance
+    // being marked at all, see below.
+    let monthlyWorkDays = 0;
+    for (const r of records) {
+      if (r.status === "WORKING") monthlyWorkDays++;
+    }
+
+    let rangeWorkDays = 0;
+    let rangeOffDays = 0;
+    let otHoursInRange = 0;
+    for (const r of records) {
+      if (r.date < rangeStart || r.date > rangeEnd) continue;
+      if (!withinEmployment(r.date, e.hireDate, e.resignDate)) continue;
+      if (r.status === "WORKING") {
+        rangeWorkDays++;
+      } else if (r.status === "OFF") {
+        rangeOffDays++;
+      }
+      otHoursInRange += r.otHours;
+    }
+
+    const adj = adjustments.get(e.id);
+    const otPay = adj?.otAmount ?? 0;
+    const holidayPay = adj?.holidayAmount ?? 0;
+    const transportPay = adj?.transportPay ?? 0;
+    const otherIncomeAmount = adj?.otherIncomeAmount ?? 0;
+    const adjustmentDeduction = adj?.deductionAmount ?? 0;
+    const otDays = adj?.otCount ?? 0;
+    const holidayDays = adj?.holidayCount ?? 0;
+    const leaveDays = adj?.leaveCount ?? 0;
+
+    // Everyone is assumed employed the full month by default — basePay is
+    // calendar days actually employed in this range over a flat 30-day month,
+    // same as branch payroll.
+    let paidCalendarDays = 0;
+    for (const d of monthDates) {
+      if (d < rangeStart || d > rangeEnd) continue;
+      if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
+      paidCalendarDays++;
+    }
+
+    const salary = e.salary;
+    const basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
+
+    let utilityDeduction = 0;
+    let utilityBillEntered = true;
+    if (applyUtilityDeduction) {
+      const room = e.roomId ? roomById.get(e.roomId) : null;
+      if (room && room.location === "OUTSIDE_FACTORY") {
+        const bill = billByRoomId.get(room.id);
+        const occupantCount = room.occupantCount;
+        if (bill && occupantCount > 0) {
+          utilityDeduction = Math.max(0, bill.totalBill - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
+        } else {
+          utilityBillEntered = false;
+        }
+      }
+    }
+
+    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
+      netBeforeWithholding,
+      {
+        socialSecurityEnabled: e.socialSecurityEnabled,
+        socialSecurityAmountPeriod1: e.socialSecurityAmountPeriod1,
+        socialSecurityAmountPeriod2: e.socialSecurityAmountPeriod2,
+        withholdingTaxEnabled: e.withholdingTaxEnabled,
+      },
+      isSecondHalf
+    );
+
+    const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
+
+    return {
+      id: e.id,
+      name: e.name,
+      position: e.position,
+      salary,
+      monthlyWorkDays,
+      rangeWorkDays,
+      rangeOffDays,
+      paidCalendarDays,
+      leaveDays,
+      otHours: otHoursInRange,
+      otDays,
+      holidayDays,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
+      holidayPay: roundMoney(holidayPay),
+      transportPay: roundMoney(transportPay),
+      otherIncomeAmount: roundMoney(otherIncomeAmount),
+      adjustmentDeduction: roundMoney(adjustmentDeduction),
+      utilityDeduction: roundMoney(utilityDeduction),
+      utilityBillEntered,
+      socialSecurityDeduction,
+      withholdingTax,
+      totalPay: roundMoney(totalPay),
+    };
+  });
+}
+
+export interface OfficePayrollRow {
+  id: string;
+  name: string;
+  position: string | null;
+  salary: number;
+  paidCalendarDays: number;
+  leaveDays: number;
+  basePay: number;
+  otPay: number;
+  totalPay: number;
+}
+
+export interface OfficeEmployeeInput {
+  id: string;
+  name: string;
+  position: string | null;
+  salary: number;
+  hireDate: Date | null;
+  resignDate: Date | null;
+}
+
+export interface ComputeOfficePayrollParams {
+  monthDates: Date[];
+  employees: OfficeEmployeeInput[];
+  adjustments: AdjustmentMap;
+}
+
+/** OFFICE has no period split, no shift schedule, and no deductions of any
+ * kind — basePay is calendar-day proration over a flat 30-day month, otPay is
+ * the manual OT ledger sum, totalPay is always basePay + otPay. */
+export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): OfficePayrollRow[] {
+  const { monthDates, employees, adjustments } = params;
+  return employees.map((e) => {
+    let paidCalendarDays = 0;
+    for (const d of monthDates) {
+      if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
+      paidCalendarDays++;
+    }
+
+    const basePay = e.salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
+    const adj = adjustments.get(e.id);
+    const otPay = adj?.otAmount ?? 0;
+    const leaveDays = adj?.leaveCount ?? 0;
+    const totalPay = basePay + otPay;
+
+    return {
+      id: e.id,
+      name: e.name,
+      position: e.position,
+      salary: e.salary,
+      paidCalendarDays,
+      leaveDays,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
       totalPay: roundMoney(totalPay),
     };
   });

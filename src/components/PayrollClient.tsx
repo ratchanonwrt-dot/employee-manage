@@ -185,6 +185,16 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
               ⬇️ Export CSV ส่งบัญชี
             </a>
           )}
+          {closed && payrollRunId && (
+            <a
+              href={`/print/payslips/${payrollRunId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full bg-brand-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-brand-700"
+            >
+              📄 ดาวน์โหลดสลิปเงินเดือน (PDF)
+            </a>
+          )}
           {closed && payrollRunId && <ClosedPeriodBankPanel payrollRunId={payrollRunId} />}
         </div>
       )}

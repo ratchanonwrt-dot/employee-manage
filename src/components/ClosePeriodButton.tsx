@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type PeriodType = "BRANCH_PERIOD_1" | "BRANCH_PERIOD_2" | "PART_TIME_WEEKLY";
+type PeriodType = "BRANCH_PERIOD_1" | "BRANCH_PERIOD_2" | "PART_TIME_WEEKLY" | "FACTORY_PERIOD_1" | "FACTORY_PERIOD_2" | "OFFICE_MONTHLY";
 
 export default function ClosePeriodButton({
   periodType,
@@ -11,6 +11,7 @@ export default function ClosePeriodButton({
   disabled,
   disabledReason,
   confirmLabel,
+  endpoint = "/api/payroll/periods",
   onClosed,
 }: {
   periodType: PeriodType;
@@ -19,6 +20,7 @@ export default function ClosePeriodButton({
   disabled?: boolean;
   disabledReason?: string;
   confirmLabel: string;
+  endpoint?: string;
   onClosed: () => void;
 }) {
   const [loading, setLoading] = useState(false);
@@ -28,7 +30,7 @@ export default function ClosePeriodButton({
     if (!confirm(`ยืนยันปิดรอบ ${confirmLabel}? ยอดจะถูกล็อกถาวร แก้ไขตารางเวรย้อนหลังจะไม่กระทบยอดนี้อีก`)) return;
     setLoading(true);
     setError(null);
-    const res = await fetch("/api/payroll/periods", {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ periodType, month, weekStart }),
