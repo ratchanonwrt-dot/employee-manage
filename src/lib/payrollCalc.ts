@@ -13,6 +13,13 @@ export const COMPANY_UTILITY_ALLOWANCE = 500;
 // only an explicit ABSENCE/LEAVE/LATE ledger entry docks pay.
 export const STANDARD_MONTH_DAYS = 30;
 
+// Every payroll amount is displayed/stored as whole baht — over .5 rounds up,
+// under .5 rounds down (JS Math.round's default behavior for non-negative
+// numbers), no decimal places anywhere in payroll output.
+export function roundMoney(amount: number): number {
+  return Math.round(amount);
+}
+
 /** Groups raw adjustment rows (already filtered to the date range being
  * priced) by employeeId into the {otAmount, deductionAmount, ...} shape
  * computeBranchPayrollRows/the factory payroll route expect. Shared because
@@ -156,9 +163,9 @@ export function computeStatutoryDeductions(
   isSecondHalf: boolean
 ): { socialSecurityDeduction: number; withholdingTax: number } {
   const socialSecurityDeduction = staff.socialSecurityEnabled
-    ? (isSecondHalf ? staff.socialSecurityAmountPeriod2 : staff.socialSecurityAmountPeriod1) ?? 0
+    ? roundMoney((isSecondHalf ? staff.socialSecurityAmountPeriod2 : staff.socialSecurityAmountPeriod1) ?? 0)
     : 0;
-  const withholdingTax = staff.withholdingTaxEnabled ? Math.round(Math.max(0, netBeforeWithholding) * 0.03 * 100) / 100 : 0;
+  const withholdingTax = staff.withholdingTaxEnabled ? roundMoney(Math.max(0, netBeforeWithholding) * 0.03) : 0;
   return { socialSecurityDeduction, withholdingTax };
 }
 
@@ -351,17 +358,17 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       leaveDays,
       halfDays,
       specialDays,
-      basePay: Math.round(basePay * 100) / 100,
-      otPay,
-      holidayPay,
-      transportPay: Math.round(transportPay * 100) / 100,
-      otherIncomeAmount: Math.round(otherIncomeAmount * 100) / 100,
-      adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
-      utilityDeduction: Math.round(utilityDeduction * 100) / 100,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
+      holidayPay: roundMoney(holidayPay),
+      transportPay: roundMoney(transportPay),
+      otherIncomeAmount: roundMoney(otherIncomeAmount),
+      adjustmentDeduction: roundMoney(adjustmentDeduction),
+      utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
       withholdingTax,
-      totalPay: Math.round(totalPay * 100) / 100,
+      totalPay: roundMoney(totalPay),
     };
   });
 }
@@ -428,8 +435,9 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     // isSecondHalf param entirely, so passing `false` here is harmless.
     const containsMonthEnd = weekDates.some(isLastDayOfMonth);
     const { withholdingTax } = computeStatutoryDeductions(basePay, s, false);
-    const socialSecurityDeduction =
-      s.socialSecurityEnabled && containsMonthEnd ? (s.socialSecurityAmountPeriod1 ?? 0) + (s.socialSecurityAmountPeriod2 ?? 0) : 0;
+    const socialSecurityDeduction = roundMoney(
+      s.socialSecurityEnabled && containsMonthEnd ? (s.socialSecurityAmountPeriod1 ?? 0) + (s.socialSecurityAmountPeriod2 ?? 0) : 0
+    );
     const totalPay = basePay - socialSecurityDeduction - withholdingTax;
     return {
       id: s.id,
@@ -438,10 +446,10 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
       rangeWorkDays,
       halfDays,
       specialDays,
-      basePay: Math.round(basePay * 100) / 100,
+      basePay: roundMoney(basePay),
       socialSecurityDeduction,
       withholdingTax,
-      totalPay: Math.round(totalPay * 100) / 100,
+      totalPay: roundMoney(totalPay),
     };
   });
 }

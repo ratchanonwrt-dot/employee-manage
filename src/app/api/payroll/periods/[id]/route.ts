@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { dateKey } from "@/lib/shiftCoverage";
+import { roundMoney } from "@/lib/payrollCalc";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const staff = await requirePermission("report.payroll.view");
@@ -34,11 +35,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       members: [],
     };
     group.total += Number(l.totalPay);
-    group.members.push({ name: l.employeeName, amount: Number(l.totalPay) });
+    group.members.push({ name: l.employeeName, amount: roundMoney(Number(l.totalPay)) });
     accountGroups.set(key, group);
   }
   const accountSummary = Array.from(accountGroups.values())
-    .map((g) => ({ ...g, total: Math.round(g.total * 100) / 100 }))
+    .map((g) => ({ ...g, total: roundMoney(g.total) }))
     .sort((a, b) => b.total - a.total);
 
   return NextResponse.json({

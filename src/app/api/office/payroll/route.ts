@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, withinEmployment, nextMonthStr, STANDARD_MONTH_DAYS } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment, nextMonthStr, STANDARD_MONTH_DAYS, roundMoney } from "@/lib/payrollCalc";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -57,9 +57,9 @@ export async function GET(req: NextRequest) {
       salary,
       paidCalendarDays,
       leaveDays,
-      basePay: Math.round(basePay * 100) / 100,
-      otPay: Math.round(otPay * 100) / 100,
-      totalPay: Math.round(totalPay * 100) / 100,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
+      totalPay: roundMoney(totalPay),
     };
   });
 

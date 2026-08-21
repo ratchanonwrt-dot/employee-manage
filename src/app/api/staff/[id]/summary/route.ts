@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey, resolveForDate } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, roundMoney } from "@/lib/payrollCalc";
 import type { Weekday, ShiftStatus } from "@prisma/client";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -91,12 +91,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       availableDays,
       otDays,
       holidayDays,
-      basePay: Math.round(basePay * 100) / 100,
-      otPay,
-      holidayPay,
-      adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
-      transportTotal,
-      totalPay: Math.round(totalPay * 100) / 100,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
+      holidayPay: roundMoney(holidayPay),
+      adjustmentDeduction: roundMoney(adjustmentDeduction),
+      transportTotal: roundMoney(transportTotal),
+      totalPay: roundMoney(totalPay),
       minDaysOff: employee.minDaysOffPerMonth,
       offDeficit: Math.max(0, employee.minDaysOffPerMonth - offDays),
       branches: Array.from(branchDays.entries())

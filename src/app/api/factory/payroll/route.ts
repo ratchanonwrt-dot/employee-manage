@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS, selectAdjustmentRowsForPeriod, computeStatutoryDeductions } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, withinEmployment, STANDARD_MONTH_DAYS, selectAdjustmentRowsForPeriod, computeStatutoryDeductions, roundMoney } from "@/lib/payrollCalc";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -188,17 +188,17 @@ export async function GET(req: NextRequest) {
       otHours: otHoursInRange,
       otDays,
       holidayDays,
-      basePay: Math.round(basePay * 100) / 100,
-      otPay: Math.round(otPay * 100) / 100,
-      holidayPay: Math.round(holidayPay * 100) / 100,
-      transportPay: Math.round(transportPay * 100) / 100,
-      otherIncomeAmount: Math.round(otherIncomeAmount * 100) / 100,
-      adjustmentDeduction: Math.round(adjustmentDeduction * 100) / 100,
-      utilityDeduction: Math.round(utilityDeduction * 100) / 100,
+      basePay: roundMoney(basePay),
+      otPay: roundMoney(otPay),
+      holidayPay: roundMoney(holidayPay),
+      transportPay: roundMoney(transportPay),
+      otherIncomeAmount: roundMoney(otherIncomeAmount),
+      adjustmentDeduction: roundMoney(adjustmentDeduction),
+      utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
       withholdingTax,
-      totalPay: Math.round(totalPay * 100) / 100,
+      totalPay: roundMoney(totalPay),
     };
   });
 
