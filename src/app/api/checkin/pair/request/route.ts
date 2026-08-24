@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findBranchByTypedCode } from "@/lib/branchCode";
 import { isThaiMobile, requestBranchOtp } from "@/lib/branchOtp";
 
 /** Step 1 of pairing a check-in tablet: the branch code plus the phone number
@@ -26,10 +26,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "เบอร์โทรไม่ถูกต้อง (ต้องเป็นเบอร์มือถือไทย)" }, { status: 400 });
   }
 
-  const branch = await prisma.branch.findUnique({
-    where: { code: parsed.data.branchCode.trim() },
-    select: { id: true, name: true, isActive: true, checkInEnabled: true },
-  });
+  const branch = await findBranchByTypedCode(parsed.data.branchCode);
 
   if (!branch || !branch.isActive) return NextResponse.json({ error: "ไม่พบรหัสสาขานี้" }, { status: 404 });
   if (!branch.checkInEnabled) {

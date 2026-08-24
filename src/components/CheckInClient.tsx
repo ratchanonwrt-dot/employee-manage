@@ -580,9 +580,15 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
               value={branchCode}
               onChange={(e) => setBranchCode(e.target.value)}
               autoFocus
-              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-2xl tracking-widest"
-              placeholder="เช่น BR01"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-2xl uppercase tracking-widest"
+              placeholder="เช่น PARAGON"
             />
+            <p className="mt-1 text-xs text-gray-400">
+              รหัสเดียวกับที่ใช้ล็อกอิน POS / IMS / CRM — พิมพ์ตัวเล็กหรือเว้นวรรคไม่ตรงก็ได้
+            </p>
             <label className="mt-4 block text-sm font-medium text-gray-700">เบอร์มือถือที่จะรับ OTP</label>
             <input
               value={phone}
