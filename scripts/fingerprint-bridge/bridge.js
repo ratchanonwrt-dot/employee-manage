@@ -79,20 +79,49 @@ async function readDevice() {
   }
 }
 
+const DEVICE_SERIAL = `${DEVICE_IP}:${DEVICE_PORT}`;
+
+/** Re-send this much on top of whatever the server already has, as cheap
+ * insurance against the terminal's clock drifting a little. */
+const SAFETY_OVERLAP_MS = 24 * 60 * 60 * 1000;
+
 async function send(punches) {
   const res = await fetch(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": API_KEY },
-    body: JSON.stringify({ deviceSerial: `${DEVICE_IP}:${DEVICE_PORT}`, punches }),
+    body: JSON.stringify({ deviceSerial: DEVICE_SERIAL, punches }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`API ${res.status}: ${body.error ?? "unknown error"}`);
   return body;
 }
 
+/** Where to resume from: the newest punch the server already holds.
+ *
+ * Asking rather than assuming is what makes an outage of any length recover on
+ * its own. If this box is switched off for a month the terminal keeps recording
+ * (it holds tens of thousands of punches), and the next run sends the whole
+ * gap. Null means the server has nothing yet — send everything the device has.
+ *
+ * If the question itself fails, fall back to the fixed OVERLAP_DAYS window so a
+ * server hiccup still gets recent days through. */
+async function fetchResumePoint() {
+  try {
+    const res = await fetch(`${API_URL}?deviceSerial=${encodeURIComponent(DEVICE_SERIAL)}`, {
+      headers: { "x-api-key": API_KEY },
+    });
+    if (!res.ok) return { cutoff: Date.now() - OVERLAP_DAYS * 86_400_000, known: false };
+    const body = await res.json();
+    if (!body.latestAt) return { cutoff: null, known: true };
+    return { cutoff: new Date(body.latestAt).getTime() - SAFETY_OVERLAP_MS, known: true };
+  } catch {
+    return { cutoff: Date.now() - OVERLAP_DAYS * 86_400_000, known: false };
+  }
+}
+
 async function runOnce() {
+  const { cutoff, known } = await fetchResumePoint();
   const records = await readDevice();
-  const cutoff = Date.now() - OVERLAP_DAYS * 24 * 60 * 60 * 1000;
 
   const punches = [];
   for (const r of records) {
@@ -101,16 +130,20 @@ async function runOnce() {
     const at = toLocalIso(r.recordTime);
     const scannerUserId = String(r.deviceUserId ?? r.userId ?? "").trim();
     if (!at || !scannerUserId) continue;
-    if (new Date(r.recordTime).getTime() < cutoff) continue;
+    // cutoff null = the server has nothing yet, so send the device's whole
+    // history. Duplicates cost nothing: the server collapses them.
+    if (cutoff !== null && new Date(r.recordTime).getTime() < cutoff) continue;
     // direction is deliberately omitted: most terminals are configured without
     // in/out keys, and the server reads the day's first and last punch instead.
     punches.push({ scannerUserId, at });
   }
 
   if (punches.length === 0) {
-    log(`read ${records.length} records, none within the last ${OVERLAP_DAYS} day(s)`);
+    log(`read ${records.length} records from the device, nothing new to send`);
     return;
   }
+  if (!known) log(`could not ask the server what it has — falling back to the last ${OVERLAP_DAYS} day(s)`);
+  if (cutoff === null) log(`server has no punches yet — sending the device's full history`);
 
   let inserted = 0;
   let skipped = 0;

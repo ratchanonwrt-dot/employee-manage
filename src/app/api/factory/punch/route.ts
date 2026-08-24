@@ -49,6 +49,27 @@ function parseInstant(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+/** How far back the bridge should re-send, expressed as "what do you already
+ * have?". The bridge starts from this and sends everything newer, so a bridge
+ * that was switched off for a month catches up completely on its next run —
+ * the terminal holds tens of thousands of punches, and the only thing that used
+ * to lose them was this side asking for a fixed number of days back. */
+export async function GET(req: NextRequest) {
+  if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const deviceSerial = req.nextUrl.searchParams.get("deviceSerial");
+  const latest = await prisma.factoryPunch.findFirst({
+    where: deviceSerial ? { deviceSerial } : {},
+    orderBy: { at: "desc" },
+    select: { at: true },
+  });
+
+  return NextResponse.json({
+    latestAt: latest?.at.toISOString() ?? null,
+    total: await prisma.factoryPunch.count(deviceSerial ? { where: { deviceSerial } } : undefined),
+  });
+}
+
 export async function POST(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
