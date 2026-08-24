@@ -40,6 +40,8 @@ interface Props {
   initialBranch: { code: string; name: string } | null;
   /** Paired, but HR hasn't approved this device yet. */
   initialPending: boolean;
+  /** How pairing is proved right now — see src/lib/checkInAuth.ts. */
+  authMode: "password" | "otp";
 }
 
 /** Longest edge of the stored selfie. Big enough for HR to recognise a face,
@@ -64,7 +66,7 @@ const STATE_STYLE: Record<AttendanceState, { label: string; className: string }>
   OFF: { label: "ไม่มีในตารางวันนี้", className: "bg-blue-50 text-blue-700" },
 };
 
-export default function CheckInClient({ initialBranch, initialPending }: Props) {
+export default function CheckInClient({ initialBranch, initialPending, authMode }: Props) {
   const [branch, setBranch] = useState(initialBranch);
   const [pending, setPending] = useState(initialPending);
   const [roster, setRoster] = useState<RosterResponse | null>(null);
@@ -116,6 +118,7 @@ export default function CheckInClient({ initialBranch, initialPending }: Props) 
   if (!branch) {
     return (
       <PairScreen
+        authMode={authMode}
         onPaired={(b) => {
           setBranch(b);
           setPending(true);
@@ -513,7 +516,100 @@ function CameraSheet({
   );
 }
 
-function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string }) => void }) {
+function PairScreen({
+  authMode,
+  onPaired,
+}: {
+  authMode: "password" | "otp";
+  onPaired: (branch: { code: string; name: string }) => void;
+}) {
+  if (authMode === "password") return <PasswordPairScreen onPaired={onPaired} />;
+  return <OtpPairScreen onPaired={onPaired} />;
+}
+
+/** Branch login + the shared password. Whatever this proves, the device it
+ * creates still can't do anything until HR approves it. */
+function PasswordPairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string }) => void }) {
+  const [branchCode, setBranchCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/checkin/pair/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ branchCode: branchCode.trim(), password, label: label.trim() || undefined }),
+    });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "เข้าสู่ระบบไม่สำเร็จ");
+      return;
+    }
+    onPaired({ code: data.branch.code, name: data.branch.name });
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6">
+      <h1 className="text-2xl font-bold text-gray-900">เช็คอินพนักงาน</h1>
+      <p className="mt-1 text-sm text-gray-500">เข้าสู่ระบบด้วยไอดีประจำสาขา เพื่อจับคู่เครื่องนี้ (ทำครั้งเดียว)</p>
+
+      <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
+        <label className="text-sm font-medium text-gray-700">ไอดีประจำสาขา</label>
+        <input
+          value={branchCode}
+          onChange={(e) => setBranchCode(e.target.value)}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="email"
+          className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-base"
+          placeholder="lamunn.saimai.grab.xx@gmail.com"
+        />
+        <p className="mt-1 text-xs text-gray-400">ไอดีเดียวกับที่ใช้ล็อกอิน IMS ของสาขา</p>
+
+        <label className="mt-4 block text-sm font-medium text-gray-700">รหัสผ่าน</label>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && branchCode.trim() && password && void submit()}
+          className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-lg"
+          placeholder="••••••••"
+        />
+
+        <label className="mt-4 block text-sm font-medium text-gray-700">ชื่อเครื่อง (ไม่บังคับ)</label>
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-2"
+          placeholder="เช่น iPad หน้าเคาน์เตอร์"
+        />
+
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={busy || !branchCode.trim() || !password}
+          className="mt-5 w-full rounded-lg bg-brand-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
+        </button>
+        <p className="mt-3 text-xs text-gray-400">
+          หลังเข้าสู่ระบบแล้ว HR ต้องกดอนุมัติเครื่องนี้อีกครั้งก่อนถึงจะเช็คอินได้
+        </p>
+      </div>
+    </main>
+  );
+}
+
+function OtpPairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string }) => void }) {
   const [step, setStep] = useState<"code" | "otp">("code");
   const [branchCode, setBranchCode] = useState("");
   const [phone, setPhone] = useState("");
