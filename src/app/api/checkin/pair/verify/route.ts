@@ -14,7 +14,8 @@ import { CHECKIN_COOKIE, CHECKIN_COOKIE_MAX_AGE_SECONDS, signDeviceToken } from 
  * that. Until then the cookie is real but every data route refuses it. */
 
 const schema = z.object({
-  branchCode: z.string().min(1).max(20),
+  // Long enough for a full login email, not just a short branch code.
+  branchCode: z.string().min(1).max(120),
   phone: z.string().min(9).max(20),
   code: z.string().min(4).max(10),
   label: z.string().max(60).optional(),

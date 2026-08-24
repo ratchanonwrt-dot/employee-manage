@@ -14,13 +14,14 @@ import { isThaiMobile, requestBranchOtp } from "@/lib/branchOtp";
  * /api/attendance/devices). */
 
 const schema = z.object({
-  branchCode: z.string().min(1).max(20),
+  // Long enough for a full login email, not just a short branch code.
+  branchCode: z.string().min(1).max(120),
   phone: z.string().min(9).max(20),
 });
 
 export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "กรุณากรอกรหัสสาขาและเบอร์โทร" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "กรุณากรอกไอดีประจำสาขาและเบอร์โทร" }, { status: 400 });
 
   if (!isThaiMobile(parsed.data.phone)) {
     return NextResponse.json({ error: "เบอร์โทรไม่ถูกต้อง (ต้องเป็นเบอร์มือถือไทย)" }, { status: 400 });
