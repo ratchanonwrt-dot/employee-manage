@@ -8,6 +8,8 @@ interface OfficeEmployee {
   id: string;
   name: string;
   phone: string | null;
+  nationalId: string | null;
+  address: string | null;
   position: string | null;
   salary: number | null;
   bankName: string | null;
@@ -28,6 +30,8 @@ interface ChangeLogEntry {
 const changeFieldLabel: Record<string, string> = {
   name: "ชื่อ",
   phone: "เบอร์โทร",
+  nationalId: "เลขบัตรประชาชน",
+  address: "ที่อยู่",
   position: "ตำแหน่งงาน",
   salary: "เงินเดือน",
   bankName: "ธนาคาร",
@@ -50,6 +54,8 @@ const actionLabel: Record<ChangeLogEntry["action"], string> = {
 const FIELD_PERMISSION: Record<string, string> = {
   name: "office.employee.edit.name",
   phone: "office.employee.edit.phone",
+  nationalId: "office.employee.edit.idAndAddress",
+  address: "office.employee.edit.idAndAddress",
   position: "office.employee.edit.position",
   salary: "office.employee.edit.salary",
   notes: "office.employee.edit.notes",
@@ -77,6 +83,8 @@ export default function OfficeEmployeeRow({
   const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(employee.name);
   const [phone, setPhone] = useState(employee.phone ?? "");
+  const [nationalId, setNationalId] = useState(employee.nationalId ?? "");
+  const [address, setAddress] = useState(employee.address ?? "");
   const [position, setPosition] = useState(employee.position ?? "");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
   const [bankName, setBankName] = useState(employee.bankName ?? "");
@@ -103,6 +111,8 @@ export default function OfficeEmployeeRow({
     const body: Record<string, unknown> = {};
     if (canEdit("name")) body.name = name;
     if (canEdit("phone")) body.phone = phone || null;
+    if (canEdit("nationalId")) body.nationalId = nationalId || null;
+    if (canEdit("address")) body.address = address || null;
     if (canEdit("position")) body.position = position || null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("bankName")) body.bankName = bankName || null;
@@ -231,6 +241,12 @@ export default function OfficeEmployeeRow({
               )}
               {canEdit("phone") && (
                 <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("nationalId") && (
+                <input placeholder="เลขบัตรประชาชน" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("address") && (
+                <input placeholder="ที่อยู่" value={address} onChange={(e) => setAddress(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
               {canEdit("position") && (
                 <input placeholder="ตำแหน่งงาน" value={position} onChange={(e) => setPosition(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

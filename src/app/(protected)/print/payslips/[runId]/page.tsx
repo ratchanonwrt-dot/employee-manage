@@ -20,6 +20,9 @@ interface LineItem {
 
 interface SlipData {
   employeeName: string;
+  bankAccountNumber: string | null;
+  nationalId: string | null;
+  address: string | null;
   branchOrPosition: string | null;
   items: LineItem[];
   totalPay: number;
@@ -41,6 +44,24 @@ function Slip({ data, periodLabel, payDateLabel, isLast }: { data: SlipData; per
               <td className="py-1.5 font-bold text-gray-500">ชื่อพนักงาน</td>
               <td className="py-1.5 text-right font-extrabold text-gray-800">{data.employeeName}</td>
             </tr>
+            {data.bankAccountNumber && (
+              <tr className="border-b border-gray-100">
+                <td className="py-1.5 font-bold text-gray-500">เลขบัญชี</td>
+                <td className="py-1.5 text-right text-gray-700">{data.bankAccountNumber}</td>
+              </tr>
+            )}
+            {data.nationalId && (
+              <tr className="border-b border-gray-100">
+                <td className="py-1.5 font-bold text-gray-500">เลขบัตรประชาชน</td>
+                <td className="py-1.5 text-right text-gray-700">{data.nationalId}</td>
+              </tr>
+            )}
+            {data.address && (
+              <tr className="border-b border-gray-100">
+                <td className="py-1.5 font-bold text-gray-500">ที่อยู่</td>
+                <td className="py-1.5 text-right text-gray-700">{data.address}</td>
+              </tr>
+            )}
             {data.branchOrPosition && (
               <tr className="border-b border-gray-100">
                 <td className="py-1.5 font-bold text-gray-500">ตำแหน่ง/สาขา</td>
@@ -111,9 +132,15 @@ export default async function PayslipsPrintPage({ params }: { params: { runId: s
   const run = await prisma.payrollRun.findUnique({
     where: { id: params.runId },
     include: {
-      lines: { include: { employee: { include: { branch: { select: { name: true } } } } } },
-      factoryLines: { include: { employee: { select: { position: true } } } },
-      officeLines: { include: { employee: { select: { position: true } } } },
+      lines: {
+        include: {
+          employee: {
+            select: { nationalId: true, address: true, bankAccountNumber: true, branch: { select: { name: true } } },
+          },
+        },
+      },
+      factoryLines: { include: { employee: { select: { position: true, nationalId: true, address: true } } } },
+      officeLines: { include: { employee: { select: { position: true, nationalId: true, address: true, bankAccountNumber: true } } } },
     },
   });
   if (!run) return <NotFound message="ไม่พบรอบจ่ายเงินเดือน" />;
@@ -146,6 +173,9 @@ export default async function PayslipsPrintPage({ params }: { params: { runId: s
       if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
       return {
         employeeName: l.employeeName,
+        bankAccountNumber: l.employee.bankAccountNumber,
+        nationalId: l.employee.nationalId,
+        address: l.employee.address,
         branchOrPosition: l.employee.branch?.name ?? null,
         items,
         totalPay: Number(l.totalPay),
@@ -170,6 +200,9 @@ export default async function PayslipsPrintPage({ params }: { params: { runId: s
       if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
       return {
         employeeName: l.employeeName,
+        bankAccountNumber: null, // FactoryEmployee has no bank fields
+        nationalId: l.employee.nationalId,
+        address: l.employee.address,
         branchOrPosition: l.employee.position,
         items,
         totalPay: Number(l.totalPay),
@@ -185,6 +218,9 @@ export default async function PayslipsPrintPage({ params }: { params: { runId: s
       if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
       return {
         employeeName: l.employeeName,
+        bankAccountNumber: l.employee.bankAccountNumber,
+        nationalId: l.employee.nationalId,
+        address: l.employee.address,
         branchOrPosition: l.employee.position,
         items,
         totalPay: Number(l.totalPay),

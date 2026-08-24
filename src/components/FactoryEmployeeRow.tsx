@@ -22,6 +22,8 @@ interface FactoryEmployee {
   id: string;
   name: string;
   phone: string | null;
+  nationalId: string | null;
+  address: string | null;
   position: Position | null;
   salary: number | null;
   socialSecurityEnabled: boolean;
@@ -56,6 +58,8 @@ const positionLabel: Record<Position, string> = {
 const changeFieldLabel: Record<string, string> = {
   name: "ชื่อ",
   phone: "เบอร์โทร",
+  nationalId: "เลขบัตรประชาชน",
+  address: "ที่อยู่",
   position: "ตำแหน่ง",
   salary: "เงินเดือน",
   socialSecurityEnabled: "หักประกันสังคม",
@@ -80,6 +84,8 @@ const actionLabel: Record<ChangeLogEntry["action"], string> = {
 const FIELD_PERMISSION: Record<string, string> = {
   name: "factory.employee.edit.name",
   phone: "factory.employee.edit.phone",
+  nationalId: "factory.employee.edit.idAndAddress",
+  address: "factory.employee.edit.idAndAddress",
   position: "factory.employee.edit.position",
   salary: "factory.employee.edit.salary",
   socialSecurityEnabled: "factory.employee.edit.socialSecurity",
@@ -115,6 +121,8 @@ export default function FactoryEmployeeRow({
   const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(employee.name);
   const [phone, setPhone] = useState(employee.phone ?? "");
+  const [nationalId, setNationalId] = useState(employee.nationalId ?? "");
+  const [address, setAddress] = useState(employee.address ?? "");
   const [position, setPosition] = useState<Position>(employee.position ?? "PACKING");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
@@ -152,6 +160,8 @@ export default function FactoryEmployeeRow({
     const body: Record<string, unknown> = {};
     if (canEdit("name")) body.name = name;
     if (canEdit("phone")) body.phone = phone || null;
+    if (canEdit("nationalId")) body.nationalId = nationalId || null;
+    if (canEdit("address")) body.address = address || null;
     if (canEdit("position")) body.position = isCrepeTeam ? position : null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
@@ -299,6 +309,12 @@ export default function FactoryEmployeeRow({
               )}
               {canEdit("phone") && (
                 <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("nationalId") && (
+                <input placeholder="เลขบัตรประชาชน" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("address") && (
+                <input placeholder="ที่อยู่" value={address} onChange={(e) => setAddress(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
               {canEdit("teamId") && (
                 <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">

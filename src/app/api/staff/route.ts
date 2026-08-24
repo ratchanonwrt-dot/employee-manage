@@ -8,6 +8,8 @@ import { diffEmployeeFields } from "@/lib/employeeAudit";
 const schema = z.object({
   name: z.string().min(1),
   phone: z.string().optional(),
+  nationalId: z.string().optional(),
+  address: z.string().optional(),
   branchId: z.string().optional(),
   employeeType: z.enum(["ROTATING", "FIXED", "PART_TIME"]).optional(),
   canWorkAlone: z.boolean().optional(),
@@ -47,6 +49,8 @@ export async function POST(req: NextRequest) {
       data: {
         name: parsed.data.name,
         phone: parsed.data.phone,
+        nationalId: parsed.data.nationalId,
+        address: parsed.data.address,
         branchId: parsed.data.branchId,
         employeeType,
         canWorkAlone: parsed.data.canWorkAlone ?? false,

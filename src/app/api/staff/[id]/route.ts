@@ -13,6 +13,8 @@ const schema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().min(1).optional(),
   phone: z.string().nullable().optional(),
+  nationalId: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
   branchId: z.string().nullable().optional(),
   employeeType: z.enum(["ROTATING", "FIXED", "PART_TIME"]).optional(),
   canWorkAlone: z.boolean().optional(),
@@ -57,6 +59,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.isActive !== undefined && canEdit("isActive")) data.isActive = parsed.data.isActive;
   if (parsed.data.name !== undefined && canEdit("name")) data.name = parsed.data.name;
   if (parsed.data.phone !== undefined && canEdit("phone")) data.phone = parsed.data.phone;
+  if (parsed.data.nationalId !== undefined && canEdit("nationalId")) data.nationalId = parsed.data.nationalId;
+  if (parsed.data.address !== undefined && canEdit("address")) data.address = parsed.data.address;
   if (parsed.data.employeeType !== undefined && canEdit("employeeType")) data.employeeType = parsed.data.employeeType;
   if (parsed.data.canWorkAlone !== undefined && canEdit("canWorkAlone")) data.canWorkAlone = parsed.data.canWorkAlone;
   if (parsed.data.hasOwnVehicle !== undefined && canEdit("hasOwnVehicle")) data.hasOwnVehicle = parsed.data.hasOwnVehicle;

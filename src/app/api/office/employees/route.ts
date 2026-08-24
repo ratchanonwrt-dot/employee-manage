@@ -8,6 +8,8 @@ import { diffEmployeeFields } from "@/lib/employeeAudit";
 const schema = z.object({
   name: z.string().min(1),
   phone: z.string().optional(),
+  nationalId: z.string().optional(),
+  address: z.string().optional(),
   position: z.string().optional(), // free text, not an enum
   salary: z.number().min(0).nullable().optional(),
   bankName: z.string().optional(),
@@ -29,6 +31,8 @@ export async function POST(req: NextRequest) {
       data: {
         name: parsed.data.name,
         phone: parsed.data.phone,
+        nationalId: parsed.data.nationalId,
+        address: parsed.data.address,
         position: parsed.data.position,
         salary: parsed.data.salary ?? undefined,
         bankName: parsed.data.bankName,

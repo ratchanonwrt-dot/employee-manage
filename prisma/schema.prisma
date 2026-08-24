@@ -179,9 +179,11 @@ model RolePermission {
 // A real employee — pure schedule/payroll data, no login. This is what HR fills
 // in to use for scheduling and payroll; front-line staff never sign into this app.
 model Employee {
-  id       String  @id @default(cuid())
-  name     String
-  phone    String?
+  id         String  @id @default(cuid())
+  name       String
+  phone      String?
+  nationalId String? // เลขบัตรประชาชน — free text, no format/uniqueness enforced (see FactoryEmployee for why)
+  address    String? // ที่อยู่ตามบัตรประชาชน/ที่อยู่ปัจจุบัน
   // Home branch ("สาขาประจำ"); null = not yet assigned (e.g. a floating spare).
   // Day-to-day work location is driven by WeeklyShiftAssignment / DailyShiftOverride,
   // not this field — this is just where they're anchored for HR/reporting purposes.
@@ -397,6 +399,8 @@ model FactoryEmployee {
   id           String          @id @default(cuid())
   name         String
   phone        String?
+  nationalId   String? // เลขบัตรประชาชน — free text, no format/uniqueness enforced
+  address      String? // ที่อยู่ตามบัตรประชาชน/ที่อยู่ปัจจุบัน
   // Only meaningful for Crepe Team members — Candy/Office Team members don't
   // need a duty breakdown, so this stays null for them.
   position     FactoryPosition?
@@ -687,6 +691,8 @@ model OfficeEmployee {
   id         String    @id @default(cuid())
   name       String
   phone      String?
+  nationalId String? // เลขบัตรประชาชน — free text, no format/uniqueness enforced
+  address    String? // ที่อยู่ตามบัตรประชาชน/ที่อยู่ปัจจุบัน
   position   String? // free text (e.g. "บัญชี", "IT") — no fixed job-title enum needed
   salary     Decimal?  @db.Decimal(10, 2)
   hireDate   DateTime?

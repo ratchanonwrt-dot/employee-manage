@@ -13,6 +13,8 @@ const schema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().min(1).optional(),
   phone: z.string().nullable().optional(),
+  nationalId: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
   position: z.string().nullable().optional(),
   salary: z.number().min(0).nullable().optional(),
   notes: z.string().nullable().optional(),
@@ -41,6 +43,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.isActive !== undefined && canEdit("isActive")) data.isActive = parsed.data.isActive;
   if (parsed.data.name !== undefined && canEdit("name")) data.name = parsed.data.name;
   if (parsed.data.phone !== undefined && canEdit("phone")) data.phone = parsed.data.phone;
+  if (parsed.data.nationalId !== undefined && canEdit("nationalId")) data.nationalId = parsed.data.nationalId;
+  if (parsed.data.address !== undefined && canEdit("address")) data.address = parsed.data.address;
   if (parsed.data.position !== undefined && canEdit("position")) data.position = parsed.data.position;
   if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;

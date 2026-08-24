@@ -28,6 +28,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [nationalId, setNationalId] = useState("");
+  const [address, setAddress] = useState("");
   const [position, setPosition] = useState<Position>("PACKING");
   const [salary, setSalary] = useState("");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
@@ -55,6 +57,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
       body: JSON.stringify({
         name,
         phone: phone || undefined,
+        nationalId: nationalId || undefined,
+        address: address || undefined,
         position: isCrepeTeam ? position : undefined,
         salary: salary ? Number(salary) : undefined,
         socialSecurityEnabled,
@@ -75,6 +79,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     }
     setName("");
     setPhone("");
+    setNationalId("");
+    setAddress("");
     setSalary("");
     setSocialSecurityEnabled(false);
     setSocialSecurityAmountPeriod1("");
@@ -89,6 +95,8 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
       <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เลขบัตรประชาชน" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ที่อยู่" value={address} onChange={(e) => setAddress(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
         <option value="">ยังไม่ระบุทีม</option>
         {teams.map((t) => (

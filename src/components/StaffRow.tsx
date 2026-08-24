@@ -21,6 +21,8 @@ interface Staff {
   id: string;
   name: string;
   phone: string | null;
+  nationalId: string | null;
+  address: string | null;
   branchId: string | null;
   branch: { code: string; name: string } | null;
   isActive: boolean;
@@ -64,6 +66,8 @@ interface ChangeLogEntry {
 const changeFieldLabel: Record<string, string> = {
   name: "ชื่อ",
   phone: "เบอร์โทร",
+  nationalId: "เลขบัตรประชาชน",
+  address: "ที่อยู่",
   branchId: "สาขาประจำ",
   employeeType: "ประเภท",
   canWorkAlone: "ยืนคนเดียวได้",
@@ -109,6 +113,8 @@ const typeBadgeClass: Record<Staff["employeeType"], string> = {
 const FIELD_PERMISSION: Record<string, string> = {
   name: "employee.edit.name",
   phone: "employee.edit.phone",
+  nationalId: "employee.edit.idAndAddress",
+  address: "employee.edit.idAndAddress",
   branchId: "employee.edit.branch",
   employeeType: "employee.edit.employeeType",
   canWorkAlone: "employee.edit.canWorkAlone",
@@ -155,6 +161,8 @@ export default function StaffRow({
   const [statusLoading, setStatusLoading] = useState(false);
   const [name, setName] = useState(staff.name);
   const [phone, setPhone] = useState(staff.phone ?? "");
+  const [nationalId, setNationalId] = useState(staff.nationalId ?? "");
+  const [address, setAddress] = useState(staff.address ?? "");
   const [branchId, setBranchId] = useState(staff.branchId ?? "");
   const [employeeType, setEmployeeType] = useState(staff.employeeType);
   const [canWorkAlone, setCanWorkAlone] = useState(staff.canWorkAlone);
@@ -208,6 +216,8 @@ export default function StaffRow({
     const body: Record<string, unknown> = {};
     if (canEdit("name")) body.name = name;
     if (canEdit("phone")) body.phone = phone || null;
+    if (canEdit("nationalId")) body.nationalId = nationalId || null;
+    if (canEdit("address")) body.address = address || null;
     if (canEdit("branchId")) body.branchId = branchId || null;
     if (canEdit("employeeType")) body.employeeType = employeeType;
     if (canEdit("canWorkAlone")) body.canWorkAlone = canWorkAlone;
@@ -402,6 +412,12 @@ export default function StaffRow({
               )}
               {canEdit("phone") && (
                 <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("nationalId") && (
+                <input placeholder="เลขบัตรประชาชน" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("address") && (
+                <input placeholder="ที่อยู่" value={address} onChange={(e) => setAddress(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
               {canEdit("branchId") && (
                 <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">

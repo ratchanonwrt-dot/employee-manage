@@ -7,6 +7,8 @@ export default function AddOfficeEmployeeForm() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [nationalId, setNationalId] = useState("");
+  const [address, setAddress] = useState("");
   const [position, setPosition] = useState("");
   const [salary, setSalary] = useState("");
   const [bankName, setBankName] = useState("");
@@ -26,6 +28,8 @@ export default function AddOfficeEmployeeForm() {
       body: JSON.stringify({
         name,
         phone: phone || undefined,
+        nationalId: nationalId || undefined,
+        address: address || undefined,
         position: position || undefined,
         salary: salary ? Number(salary) : undefined,
         bankName: bankName || undefined,
@@ -42,6 +46,8 @@ export default function AddOfficeEmployeeForm() {
     }
     setName("");
     setPhone("");
+    setNationalId("");
+    setAddress("");
     setPosition("");
     setSalary("");
     setBankName("");
@@ -55,6 +61,8 @@ export default function AddOfficeEmployeeForm() {
     <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-4">
       <input required placeholder="ชื่อ-นามสกุล" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เบอร์โทร" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เลขบัตรประชาชน" value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ที่อยู่" value={address} onChange={(e) => setAddress(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ตำแหน่งงาน" value={position} onChange={(e) => setPosition(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input
         type="number"
