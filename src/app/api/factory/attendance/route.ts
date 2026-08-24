@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
-import { FACTORY_END_TIME, FACTORY_START_TIME, lateMinutesFor, parseHhMm } from "@/lib/attendance";
+import { lateMinutesAgainst, resolveFactoryShift, shiftInstants } from "@/lib/attendance";
 
 function parseDate(dateStr: string | null) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
@@ -25,7 +25,10 @@ export async function GET(req: NextRequest) {
         name: true,
         position: true,
         scannerUserId: true,
+        shiftStartTime: true,
+        shiftEndTime: true,
         room: { select: { roomNumber: true } },
+        team: { select: { name: true, startTime: true, endTime: true } },
       },
       orderBy: { name: "asc" },
     }),
@@ -46,20 +49,37 @@ export async function GET(req: NextRequest) {
     punchesByEmployee.set(p.employeeId, list);
   }
 
-  const scanTimes = (employeeId: string) => {
-    const own = punchesByEmployee.get(employeeId) ?? [];
-    if (own.length === 0) return { firstInAt: null, lastOutAt: null, lateMinutes: null };
+  const scanTimes = (employee: (typeof employees)[number]) => {
+    const { startTime, endTime, startMinutes, endMinutes, perPerson } = resolveFactoryShift(employee);
+
+    const own = punchesByEmployee.get(employee.id) ?? [];
+    if (own.length === 0) {
+      return { firstInAt: null, lastOutAt: null, lateMinutes: null, startTime, endTime, shiftPerPerson: perPerson };
+    }
     // A terminal that reports in/out state is believed; one that doesn't (the
     // common cheap configuration) gets the first and last punch of the day read
-    // as arrival and departure.
+    // as arrival and departure. Staff don't scan for their meal break, so a
+    // normal day is exactly two punches either way.
     const ins = own.filter((p) => p.direction === "IN");
     const outs = own.filter((p) => p.direction === "OUT");
     const firstIn = ins[0] ?? own[0];
     const lastOut = outs.length ? outs[outs.length - 1] : own.length > 1 ? own[own.length - 1] : null;
+
+    // Lateness is measured against the shift's real start INSTANT, not its
+    // time-of-day: for a night team starting 17:00, an arrival at 00:30 is four
+    // hours late, but comparing clock times alone would read it as early.
+    const expectedStart =
+      startMinutes !== null && endMinutes !== null
+        ? shiftInstants(date, startMinutes, endMinutes).startAt
+        : null;
+
     return {
       firstInAt: firstIn.at,
       lastOutAt: lastOut?.at ?? null,
-      lateMinutes: lateMinutesFor(firstIn.at, parseHhMm(FACTORY_START_TIME)),
+      lateMinutes: lateMinutesAgainst(firstIn.at, expectedStart),
+      startTime,
+      endTime,
+      shiftPerPerson: perPerson,
     };
   };
 
@@ -78,8 +98,6 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     date: date.toISOString().slice(0, 10),
-    factoryStartTime: FACTORY_START_TIME,
-    factoryEndTime: FACTORY_END_TIME,
     employees: employees.map((e) => {
       const r = recordByEmployee.get(e.id);
       return {
@@ -88,10 +106,11 @@ export async function GET(req: NextRequest) {
         position: e.position,
         roomNumber: e.room?.roomNumber ?? null,
         scannerUserId: e.scannerUserId,
+        teamName: e.team?.name ?? null,
         status: r?.status ?? null,
         otHours: r ? Number(r.otHours) : 0,
         note: r?.note ?? null,
-        ...scanTimes(e.id),
+        ...scanTimes(e),
       };
     }),
     unmappedScannerIds: [...unmappedCounts.entries()].map(([scannerUserId, v]) => ({

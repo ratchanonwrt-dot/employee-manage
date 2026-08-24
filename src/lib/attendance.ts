@@ -9,11 +9,17 @@ export const LATE_GRACE_MINUTES = 10;
  * Same reasoning as the grace period above — one company-wide number. */
 export const EARLY_OUT_GRACE_MINUTES = 15;
 
-/** Factory shift window, "HH:MM" Bangkok. One factory, one shift, so unlike the
- * branches (whose hours follow each mall) these are company-wide constants —
- * same treatment as OT_RATE_PER_DAY in shiftCoverage.ts. */
-export const FACTORY_START_TIME = "08:00";
-export const FACTORY_END_TIME = "17:00";
+/** Fallback shift window for a factory worker whose team has no hours set.
+ * Real hours live on FactoryTeam (some teams work days, some work nights). */
+export const DEFAULT_FACTORY_START_TIME = "08:00";
+export const DEFAULT_FACTORY_END_TIME = "17:00";
+
+/** How early someone can turn up and still be counted against the shift that is
+ * about to start rather than the one that just ended. This is what decides
+ * which DAY a punch belongs to for a shift that wraps past midnight: a night
+ * team starting 17:00 has its window open from 11:00, so their 05:00 punch-out
+ * still lands on the day the shift began. */
+export const SHIFT_EARLY_WINDOW_MINUTES = 6 * 60;
 
 /** Bangkok is a fixed +07:00 with no DST, so a constant offset is exact — no
  * timezone library needed, and it matches how the rest of this app treats
@@ -46,15 +52,89 @@ export function bangkokMinutesOfDay(at: Date): number {
   return Math.floor(msIntoDay / 60_000);
 }
 
-/** The work date a punch belongs to, as a UTC-midnight Date — the same shape as
- * every other @db.Date value in this app. Anything before DAY_ROLLOVER_HOUR
- * Bangkok time is credited to the previous day (see the constant above). */
+/** The Bangkok calendar date an instant falls on, as a UTC-midnight Date — the
+ * same shape as every other @db.Date value in this app. */
+export function bangkokDateOf(at: Date): Date {
+  const shifted = new Date(at.getTime() + BANGKOK_OFFSET_MINUTES * 60_000);
+  return new Date(`${shifted.toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+/** The work date a punch belongs to for BRANCH staff, whose shifts sit inside
+ * one calendar day (mall hours). Anything before DAY_ROLLOVER_HOUR Bangkok time
+ * is credited to the previous day — see the constant above. Factory punches use
+ * shiftWorkDate() instead, because a night shift genuinely spans two dates. */
 export function workDateFor(at: Date): Date {
   const shifted = new Date(at.getTime() + BANGKOK_OFFSET_MINUTES * 60_000);
   if (shifted.getUTCHours() < DAY_ROLLOVER_HOUR) {
     shifted.setUTCDate(shifted.getUTCDate() - 1);
   }
   return new Date(`${shifted.toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+/** Which shift a punch belongs to, by the date that shift STARTED — the answer
+ * everyone gives when asked "which day did you work?", and the one payroll
+ * needs so a night that begins on the 31st doesn't get paid in the next month.
+ *
+ * A shift's window opens SHIFT_EARLY_WINDOW_MINUTES before its start time and
+ * runs until the next window opens. For a 17:00 night team the window opens at
+ * 11:00, so both the 16:45 arrival and the 05:10 departure land on the same
+ * date. For an 08:00 day team it opens at 02:00, so a 01:00 finish after
+ * overtime still counts as the previous day's work rather than starting a new
+ * one.
+ *
+ * A shift starting within the early window of midnight can't have its window
+ * open on the previous date without wrapping, so the whole calendar day is
+ * treated as one shift instead. */
+export function shiftWorkDate(at: Date, startMinutes: number | null): Date {
+  if (startMinutes === null) return workDateFor(at);
+
+  const windowOpens = Math.max(0, startMinutes - SHIFT_EARLY_WINDOW_MINUTES);
+  const date = bangkokDateOf(at);
+  if (bangkokMinutesOfDay(at) >= windowOpens) return date;
+  return new Date(date.getTime() - 86_400_000);
+}
+
+/** The real instants a shift on `workDate` is expected to run between.
+ *
+ * Returned as Dates rather than minutes-of-day on purpose: a wrapped shift
+ * (17:00 -> 05:00) makes minute arithmetic silently wrong — 05:00 looks twelve
+ * hours BEFORE 17:00 — while instants just work. */
+export function shiftInstants(workDate: Date, startMinutes: number, endMinutes: number) {
+  const startAt = new Date(workDate.getTime() + (startMinutes - BANGKOK_OFFSET_MINUTES) * 60_000);
+  // A shift ending at or before it starts wraps to the next day. Equal times
+  // mean a full 24 hours, not zero.
+  const durationMinutes = (endMinutes - startMinutes + 1440) % 1440 || 1440;
+  return { startAt, endAt: new Date(startAt.getTime() + durationMinutes * 60_000), durationMinutes };
+}
+
+export interface FactoryShiftSource {
+  shiftStartTime?: string | null;
+  shiftEndTime?: string | null;
+  team?: { startTime: string; endTime: string } | null;
+}
+
+/** Which hours one factory worker is actually expected to keep: their own
+ * override if set, otherwise their team's, otherwise the day-shift default.
+ * Every caller resolves through here so the three layers can't drift apart. */
+export function resolveFactoryShift(employee: FactoryShiftSource) {
+  const startTime = employee.shiftStartTime ?? employee.team?.startTime ?? DEFAULT_FACTORY_START_TIME;
+  const endTime = employee.shiftEndTime ?? employee.team?.endTime ?? DEFAULT_FACTORY_END_TIME;
+  return {
+    startTime,
+    endTime,
+    startMinutes: parseHhMm(startTime),
+    endMinutes: parseHhMm(endTime),
+    /** True when this person's hours come from their own override, not the team. */
+    perPerson: Boolean(employee.shiftStartTime || employee.shiftEndTime),
+  };
+}
+
+/** Minutes late measured against a real expected-start instant. Same
+ * null-vs-zero meaning as lateMinutesFor: null = not measured, 0 = on time. */
+export function lateMinutesAgainst(at: Date, expectedStartAt: Date | null): number | null {
+  if (!expectedStartAt) return null;
+  const diff = Math.round((at.getTime() - expectedStartAt.getTime()) / 60_000);
+  return diff > LATE_GRACE_MINUTES ? diff : 0;
 }
 
 /** "HH:MM" of a real instant in Bangkok time, for display. */

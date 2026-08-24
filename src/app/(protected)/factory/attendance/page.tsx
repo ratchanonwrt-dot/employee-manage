@@ -15,6 +15,13 @@ interface AttendanceRow {
   note: string | null;
   /** Enrollment number on the fingerprint terminal — null until HR maps it. */
   scannerUserId: string | null;
+  teamName: string | null;
+  /** This person's shift window, from their team. Night teams wrap past
+   * midnight (17:00–05:00), which is why it's shown next to the times. */
+  startTime: string;
+  endTime: string;
+  /** True when these hours are this person's own, not their team's. */
+  shiftPerPerson: boolean;
   firstInAt: string | null;
   lastOutAt: string | null;
   lateMinutes: number | null;
@@ -52,7 +59,6 @@ export default function FactoryAttendancePage() {
   const [date, setDate] = useState(todayStr());
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [unmapped, setUnmapped] = useState<UnmappedScannerId[]>([]);
-  const [startTime, setStartTime] = useState("08:00");
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statusValue, setStatusValue] = useState<Status>("WORKING");
@@ -67,7 +73,6 @@ export default function FactoryAttendancePage() {
     if (res.ok) {
       setRows(data.employees);
       setUnmapped(data.unmappedScannerIds ?? []);
-      setStartTime(data.factoryStartTime ?? "08:00");
     }
     setLoading(false);
   }, [date]);
@@ -110,6 +115,9 @@ export default function FactoryAttendancePage() {
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เวลาทำงาน/OT พนักงานโรงงาน</h1>
       <p className="mb-4 text-sm text-gray-500">
         เลือกวันที่แล้วบันทึกว่าใครทำงาน/หยุด และมี OT กี่ชั่วโมง — บันทึก OT/ขาด/ลา/เบิก ที่กระทบเงินเดือนได้ที่หน้า &quot;OT/ขาด/ลา/เบิก&quot;
+        <br />
+        กะข้ามคืนจะถูกนับเป็นงานของ&quot;วันที่เข้ากะ&quot; เช่น เข้า 17:00 วันจันทร์ ออก 05:00 วันอังคาร = งานของวันจันทร์ —
+        ตั้งเวลากะของแต่ละทีมได้ที่หน้า พนักงานโรงงาน
       </p>
 
       <div className="mb-4 flex items-center gap-3">
@@ -120,7 +128,7 @@ export default function FactoryAttendancePage() {
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
       {unmapped.length > 0 && (
-        <UnmappedPanel items={unmapped} employees={rows} startTime={startTime} onMapped={load} />
+        <UnmappedPanel items={unmapped} employees={rows} onMapped={load} />
       )}
 
       {loading ? (
@@ -150,7 +158,14 @@ export default function FactoryAttendancePage() {
               ) : (
                 rows.map((r) => (
                   <tr key={r.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
+                    <td className="px-4 py-2">
+                      <p className="font-bold text-gray-800">{r.name}</p>
+                      <p className="text-xs text-gray-400">
+                        {r.teamName ?? "ไม่มีทีม"} · กะ {r.startTime}-{r.endTime}
+                        {r.endTime <= r.startTime && " (ข้ามคืน)"}
+                        {r.shiftPerPerson && " · ตั้งเฉพาะคนนี้"}
+                      </p>
+                    </td>
                     <td className="px-4 py-2 text-gray-500">{r.position ? positionLabel[r.position] : "-"}</td>
                     <td className="px-4 py-2 text-gray-500">{r.roomNumber ?? "-"}</td>
                     <td className="px-4 py-2 font-bold tabular-nums text-gray-700">
@@ -227,12 +242,10 @@ export default function FactoryAttendancePage() {
 function UnmappedPanel({
   items,
   employees,
-  startTime,
   onMapped,
 }: {
   items: UnmappedScannerId[];
   employees: AttendanceRow[];
-  startTime: string;
   onMapped: () => void;
 }) {
   const [saving, setSaving] = useState<string | null>(null);
@@ -263,7 +276,7 @@ function UnmappedPanel({
       </h2>
       <p className="mt-1 text-xs text-amber-800">
         เลือกชื่อพนักงานให้ตรงกับรหัสบนเครื่องสแกน — ระบบจะย้อนไปผูกการสแกนครั้งก่อนๆ ของรหัสนี้ให้อัตโนมัติ
-        (เวลาเข้างานมาตรฐานของโรงงานคือ {startTime} น.)
+        และจัดวันทำงานใหม่ตามกะของทีมที่พนักงานคนนั้นสังกัด
       </p>
       {error && <p className="mt-2 text-xs font-bold text-red-600">{error}</p>}
 

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { workDateFor } from "@/lib/attendance";
+import { resolveFactoryShift, shiftWorkDate } from "@/lib/attendance";
 
 /** Ingest for the factory's fingerprint terminal.
  *
@@ -60,9 +60,22 @@ export async function POST(req: NextRequest) {
   const scannerIds = [...new Set(parsed.data.punches.map((p) => p.scannerUserId))];
   const employees = await prisma.factoryEmployee.findMany({
     where: { scannerUserId: { in: scannerIds } },
-    select: { id: true, scannerUserId: true },
+    select: {
+      id: true,
+      scannerUserId: true,
+      shiftStartTime: true,
+      shiftEndTime: true,
+      team: { select: { startTime: true, endTime: true } },
+    },
   });
-  const employeeByScannerId = new Map(employees.map((e) => [e.scannerUserId!, e.id]));
+  // The shift start decides which DAY each punch belongs to — a night worker's
+  // 05:00 punch ends the previous evening's shift, it doesn't start a new day.
+  // An unmapped number has no shift to consult yet, so it falls back to the
+  // day-shift rule and is corrected when HR maps it (see the factory employee
+  // PATCH route, which re-dates the punches it claims).
+  const employeeByScannerId = new Map(
+    employees.map((e) => [e.scannerUserId!, { id: e.id, startMinutes: resolveFactoryShift(e).startMinutes }])
+  );
 
   const rows = [];
   const invalid: string[] = [];
@@ -72,10 +85,11 @@ export async function POST(req: NextRequest) {
       invalid.push(p.at);
       continue;
     }
+    const owner = employeeByScannerId.get(p.scannerUserId);
     rows.push({
       scannerUserId: p.scannerUserId,
-      employeeId: employeeByScannerId.get(p.scannerUserId) ?? null,
-      workDate: workDateFor(at),
+      employeeId: owner?.id ?? null,
+      workDate: shiftWorkDate(at, owner?.startMinutes ?? null),
       direction: p.direction ?? null,
       at,
       deviceSerial: parsed.data.deviceSerial ?? null,

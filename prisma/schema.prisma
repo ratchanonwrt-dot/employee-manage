@@ -410,6 +410,16 @@ model FactoryTeam {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  // Shift window as "HH:MM" Bangkok. Teams here genuinely differ — some work
+  // days, some work nights — and a night team's window WRAPS past midnight
+  // (17:00 -> 05:00), which is why endTime <= startTime is normal and meaningful
+  // rather than a data error. Everything that reads these (which day a punch
+  // belongs to, whether someone was late) goes through the helpers in
+  // src/lib/attendance.ts, never through raw minute comparisons — a wrapped
+  // shift breaks naive arithmetic.
+  startTime String @default("08:00")
+  endTime   String @default("17:00")
+
   members FactoryEmployee[]
 
   @@map("factory_teams")
@@ -446,6 +456,12 @@ model FactoryEmployee {
   // null until HR fills this in. No fingerprint template ever leaves the
   // device or reaches this database.
   scannerUserId String? @unique
+  // Per-person shift window, overriding the team's. Null = follow the team,
+  // which is the normal case. These exist because within one team some people
+  // are asked to start earlier or later, and marking that person late every
+  // single day because the team says otherwise would make the report useless.
+  shiftStartTime String?
+  shiftEndTime   String?
   notes        String?
 
   // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.

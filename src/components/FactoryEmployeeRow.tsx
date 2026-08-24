@@ -14,6 +14,9 @@ interface RoomOption {
 interface TeamOption {
   id: string;
   name: string;
+  /** The team's default shift, shown as the fallback behind a per-person override. */
+  startTime: string;
+  endTime: string;
 }
 
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
@@ -31,6 +34,9 @@ interface FactoryEmployee {
   socialSecurityAmountPeriod2: number | null;
   withholdingTaxEnabled: boolean;
   otHourlyRate: number | null;
+  /** Per-person shift override; null = follow the team's hours. */
+  shiftStartTime: string | null;
+  shiftEndTime: string | null;
   roomId: string | null;
   room: { roomNumber: string } | null;
   teamId: string | null;
@@ -67,6 +73,8 @@ const changeFieldLabel: Record<string, string> = {
   socialSecurityAmountPeriod2: "ยอดหักประกันสังคม (งวด 2)",
   withholdingTaxEnabled: "หัก ณ ที่จ่าย 3%",
   otHourlyRate: "อัตรา OT/ชั่วโมง",
+  shiftStartTime: "เวลาเข้ากะ (เฉพาะคนนี้)",
+  shiftEndTime: "เวลาออกกะ (เฉพาะคนนี้)",
   roomId: "ห้องพัก",
   teamId: "ทีมงาน",
   notes: "หมายเหตุ",
@@ -93,6 +101,8 @@ const FIELD_PERMISSION: Record<string, string> = {
   socialSecurityAmountPeriod2: "factory.employee.edit.socialSecurity",
   withholdingTaxEnabled: "factory.employee.edit.withholdingTax",
   otHourlyRate: "factory.employee.edit.otHourlyRate",
+  shiftStartTime: "factory.employee.edit.shiftTime",
+  shiftEndTime: "factory.employee.edit.shiftTime",
   roomId: "factory.employee.edit.room",
   teamId: "factory.employee.edit.team",
   notes: "factory.employee.edit.notes",
@@ -130,6 +140,8 @@ export default function FactoryEmployeeRow({
   const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState(employee.socialSecurityAmountPeriod2 != null ? String(employee.socialSecurityAmountPeriod2) : "");
   const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(employee.withholdingTaxEnabled);
   const [otHourlyRate, setOtHourlyRate] = useState(employee.otHourlyRate != null ? String(employee.otHourlyRate) : "");
+  const [shiftStartTime, setShiftStartTime] = useState(employee.shiftStartTime ?? "");
+  const [shiftEndTime, setShiftEndTime] = useState(employee.shiftEndTime ?? "");
   const [roomId, setRoomId] = useState(employee.roomId ?? "");
   const [teamId, setTeamId] = useState(employee.teamId ?? "");
   const [notes, setNotes] = useState(employee.notes ?? "");
@@ -139,6 +151,7 @@ export default function FactoryEmployeeRow({
   // Position (หน้าที่) only applies to Crepe Team — Candy/Office Team members
   // don't get a duty breakdown.
   const isCrepeTeam = teams.find((t) => t.id === teamId)?.name === "Crepe Team";
+  const teamShift = teams.find((t) => t.id === teamId) ?? null;
 
   const [showEditHistory, setShowEditHistory] = useState(false);
   const [editHistory, setEditHistory] = useState<ChangeLogEntry[] | null>(null);
@@ -169,6 +182,11 @@ export default function FactoryEmployeeRow({
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod2 = socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : null;
     if (canEdit("withholdingTaxEnabled")) body.withholdingTaxEnabled = withholdingTaxEnabled;
     if (canEdit("otHourlyRate")) body.otHourlyRate = otHourlyRate ? Number(otHourlyRate) : null;
+    if (canEdit("shiftStartTime")) {
+      // Empty means "follow the team", which is a real value here, not a blank.
+      body.shiftStartTime = shiftStartTime || null;
+      body.shiftEndTime = shiftEndTime || null;
+    }
     if (canEdit("roomId")) body.roomId = roomId || null;
     if (canEdit("teamId")) body.teamId = teamId || null;
     if (canEdit("notes")) body.notes = notes || null;
@@ -366,6 +384,35 @@ export default function FactoryEmployeeRow({
                   onChange={(e) => setOtHourlyRate(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {canEdit("shiftStartTime") && (
+                <div className="flex flex-col gap-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                  <span className="text-xs font-bold text-gray-500">
+                    เวลากะเฉพาะคนนี้ (เว้นว่าง = ใช้เวลาของทีม {teams.find((t) => t.id === teamId)?.name ?? "-"}
+                    {teamShift ? ` ${teamShift.startTime}-${teamShift.endTime}` : ""})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs text-gray-500">เข้า</label>
+                    <input
+                      type="time"
+                      value={shiftStartTime}
+                      onChange={(e) => setShiftStartTime(e.target.value)}
+                      className="rounded border border-gray-300 px-2 py-1 text-xs"
+                    />
+                    <label className="text-xs text-gray-500">ออก</label>
+                    <input
+                      type="time"
+                      value={shiftEndTime}
+                      onChange={(e) => setShiftEndTime(e.target.value)}
+                      className="rounded border border-gray-300 px-2 py-1 text-xs"
+                    />
+                    {shiftStartTime && shiftEndTime && shiftEndTime <= shiftStartTime && (
+                      <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                        ข้ามคืน
+                      </span>
+                    )}
+                  </div>
+                </div>
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

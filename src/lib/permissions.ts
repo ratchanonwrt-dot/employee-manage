@@ -116,6 +116,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "factory" },
   { key: "factory.attendance.edit", label: "บันทึกเวลาทำงาน/OT รายวัน", category: "factory" },
   { key: "factory.employee.edit.scannerUserId", label: "ผูกรหัสเครื่องสแกนลายนิ้วมือกับพนักงาน", category: "factory" },
+  { key: "factory.employee.edit.shiftTime", label: "แก้ไขเวลาเข้า-ออกกะรายบุคคล", category: "factory" },
 
   // ที่พักพนักงานสาขา
   { key: "housing.room.create", label: "เพิ่มห้องพักใหม่", category: "housing" },
@@ -210,6 +211,8 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   roomId: "factory.employee.edit.room",
   teamId: "factory.employee.edit.team",
   scannerUserId: "factory.employee.edit.scannerUserId",
+  shiftStartTime: "factory.employee.edit.shiftTime",
+  shiftEndTime: "factory.employee.edit.shiftTime",
   notes: "factory.employee.edit.notes",
   isActive: "factory.employee.edit.status",
   hireDate: "factory.employee.edit.employmentDates",
