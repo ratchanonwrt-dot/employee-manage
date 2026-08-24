@@ -28,6 +28,7 @@ const schema = z.object({
   closeTime: clockTime.optional(),
   halfDayStartTime: clockTime.optional(),
   checkInEnabled: z.boolean().optional(),
+  checkInLoginId: z.string().max(120).nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {

@@ -198,6 +198,7 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   closeTime: "branch.edit.checkInTimes",
   halfDayStartTime: "branch.edit.checkInTimes",
   checkInEnabled: "branch.edit.checkInTimes",
+  checkInLoginId: "branch.edit.checkInTimes",
 };
 
 export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {

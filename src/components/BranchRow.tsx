@@ -23,6 +23,9 @@ interface Branch {
   // Selfie check-in: the OTP that pairs a shop's tablet goes to this phone, and
   // the shift window is what decides whether an arrival counts as "สาย".
   phone: string | null;
+  /** The account this shop signs into IMS/CRM with — what staff type to pair a
+   * check-in device. */
+  checkInLoginId: string | null;
   openTime: string;
   closeTime: string;
   halfDayStartTime: string;
@@ -63,6 +66,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   const [transportPerTrip, setTransportPerTrip] = useState(branch.transportPerTrip != null ? String(branch.transportPerTrip) : "");
   const [notes, setNotes] = useState(branch.notes ?? "");
   const [phone, setPhone] = useState(branch.phone ?? "");
+  const [checkInLoginId, setCheckInLoginId] = useState(branch.checkInLoginId ?? "");
   const [openTime, setOpenTime] = useState(branch.openTime);
   const [closeTime, setCloseTime] = useState(branch.closeTime);
   const [halfDayStartTime, setHalfDayStartTime] = useState(branch.halfDayStartTime);
@@ -82,6 +86,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
     if (canEdit("branch.edit.notes")) body.notes = notes || null;
     if (canEdit("branch.edit.phone")) body.phone = phone.trim();
     if (canEdit("branch.edit.checkInTimes")) {
+      body.checkInLoginId = checkInLoginId.trim() || null;
       body.openTime = openTime;
       body.closeTime = closeTime;
       body.halfDayStartTime = halfDayStartTime;
@@ -175,6 +180,15 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
             )}
             {canEdit("branch.edit.checkInTimes") && (
               <>
+                <input
+                  value={checkInLoginId}
+                  onChange={(e) => setCheckInLoginId(e.target.value)}
+                  placeholder="ไอดีล็อกอิน IMS ของสาขา"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-56 rounded border border-gray-300 px-1.5 py-1 text-center text-xs"
+                />
                 <div className="flex items-center gap-1">
                   <input
                     type="time"
@@ -208,6 +222,13 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
           </div>
         ) : (
           <div className="text-xs">
+            {branch.checkInLoginId ? (
+              <p className="break-all font-medium text-gray-700">{branch.checkInLoginId}</p>
+            ) : (
+              <p className="font-bold text-amber-600" title="ยังไม่มีไอดีล็อกอิน พนักงานต้องใช้รหัสสาขาแทน">
+                ยังไม่มีไอดีล็อกอิน
+              </p>
+            )}
             {branch.phone ? (
               <span className="text-gray-600">{branch.phone}</span>
             ) : (

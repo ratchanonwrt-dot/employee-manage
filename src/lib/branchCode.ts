@@ -1,19 +1,20 @@
 import { prisma } from "@/lib/prisma";
 
-/** Finding a branch by the code someone types on a shop tablet.
+/** Finding a branch from whatever a shop types on the pairing screen.
  *
- * The code is the one POS, IMS and CRM all share (PARAGON, TAOPOON, LPO2), so
- * staff already know it — but they know it as something they read off a POS
- * screen, not as an exact string. They will type it lowercase, and a few of the
- * real codes carry stray spaces from POS ("CENTRAL RAMA 2 5"), which nobody
- * reproduces reliably.
+ * The identifier staff actually know is the branch's login account — the same
+ * one they sign into IMS and the CRM with, one per branch. That's what they
+ * type. The branch code (PARAGON, TAOPOON, LPO2) is accepted too, since it is
+ * shared with POS and is far shorter than an email; either gets them in.
  *
- * So matching ignores case and every non-alphanumeric character. There are a
- * few dozen branches; comparing them in memory costs nothing and removes a
- * whole category of "why won't it accept our code" calls. */
+ * Matching ignores case and every non-alphanumeric character, so a dropped dot
+ * in an email, a lowercase code, or the stray spaces a few real codes carry
+ * from POS ("CENTRAL RAMA 2 5") all still land. There are a few dozen branches;
+ * comparing them in memory costs nothing and removes a whole category of "why
+ * won't it accept our login" calls. */
 
-function normalize(code: string): string {
-  return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function normalize(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 export interface BranchForCheckIn {
@@ -29,8 +30,13 @@ export async function findBranchByTypedCode(typed: string): Promise<BranchForChe
   if (!wanted) return null;
 
   const branches = await prisma.branch.findMany({
-    select: { id: true, code: true, name: true, isActive: true, checkInEnabled: true },
+    select: { id: true, code: true, name: true, isActive: true, checkInEnabled: true, checkInLoginId: true },
   });
+
+  // Login account first: it's the identifier staff were told to use, so an
+  // unlucky collision with some branch's code should never win over it.
+  const byLogin = branches.find((b) => b.checkInLoginId && normalize(b.checkInLoginId) === wanted);
+  if (byLogin) return byLogin;
 
   return branches.find((b) => normalize(b.code) === wanted) ?? null;
 }

@@ -568,26 +568,27 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
       <h1 className="text-2xl font-bold text-gray-900">เช็คอินพนักงาน</h1>
       <p className="mt-1 text-sm text-gray-500">
         {step === "code"
-          ? "กรอกรหัสสาขาและเบอร์รับ OTP เพื่อจับคู่เครื่องนี้กับสาขา (ทำครั้งเดียว)"
+          ? "กรอกไอดีประจำสาขาและเบอร์รับ OTP เพื่อจับคู่เครื่องนี้กับสาขา (ทำครั้งเดียว)"
           : `ส่งรหัส 6 หลักไปที่ ${phone}`}
       </p>
 
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
         {step === "code" ? (
           <>
-            <label className="text-sm font-medium text-gray-700">รหัสสาขา</label>
+            <label className="text-sm font-medium text-gray-700">ไอดีประจำสาขา</label>
             <input
               value={branchCode}
               onChange={(e) => setBranchCode(e.target.value)}
               autoFocus
-              autoCapitalize="characters"
+              autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-2xl uppercase tracking-widest"
-              placeholder="เช่น PARAGON"
+              inputMode="email"
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-base"
+              placeholder="lamunn.saimai.grab.xx@gmail.com"
             />
             <p className="mt-1 text-xs text-gray-400">
-              รหัสเดียวกับที่ใช้ล็อกอิน POS / IMS / CRM — พิมพ์ตัวเล็กหรือเว้นวรรคไม่ตรงก็ได้
+              ไอดีเดียวกับที่ใช้ล็อกอิน IMS ของสาขา — หรือจะพิมพ์รหัสสาขาสั้นๆ อย่าง PARAGON ก็ได้
             </p>
             <label className="mt-4 block text-sm font-medium text-gray-700">เบอร์มือถือที่จะรับ OTP</label>
             <input

@@ -130,6 +130,12 @@ model Branch {
   // Off switch for a branch that shouldn't accept check-ins yet (not open, or
   // still on paper). Existing branches default to on.
   checkInEnabled   Boolean @default(true)
+  // The account this shop already signs into IMS and the CRM with — one per
+  // branch. Staff type it to pair a check-in device, so they use the login they
+  // know rather than learning a code that exists only here. Copied from the CRM
+  // rather than read live: this is a separate database, and the accounts change
+  // about never. Null = not filled in yet; the branch's `code` still works.
+  checkInLoginId   String? @unique
 
   employees           Employee[]
   transfersFrom       StaffTransferLog[]      @relation("TransferFromBranch")

@@ -41,7 +41,8 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
       <p className="mb-6 text-sm text-gray-500">
         กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย (ระบบจะโชว์เฉพาะช่องที่มีสิทธิ์แก้)
         <br />
-        ช่อง &quot;เบอร์ร้าน / เวลาเช็คอิน&quot; ใช้กับระบบเช็คอินหน้าสาขา: รหัส OTP จะส่งไปที่เบอร์ร้าน และเวลาเปิดร้านคือเกณฑ์ตัดสินว่ามาสาย
+        ช่องขวาสุดใช้กับระบบเช็คอินหน้าสาขา: พนักงานจับคู่เครื่องด้วย&quot;ไอดีล็อกอิน IMS ของสาขา&quot; (หรือรหัสสาขาสั้นๆ ก็ได้)
+        รหัส OTP จะส่งไปที่เบอร์ที่พนักงานกรอกเอง แล้ว HR ต้องกดอนุมัติเครื่องอีกครั้ง ส่วนเวลาเปิดร้านคือเกณฑ์ตัดสินว่ามาสาย
       </p>
 
       {hasPermission(permissions, "branch.create") && <AddBranchForm />}
@@ -61,7 +62,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
               <th className="px-3 py-3 text-center">สลับได้</th>
               <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} align="center" className="px-3 py-3" />
-              <th className="px-3 py-3 text-center">เบอร์ร้าน / เวลาเช็คอิน</th>
+              <th className="px-3 py-3 text-center">ไอดีเช็คอิน / เบอร์ร้าน / เวลา</th>
               <SortableHeader label="สถานะ" sortKey="status" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
               <th className="px-3 py-3"></th>
             </tr>
