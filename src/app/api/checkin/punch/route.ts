@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireCheckInDevice, touchDevice } from "@/lib/checkInDevice";
+import { PENDING_APPROVAL_MESSAGE, requireCheckInDevice, touchDevice } from "@/lib/checkInDevice";
 import { findRosterEntry, loadBranchRoster } from "@/lib/branchRoster";
 import { storeSelfie } from "@/lib/selfieStorage";
 import { bangkokTimeLabel, currentWorkDate, earlyOutMinutesFor, lateMinutesFor } from "@/lib/attendance";
@@ -21,6 +21,9 @@ const DUPLICATE_WINDOW_SECONDS = 120;
 export async function POST(req: NextRequest) {
   const device = await requireCheckInDevice();
   if (!device) return NextResponse.json({ error: "อุปกรณ์ยังไม่ได้จับคู่กับสาขา" }, { status: 401 });
+  if (!device.approved) {
+    return NextResponse.json({ error: PENDING_APPROVAL_MESSAGE, pendingApproval: true }, { status: 403 });
+  }
 
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });

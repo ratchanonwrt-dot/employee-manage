@@ -54,10 +54,22 @@ interface DeviceRow {
   branchCode: string;
   branchName: string;
   label: string | null;
+  /** The number the pairing OTP went to — the main clue for judging whether a
+   * pending device really belongs to that shop. */
+  pairedPhone: string | null;
   isActive: boolean;
+  approvedAt: string | null;
+  approvedByName: string | null;
   pairedAt: string;
   lastSeenAt: string | null;
   punchCount: number;
+}
+
+/** 66812345678 (gateway form) -> 081-234-5678 for reading. */
+function displayPhone(phone: string | null) {
+  if (!phone) return "-";
+  const local = phone.startsWith("66") ? `0${phone.slice(2)}` : phone;
+  return local.length === 10 ? `${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}` : local;
 }
 
 const STATE_STYLE: Record<AttendanceState, { label: string; className: string }> = {
@@ -557,80 +569,123 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
     void load();
   }, [load]);
 
-  async function toggle(device: DeviceRow) {
-    const verb = device.isActive ? "ยกเลิก" : "เปิดใช้งาน";
-    if (!confirm(`${verb}เครื่องนี้? (${device.branchName}${device.label ? ` · ${device.label}` : ""})`)) return;
+  async function act(device: DeviceRow, action: "approve" | "revoke") {
+    const what = `${device.branchCode} · ${device.branchName}${device.label ? ` · ${device.label}` : ""}`;
+    const question =
+      action === "approve"
+        ? `อนุมัติให้เครื่องนี้เช็คอินแทนสาขา ${what} ได้?\nเบอร์ที่ใช้จับคู่: ${displayPhone(device.pairedPhone)}`
+        : `ยกเลิกเครื่องนี้? (${what})\nเครื่องจะใช้เช็คอินไม่ได้ทันที แต่ข้อมูลที่บันทึกไว้แล้วยังอยู่ครบ`;
+    if (!confirm(question)) return;
     await fetch("/api/attendance/devices", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deviceId: device.id, isActive: !device.isActive }),
+      body: JSON.stringify({ deviceId: device.id, action }),
     });
     await load();
   }
 
   if (loading) return <p className="text-gray-400">กำลังโหลด...</p>;
 
+  const pending = devices.filter((d) => d.isActive && !d.approvedAt);
+
   return (
-    <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
-          <tr>
-            <th className="px-4 py-3">สาขา</th>
-            <th className="px-4 py-3">ชื่อเครื่อง</th>
-            <th className="px-4 py-3">จับคู่เมื่อ</th>
-            <th className="px-4 py-3">ใช้งานล่าสุด</th>
-            <th className="px-4 py-3 text-center">จำนวนการเช็คอิน</th>
-            <th className="px-4 py-3">สถานะ</th>
-            {canManage && <th className="px-4 py-3"></th>}
-          </tr>
-        </thead>
-        <tbody>
-          {devices.length === 0 ? (
+    <>
+      <p className="mb-3 text-sm text-gray-500">
+        ใครก็ตามที่รู้รหัสสาขาสามารถขอจับคู่เครื่องได้ แต่เครื่องจะยังเช็คอินไม่ได้จนกว่าจะถูกอนุมัติที่หน้านี้ —
+        ดูเบอร์ที่ใช้จับคู่ว่าเป็นเบอร์ของร้านจริงไหมก่อนกดอนุมัติ
+      </p>
+
+      {pending.length > 0 && (
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800">
+          มีเครื่องรออนุมัติ {pending.length} เครื่อง
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
-              <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
-                ยังไม่มีเครื่องไหนจับคู่กับสาขา
-              </td>
+              <th className="px-4 py-3">สาขา</th>
+              <th className="px-4 py-3">ชื่อเครื่อง</th>
+              <th className="px-4 py-3">เบอร์ที่ใช้จับคู่</th>
+              <th className="px-4 py-3">จับคู่เมื่อ</th>
+              <th className="px-4 py-3">ใช้งานล่าสุด</th>
+              <th className="px-4 py-3 text-center">เช็คอินไปแล้ว</th>
+              <th className="px-4 py-3">สถานะ</th>
+              {canManage && <th className="px-4 py-3"></th>}
             </tr>
-          ) : (
-            devices.map((d) => (
-              <tr key={d.id} className="border-t border-gray-100">
-                <td className="px-4 py-2 font-bold text-gray-800">
-                  {d.branchCode} · {d.branchName}
+          </thead>
+          <tbody>
+            {devices.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
+                  ยังไม่มีเครื่องไหนจับคู่กับสาขา
                 </td>
-                <td className="px-4 py-2 text-gray-600">{d.label ?? "-"}</td>
-                <td className="px-4 py-2 text-gray-500">{new Date(d.pairedAt).toLocaleDateString("th-TH")}</td>
-                <td className="px-4 py-2 text-gray-500">
-                  {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("th-TH") : "-"}
-                </td>
-                <td className="px-4 py-2 text-center text-gray-600">{d.punchCount}</td>
-                <td className="px-4 py-2">
-                  {d.isActive ? (
-                    <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">
-                      ใช้งานอยู่
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">
-                      ยกเลิกแล้ว
-                    </span>
-                  )}
-                </td>
-                {canManage && (
-                  <td className="px-4 py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void toggle(d)}
-                      className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600"
-                    >
-                      {d.isActive ? "ยกเลิกเครื่อง" : "เปิดใช้งาน"}
-                    </button>
-                  </td>
-                )}
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
+            ) : (
+              devices.map((d) => {
+                const isPending = d.isActive && !d.approvedAt;
+                return (
+                  <tr key={d.id} className={`border-t border-gray-100 ${isPending ? "bg-amber-50/60" : ""}`}>
+                    <td className="px-4 py-2 font-bold text-gray-800">
+                      {d.branchCode} · {d.branchName}
+                    </td>
+                    <td className="px-4 py-2 text-gray-600">{d.label ?? "-"}</td>
+                    <td className="px-4 py-2 tabular-nums text-gray-600">{displayPhone(d.pairedPhone)}</td>
+                    <td className="px-4 py-2 text-gray-500">{new Date(d.pairedAt).toLocaleString("th-TH")}</td>
+                    <td className="px-4 py-2 text-gray-500">
+                      {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("th-TH") : "-"}
+                    </td>
+                    <td className="px-4 py-2 text-center text-gray-600">{d.punchCount}</td>
+                    <td className="px-4 py-2">
+                      {!d.isActive ? (
+                        <span className="rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold text-gray-600">
+                          ยกเลิกแล้ว
+                        </span>
+                      ) : isPending ? (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                          รออนุมัติ
+                        </span>
+                      ) : (
+                        <>
+                          <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">
+                            ใช้งานอยู่
+                          </span>
+                          {d.approvedByName && (
+                            <span className="ml-1 text-[11px] text-gray-400">โดย {d.approvedByName}</span>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    {canManage && (
+                      <td className="whitespace-nowrap px-4 py-2 text-right">
+                        {d.isActive && d.approvedAt ? (
+                          <button
+                            type="button"
+                            onClick={() => void act(d, "revoke")}
+                            className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600"
+                          >
+                            ยกเลิกเครื่อง
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void act(d, "approve")}
+                            className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white"
+                          >
+                            อนุมัติ
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

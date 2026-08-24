@@ -19,6 +19,7 @@ export default async function CheckInPage() {
   return (
     <CheckInClient
       initialBranch={device ? { code: device.branchCode, name: device.branchName } : null}
+      initialPending={Boolean(device && !device.approved)}
     />
   );
 }

@@ -59,11 +59,19 @@ export interface CheckInDeviceContext {
   openTime: string;
   closeTime: string;
   halfDayStartTime: string;
+  /** False until HR approves this device. Pairing proves someone could answer
+   * the phone they typed, which is not the same as being authorised to record
+   * attendance for a branch — so an unapproved device is a real, recognised
+   * state rather than a rejection, and the tablet shows "waiting for HR"
+   * instead of dumping the person back to the code screen. */
+  approved: boolean;
 }
 
 /** Guard for the public check-in API routes. Null means "send them back to the
  * pairing screen" — an unpaired, revoked, or disabled-branch device is not an
- * error worth distinguishing to whoever is holding the tablet. */
+ * error worth distinguishing to whoever is holding the tablet. A device that
+ * exists but is not yet approved comes back with approved: false; callers that
+ * touch data must check it. */
 export async function requireCheckInDevice(): Promise<CheckInDeviceContext | null> {
   const deviceId = readDeviceToken(cookies().get(CHECKIN_COOKIE)?.value);
   if (!deviceId) return null;
@@ -83,8 +91,13 @@ export async function requireCheckInDevice(): Promise<CheckInDeviceContext | nul
     openTime: device.branch.openTime,
     closeTime: device.branch.closeTime,
     halfDayStartTime: device.branch.halfDayStartTime,
+    approved: device.approvedAt !== null,
   };
 }
+
+/** The message an unapproved device gets from every data route, kept in one
+ * place so the tablet always explains the same thing. */
+export const PENDING_APPROVAL_MESSAGE = "เครื่องนี้รอ HR อนุมัติก่อนใช้งาน";
 
 /** Best-effort "this tablet is still alive" marker for the device list in HR's
  * settings page. Never blocks a punch — a failed heartbeat write must not cost

@@ -38,6 +38,8 @@ interface RosterResponse {
 
 interface Props {
   initialBranch: { code: string; name: string } | null;
+  /** Paired, but HR hasn't approved this device yet. */
+  initialPending: boolean;
 }
 
 /** Longest edge of the stored selfie. Big enough for HR to recognise a face,
@@ -62,8 +64,9 @@ const STATE_STYLE: Record<AttendanceState, { label: string; className: string }>
   OFF: { label: "ไม่มีในตารางวันนี้", className: "bg-blue-50 text-blue-700" },
 };
 
-export default function CheckInClient({ initialBranch }: Props) {
+export default function CheckInClient({ initialBranch, initialPending }: Props) {
   const [branch, setBranch] = useState(initialBranch);
+  const [pending, setPending] = useState(initialPending);
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [loading, setLoading] = useState(Boolean(initialBranch));
   const [error, setError] = useState<string | null>(null);
@@ -73,16 +76,27 @@ export default function CheckInClient({ initialBranch }: Props) {
     const res = await fetch("/api/checkin/roster", { cache: "no-store" });
     if (res.status === 401) {
       setBranch(null);
+      setPending(false);
       setRoster(null);
       setLoading(false);
       return;
     }
     const data = await res.json();
+    if (res.status === 403 && data.pendingApproval) {
+      // Keep the cookie and keep polling: the moment HR approves, the next
+      // poll turns this into a working tablet with nobody touching it.
+      setPending(true);
+      setRoster(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     if (!res.ok) {
       setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
       setLoading(false);
       return;
     }
+    setPending(false);
     setRoster(data);
     setError(null);
     setLoading(false);
@@ -93,12 +107,24 @@ export default function CheckInClient({ initialBranch }: Props) {
     void loadRoster();
     // Two tablets, or two people on one tablet, should not see stale state —
     // and a shop that leaves this page open all day needs the roster to roll
-    // over to the new work date on its own.
-    const timer = setInterval(() => void loadRoster(), 60_000);
+    // over to the new work date on its own. While waiting for approval the
+    // same poll is what picks the approval up, so check more eagerly then.
+    const timer = setInterval(() => void loadRoster(), pending ? 15_000 : 60_000);
     return () => clearInterval(timer);
-  }, [branch, loadRoster]);
+  }, [branch, pending, loadRoster]);
 
-  if (!branch) return <PairScreen onPaired={(b) => setBranch(b)} />;
+  if (!branch) {
+    return (
+      <PairScreen
+        onPaired={(b) => {
+          setBranch(b);
+          setPending(true);
+        }}
+      />
+    );
+  }
+
+  if (pending) return <PendingApprovalScreen branchName={branch.name} />;
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-3xl px-4 pb-24 pt-6">
@@ -151,6 +177,26 @@ export default function CheckInClient({ initialBranch }: Props) {
           )}
         </>
       )}
+    </main>
+  );
+}
+
+/** Shown between pairing and HR's approval. The page keeps polling behind this,
+ * so nobody has to reload or re-pair once the approval lands. */
+function PendingApprovalScreen({ branchName }: { branchName: string }) {
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 text-center">
+      <p className="text-5xl">⏳</p>
+      <h1 className="mt-4 text-xl font-bold text-gray-900">รอ HR อนุมัติเครื่องนี้</h1>
+      <p className="mt-2 text-sm text-gray-500">
+        จับคู่กับสาขา <span className="font-semibold text-gray-800">{branchName}</span> เรียบร้อยแล้ว
+        แต่ต้องให้ HR กดอนุมัติก่อนถึงจะเช็คอินได้
+      </p>
+      <p className="mt-4 rounded-xl bg-white p-4 text-sm text-gray-600 shadow-sm">
+        แจ้ง HR ให้เข้าหน้า <span className="font-semibold">เวลาเข้า-ออกงาน → อุปกรณ์ที่จับคู่ไว้</span> แล้วกดอนุมัติ
+        <br />
+        <span className="text-xs text-gray-400">ไม่ต้องปิดหน้านี้ ระบบจะเข้าใช้งานให้เองเมื่ออนุมัติแล้ว</span>
+      </p>
     </main>
   );
 }
@@ -470,9 +516,10 @@ function CameraSheet({
 function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string }) => void }) {
   const [step, setStep] = useState<"code" | "otp">("code");
   const [branchCode, setBranchCode] = useState("");
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [label, setLabel] = useState("");
-  const [info, setInfo] = useState<{ branchName: string; maskedPhone: string } | null>(null);
+  const [info, setInfo] = useState<{ branchName: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -482,7 +529,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
     const res = await fetch("/api/checkin/pair/request", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ branchCode: branchCode.trim() }),
+      body: JSON.stringify({ branchCode: branchCode.trim(), phone: phone.trim() }),
     });
     const data = await res.json();
     setBusy(false);
@@ -490,7 +537,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
       setError(data.error ?? "ส่งรหัสไม่สำเร็จ");
       return;
     }
-    setInfo({ branchName: data.branchName, maskedPhone: data.maskedPhone });
+    setInfo({ branchName: data.branchName });
     setStep("otp");
   }
 
@@ -500,7 +547,12 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
     const res = await fetch("/api/checkin/pair/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ branchCode: branchCode.trim(), code: code.trim(), label: label.trim() || undefined }),
+      body: JSON.stringify({
+        branchCode: branchCode.trim(),
+        phone: phone.trim(),
+        code: code.trim(),
+        label: label.trim() || undefined,
+      }),
     });
     const data = await res.json();
     setBusy(false);
@@ -516,8 +568,8 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
       <h1 className="text-2xl font-bold text-gray-900">เช็คอินพนักงาน</h1>
       <p className="mt-1 text-sm text-gray-500">
         {step === "code"
-          ? "กรอกรหัสสาขาเพื่อจับคู่เครื่องนี้กับสาขา (ทำครั้งเดียว)"
-          : `ส่งรหัส 6 หลักไปที่โทรศัพท์ร้าน ${info?.maskedPhone ?? ""}`}
+          ? "กรอกรหัสสาขาและเบอร์รับ OTP เพื่อจับคู่เครื่องนี้กับสาขา (ทำครั้งเดียว)"
+          : `ส่งรหัส 6 หลักไปที่ ${phone}`}
       </p>
 
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
@@ -531,6 +583,15 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
               className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-2xl tracking-widest"
               placeholder="เช่น BR01"
             />
+            <label className="mt-4 block text-sm font-medium text-gray-700">เบอร์มือถือที่จะรับ OTP</label>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              inputMode="tel"
+              maxLength={12}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-xl tracking-wider"
+              placeholder="08xxxxxxxx"
+            />
             <label className="mt-4 block text-sm font-medium text-gray-700">ชื่อเครื่อง (ไม่บังคับ)</label>
             <input
               value={label}
@@ -542,11 +603,14 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
             <button
               type="button"
               onClick={() => void requestOtp()}
-              disabled={busy || !branchCode.trim()}
+              disabled={busy || !branchCode.trim() || phone.replace(/\D/g, "").length < 9}
               className="mt-5 w-full rounded-lg bg-brand-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
             >
-              {busy ? "กำลังส่งรหัส..." : "ส่งรหัสไปที่โทรศัพท์ร้าน"}
+              {busy ? "กำลังส่งรหัส..." : "ส่งรหัส OTP"}
             </button>
+            <p className="mt-3 text-xs text-gray-400">
+              หลังยืนยัน OTP แล้ว HR ต้องกดอนุมัติเครื่องนี้อีกครั้งก่อนถึงจะเช็คอินได้
+            </p>
           </>
         ) : (
           <>

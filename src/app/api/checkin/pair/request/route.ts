@@ -1,54 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requestBranchOtp } from "@/lib/branchOtp";
+import { isThaiMobile, requestBranchOtp } from "@/lib/branchOtp";
 
-/** Step 1 of pairing a check-in tablet: someone at the shop types the branch
- * code, and the OTP goes to that shop's own phone. Public on purpose — nobody
- * at a branch has a UserAccount — which is why the code alone gets you nothing:
- * you also have to be able to answer the shop's phone. */
+/** Step 1 of pairing a check-in tablet: the branch code plus the phone number
+ * that should receive the code — POS-style, so a shop can set itself up without
+ * HR pre-filling anything. Public on purpose: nobody at a branch has a
+ * UserAccount.
+ *
+ * Because the caller picks the destination number, finishing this flow proves
+ * only that they can answer that phone. It does NOT authorise anything — the
+ * device it creates can't read or record until HR approves it (see
+ * /api/attendance/devices). */
 
 const schema = z.object({
   branchCode: z.string().min(1).max(20),
+  phone: z.string().min(9).max(20),
 });
-
-/** "0812345678" -> "08x-xxx-5678", so staff know which phone to listen to
- * without the endpoint handing out a full number to anyone who guesses a code. */
-function maskPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 4) return "xxx-xxx-xxxx";
-  return `${digits.slice(0, 2)}x-xxx-${digits.slice(-4)}`;
-}
 
 export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "กรุณากรอกรหัสสาขา" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "กรุณากรอกรหัสสาขาและเบอร์โทร" }, { status: 400 });
+
+  if (!isThaiMobile(parsed.data.phone)) {
+    return NextResponse.json({ error: "เบอร์โทรไม่ถูกต้อง (ต้องเป็นเบอร์มือถือไทย)" }, { status: 400 });
+  }
 
   const branch = await prisma.branch.findUnique({
     where: { code: parsed.data.branchCode.trim() },
-    select: { id: true, name: true, phone: true, isActive: true, checkInEnabled: true },
+    select: { id: true, name: true, isActive: true, checkInEnabled: true },
   });
 
   if (!branch || !branch.isActive) return NextResponse.json({ error: "ไม่พบรหัสสาขานี้" }, { status: 404 });
   if (!branch.checkInEnabled) {
     return NextResponse.json({ error: "สาขานี้ยังไม่เปิดใช้งานระบบเช็คอิน กรุณาแจ้ง HR" }, { status: 403 });
   }
-  if (!branch.phone) {
-    return NextResponse.json({ error: "สาขานี้ยังไม่ได้บันทึกเบอร์โทรร้าน กรุณาแจ้ง HR" }, { status: 400 });
-  }
 
   try {
-    const result = await requestBranchOtp(branch.id, branch.phone);
+    const result = await requestBranchOtp(branch.id, parsed.data.phone);
     if (!result.sent) {
-      return NextResponse.json(
-        { error: `เพิ่งส่งรหัสไปแล้ว กรุณารออีก ${result.waitSeconds} วินาที`, waitSeconds: result.waitSeconds },
-        { status: 429 }
-      );
+      const error =
+        result.reason === "DAILY_LIMIT"
+          ? "ขอรหัสของสาขานี้เกินจำนวนที่กำหนดในวันนี้ กรุณาแจ้ง HR"
+          : `เพิ่งส่งรหัสไปแล้ว กรุณารออีก ${result.waitSeconds} วินาที`;
+      return NextResponse.json({ error, waitSeconds: result.waitSeconds }, { status: 429 });
     }
     return NextResponse.json({
       ok: true,
       branchName: branch.name,
-      maskedPhone: maskPhone(branch.phone),
       expiresAt: result.expiresAt,
     });
   } catch (error) {

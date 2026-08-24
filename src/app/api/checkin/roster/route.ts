@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireCheckInDevice } from "@/lib/checkInDevice";
+import { PENDING_APPROVAL_MESSAGE, requireCheckInDevice } from "@/lib/checkInDevice";
 import { loadBranchRoster } from "@/lib/branchRoster";
 import { attendanceState, currentWorkDate, shiftHasEnded, summarizeDay } from "@/lib/attendance";
 
@@ -11,6 +11,14 @@ import { attendanceState, currentWorkDate, shiftHasEnded, summarizeDay } from "@
 export async function GET() {
   const device = await requireCheckInDevice();
   if (!device) return NextResponse.json({ error: "อุปกรณ์ยังไม่ได้จับคู่กับสาขา" }, { status: 401 });
+  if (!device.approved) {
+    // 403, not 401: the cookie is valid and the tablet should keep it and keep
+    // polling, not start pairing over.
+    return NextResponse.json(
+      { error: PENDING_APPROVAL_MESSAGE, pendingApproval: true, branchName: device.branchName },
+      { status: 403 }
+    );
+  }
 
   const branch = await prisma.branch.findUnique({
     where: { id: device.branchId },

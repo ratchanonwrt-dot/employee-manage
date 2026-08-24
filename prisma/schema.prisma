@@ -175,6 +175,7 @@ model UserAccount {
   officePayrollAdjustmentsRecorded OfficePayrollAdjustment[] @relation("OfficePayrollAdjustmentRecordedBy")
   officePayrollAdjustmentsApproved OfficePayrollAdjustment[] @relation("OfficePayrollAdjustmentApprovedBy")
   checkInsRecorded                 BranchCheckIn[]           @relation("CheckInRecordedBy")
+  checkInDevicesApproved           BranchCheckInDevice[]     @relation("CheckInDeviceApprovedBy")
   factoryPunchesRecorded           FactoryPunch[]            @relation("FactoryPunchRecordedBy")
 
   @@map("user_accounts")
@@ -873,17 +874,30 @@ model BranchOtpCode {
 // then carries a signed cookie naming this row, so staff punch in with two taps
 // instead of re-doing OTP every shift. HR can revoke a lost or reassigned
 // device (isActive = false) and its cookie stops working immediately.
+//
+// Pairing alone is NOT enough to punch. Whoever pairs types their own phone
+// number to receive the OTP, so the code proves only "this person can answer
+// this phone" — nothing about being at the shop. HR approval is what closes
+// that gap: an unapproved device can see nothing and record nothing, and shows
+// up on the attendance page as a request waiting to be judged.
 model BranchCheckInDevice {
   id         String    @id @default(cuid())
   branchId   String
   branch     Branch    @relation(fields: [branchId], references: [id])
   label      String? // "iPad หน้าเคาน์เตอร์"
+  // The number the pairing OTP was sent to — the main thing HR looks at when
+  // deciding whether a pending device is really the shop's.
+  pairedPhone String?
   userAgent  String?
   lastSeenAt DateTime?
   lastSeenIp String?
   isActive   Boolean   @default(true)
   pairedAt   DateTime  @default(now())
   revokedAt  DateTime?
+
+  approvedAt       DateTime?
+  approvedByUserId String?
+  approvedByUser   UserAccount? @relation("CheckInDeviceApprovedBy", fields: [approvedByUserId], references: [id])
 
   checkIns BranchCheckIn[]
 
