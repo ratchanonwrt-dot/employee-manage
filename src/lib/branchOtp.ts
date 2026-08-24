@@ -14,9 +14,9 @@ const OTP_TTL_MINUTES = Number(process.env.OTP_TTL_MINUTES ?? 5);
 const MAX_ATTEMPTS = 5;
 /** Don't let one branch's device spam the SMS bill / the shop's phone. */
 const RESEND_COOLDOWN_SECONDS = 60;
-/** Whoever types the branch code also types the phone the code goes to, so the
- * endpoint can be used to send SMS to arbitrary numbers. The cooldown alone
- * only paces that; this caps what one branch code can cost in a day. */
+/** The destination is fixed to the branch's own phone, so this can't be used to
+ * message arbitrary numbers — but it can still be used to make one shop's phone
+ * ring all day. Caps the nuisance, and the SMS bill with it. */
 const MAX_REQUESTS_PER_BRANCH_PER_DAY = 20;
 const THAIBULKSMS_BASE = "https://otp.thaibulksms.com/v1/otp";
 
@@ -101,16 +101,14 @@ export async function requestBranchOtp(branchId: string, phone: string) {
   return { sent: true as const, expiresAt };
 }
 
-/** Verified against the branch AND the phone that was typed at request time, so
- * a code sent to one number can't be redeemed by claiming another. */
+/** The code was sent to the branch's own registered phone, so verifying against
+ * the branch is enough — there is no caller-supplied number to bind it to. */
 export async function verifyBranchOtp(
   branchId: string,
-  phone: string,
   code: string
 ): Promise<{ ok: boolean; reason?: string; phone?: string }> {
-  const msisdn = normalizePhone(phone);
   const record = await prisma.branchOtpCode.findFirst({
-    where: { branchId, phone: msisdn, consumedAt: null },
+    where: { branchId, consumedAt: null },
     orderBy: { createdAt: "desc" },
   });
 
@@ -129,7 +127,7 @@ export async function verifyBranchOtp(
       return result;
     }
     await consume();
-    return { ok: true, phone: msisdn };
+    return { ok: true, phone: record.phone };
   }
 
   const match = record.codeHash ? await bcrypt.compare(code, record.codeHash) : false;
@@ -139,7 +137,7 @@ export async function verifyBranchOtp(
   }
 
   await consume();
-  return { ok: true, phone: msisdn };
+  return { ok: true, phone: record.phone };
 }
 
 export const OTP_ERROR_MESSAGE: Record<string, string> = {

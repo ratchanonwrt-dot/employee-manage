@@ -99,6 +99,47 @@ export async function requireCheckInDevice(): Promise<CheckInDeviceContext | nul
  * place so the tablet always explains the same thing. */
 export const PENDING_APPROVAL_MESSAGE = "เครื่องนี้รอ HR อนุมัติก่อนใช้งาน";
 
+/** Create the device a successful pairing produces, and the cookie that names
+ * it. Always UNAPPROVED: whatever was proved to get here — a code read off the
+ * shop's phone, or just the shared password when that branch has no phone on
+ * file — none of it is authorisation to record a branch's attendance. HR
+ * granting that, with the handset and network shown next to the request, is.
+ *
+ * Shared by both pairing paths so neither can drift into skipping the gate. */
+export async function createPairedDevice(
+  req: Request,
+  branch: { id: string; phone?: string | null },
+  options: { label?: string; pairedPhone?: string | null } = {}
+) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const device = await prisma.branchCheckInDevice.create({
+    data: {
+      branchId: branch.id,
+      label: options.label?.trim() || null,
+      pairedPhone: options.pairedPhone ?? branch.phone ?? null,
+      // Kept so HR can tell the shop's tablet from somebody's own phone.
+      userAgent: req.headers.get("user-agent")?.slice(0, 300) ?? null,
+      lastSeenAt: new Date(),
+      lastSeenIp: ip,
+    },
+  });
+
+  return {
+    device,
+    cookie: {
+      name: CHECKIN_COOKIE,
+      value: signDeviceToken(device.id),
+      options: {
+        httpOnly: true as const,
+        sameSite: "lax" as const,
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: CHECKIN_COOKIE_MAX_AGE_SECONDS,
+      },
+    },
+  };
+}
+
 /** Best-effort "this tablet is still alive" marker for the device list in HR's
  * settings page. Never blocks a punch — a failed heartbeat write must not cost
  * someone their attendance record. */

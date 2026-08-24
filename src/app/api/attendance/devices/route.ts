@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
+import { parseUserAgent } from "@/lib/deviceInfo";
 
 /** The paired tablets, and the gate in front of them.
  *
@@ -26,22 +27,49 @@ export async function GET() {
     orderBy: [{ approvedAt: "asc" }, { isActive: "desc" }, { pairedAt: "desc" }],
   });
 
+  // What an already-trusted device at each branch looks like, so a pairing
+  // request can be described as "same as the one you already approved" or
+  // "something else" — the question HR is actually being asked.
+  const approvedByBranch = new Map<string, { userAgents: Set<string>; ips: Set<string> }>();
+  for (const d of devices) {
+    if (!d.approvedAt || !d.isActive) continue;
+    const entry = approvedByBranch.get(d.branchId) ?? { userAgents: new Set(), ips: new Set() };
+    if (d.userAgent) entry.userAgents.add(d.userAgent);
+    if (d.lastSeenIp) entry.ips.add(d.lastSeenIp);
+    approvedByBranch.set(d.branchId, entry);
+  }
+
   return NextResponse.json({
-    devices: devices.map((d) => ({
-      id: d.id,
-      branchCode: d.branch.code,
-      branchName: d.branch.name,
-      label: d.label,
-      pairedPhone: d.pairedPhone,
-      userAgent: d.userAgent,
-      isActive: d.isActive,
-      approvedAt: d.approvedAt,
-      approvedByName: d.approvedByUser?.name ?? null,
-      pairedAt: d.pairedAt,
-      lastSeenAt: d.lastSeenAt,
-      lastSeenIp: d.lastSeenIp,
-      punchCount: d._count.checkIns,
-    })),
+    devices: devices.map((d) => {
+      const known = approvedByBranch.get(d.branchId);
+      const isFirstForBranch = !known || known.userAgents.size === 0;
+      return {
+        id: d.id,
+        branchCode: d.branch.code,
+        branchName: d.branch.name,
+        label: d.label,
+        pairedPhone: d.pairedPhone,
+        /** Readable handset, e.g. "iPhone · iOS 17 · Safari". */
+        deviceLabel: parseUserAgent(d.userAgent).label,
+        userAgent: d.userAgent,
+        isActive: d.isActive,
+        approvedAt: d.approvedAt,
+        approvedByName: d.approvedByUser?.name ?? null,
+        pairedAt: d.pairedAt,
+        lastSeenAt: d.lastSeenAt,
+        lastSeenIp: d.lastSeenIp,
+        punchCount: d._count.checkIns,
+        /** No approved device at this branch yet — nothing to compare against,
+         * so "different handset" would be misleading rather than a warning. */
+        isFirstForBranch,
+        /** A handset this branch has never had approved before. */
+        unfamiliarDevice:
+          !d.approvedAt && !isFirstForBranch && Boolean(d.userAgent) && !known!.userAgents.has(d.userAgent!),
+        /** Connecting from somewhere the branch's approved device doesn't. */
+        unfamiliarNetwork:
+          !d.approvedAt && !isFirstForBranch && Boolean(d.lastSeenIp) && !known!.ips.has(d.lastSeenIp!),
+      };
+    }),
   });
 }
 

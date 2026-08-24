@@ -57,11 +57,20 @@ interface DeviceRow {
   /** The number the pairing OTP went to — the main clue for judging whether a
    * pending device really belongs to that shop. */
   pairedPhone: string | null;
+  /** Readable handset, e.g. "iPhone · iOS 17 · Safari". */
+  deviceLabel: string;
+  /** Nothing approved at this branch yet, so there's nothing to compare to. */
+  isFirstForBranch: boolean;
+  /** A handset this branch has never had approved before. */
+  unfamiliarDevice: boolean;
+  /** Connecting from a network the branch's approved device doesn't use. */
+  unfamiliarNetwork: boolean;
   isActive: boolean;
   approvedAt: string | null;
   approvedByName: string | null;
   pairedAt: string;
   lastSeenAt: string | null;
+  lastSeenIp: string | null;
   punchCount: number;
 }
 
@@ -573,7 +582,7 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
     const what = `${device.branchCode} · ${device.branchName}${device.label ? ` · ${device.label}` : ""}`;
     const question =
       action === "approve"
-        ? `อนุมัติให้เครื่องนี้เช็คอินแทนสาขา ${what} ได้?\nเบอร์ที่ใช้จับคู่: ${displayPhone(device.pairedPhone)}`
+        ? `อนุมัติให้เครื่องนี้เช็คอินแทนสาขา ${what} ได้?\n\nเครื่อง: ${device.deviceLabel}\nเบอร์ที่ใช้จับคู่: ${displayPhone(device.pairedPhone)}\nเชื่อมต่อจาก IP: ${device.lastSeenIp ?? "-"}${device.unfamiliarDevice ? "\n\n⚠ เป็นเครื่องรุ่นที่สาขานี้ไม่เคยใช้มาก่อน" : ""}${device.unfamiliarNetwork ? "\n⚠ เชื่อมต่อจากเครือข่ายที่ต่างจากเครื่องเดิมของสาขา" : ""}`
         : `ยกเลิกเครื่องนี้? (${what})\nเครื่องจะใช้เช็คอินไม่ได้ทันที แต่ข้อมูลที่บันทึกไว้แล้วยังอยู่ครบ`;
     if (!confirm(question)) return;
     await fetch("/api/attendance/devices", {
@@ -606,8 +615,8 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
               <th className="px-4 py-3">สาขา</th>
-              <th className="px-4 py-3">ชื่อเครื่อง</th>
-              <th className="px-4 py-3">เบอร์ที่ใช้จับคู่</th>
+              <th className="px-4 py-3">เครื่อง</th>
+              <th className="px-4 py-3">เบอร์ / เชื่อมต่อจาก</th>
               <th className="px-4 py-3">จับคู่เมื่อ</th>
               <th className="px-4 py-3">ใช้งานล่าสุด</th>
               <th className="px-4 py-3 text-center">เช็คอินไปแล้ว</th>
@@ -630,8 +639,24 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
                     <td className="px-4 py-2 font-bold text-gray-800">
                       {d.branchCode} · {d.branchName}
                     </td>
-                    <td className="px-4 py-2 text-gray-600">{d.label ?? "-"}</td>
-                    <td className="px-4 py-2 tabular-nums text-gray-600">{displayPhone(d.pairedPhone)}</td>
+                    <td className="px-4 py-2">
+                      <p className="text-gray-700">{d.deviceLabel}</p>
+                      {d.label && <p className="text-xs text-gray-400">{d.label}</p>}
+                      {d.unfamiliarDevice && (
+                        <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                          เครื่องรุ่นที่สาขานี้ไม่เคยใช้
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      <p className="tabular-nums text-gray-600">{displayPhone(d.pairedPhone)}</p>
+                      <p className="text-xs tabular-nums text-gray-400">{d.lastSeenIp ?? "-"}</p>
+                      {d.unfamiliarNetwork && (
+                        <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                          เครือข่ายต่างจากเครื่องเดิม
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-2 text-gray-500">{new Date(d.pairedAt).toLocaleString("th-TH")}</td>
                     <td className="px-4 py-2 text-gray-500">
                       {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("th-TH") : "-"}

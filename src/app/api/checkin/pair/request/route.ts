@@ -1,41 +1,72 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { findBranchByTypedCode } from "@/lib/branchCode";
-import { isThaiMobile, requestBranchOtp } from "@/lib/branchOtp";
+import { requestBranchOtp } from "@/lib/branchOtp";
+import { verifySharedPassword } from "@/lib/checkInAuth";
+import { createPairedDevice } from "@/lib/checkInDevice";
 
-/** Step 1 of pairing a check-in tablet: the branch code plus the phone number
- * that should receive the code — POS-style, so a shop can set itself up without
- * HR pre-filling anything. Public on purpose: nobody at a branch has a
- * UserAccount.
+/** Step 1 of pairing a check-in device: the branch login and the shared
+ * password.
  *
- * Because the caller picks the destination number, finishing this flow proves
- * only that they can answer that phone. It does NOT authorise anything — the
- * device it creates can't read or record until HR approves it (see
- * /api/attendance/devices). */
+ * If the branch has a phone on file, that buys an OTP sent to THAT PHONE and
+ * nowhere else — the destination never comes from the request. That is the
+ * point: the password is a default everybody knows and proves nothing, while
+ * reading a code off the shop's phone means being at the shop.
+ *
+ * Branches whose phone hasn't been recorded yet pair on the password alone and
+ * skip straight to a device. It's weaker, and it's the difference between the
+ * system being usable now and waiting on thirty phone numbers — which is
+ * affordable only because a paired device still records nothing until HR
+ * approves it, with the handset and network shown next to the request.
+ *
+ * Public on purpose: nobody at a branch has a UserAccount. */
 
 const schema = z.object({
-  // Long enough for a full login email, not just a short branch code.
   branchCode: z.string().min(1).max(120),
-  phone: z.string().min(9).max(20),
+  password: z.string().min(1).max(100),
+  label: z.string().max(60).optional(),
 });
+
+/** "0812345678" -> "08x-xxx-5678", so staff know which phone to listen to
+ * without the endpoint reading out a number to whoever guessed a login. */
+function maskPhone(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 4) return "xxx-xxx-xxxx";
+  return `${digits.slice(0, 2)}x-xxx-${digits.slice(-4)}`;
+}
 
 export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "กรุณากรอกไอดีประจำสาขาและเบอร์โทร" }, { status: 400 });
-
-  if (!isThaiMobile(parsed.data.phone)) {
-    return NextResponse.json({ error: "เบอร์โทรไม่ถูกต้อง (ต้องเป็นเบอร์มือถือไทย)" }, { status: 400 });
+  if (!parsed.success) {
+    return NextResponse.json({ error: "กรุณากรอกไอดีประจำสาขาและรหัสผ่าน" }, { status: 400 });
   }
 
   const branch = await findBranchByTypedCode(parsed.data.branchCode);
-
-  if (!branch || !branch.isActive) return NextResponse.json({ error: "ไม่พบรหัสสาขานี้" }, { status: 404 });
+  if (!branch || !branch.isActive) return NextResponse.json({ error: "ไม่พบไอดีประจำสาขานี้" }, { status: 404 });
   if (!branch.checkInEnabled) {
     return NextResponse.json({ error: "สาขานี้ยังไม่เปิดใช้งานระบบเช็คอิน กรุณาแจ้ง HR" }, { status: 403 });
   }
 
+  if (!verifySharedPassword(parsed.data.password)) {
+    return NextResponse.json({ error: "รหัสผ่านไม่ถูกต้อง" }, { status: 401 });
+  }
+
+  // No phone recorded yet: nothing to send a code to, so the password is all
+  // there is. Pair immediately and let the approval step carry the weight.
+  if (!branch.phone) {
+    const { cookie } = await createPairedDevice(req, branch, { label: parsed.data.label });
+    const response = NextResponse.json({
+      ok: true,
+      otpRequired: false,
+      branch: { id: branch.id, code: branch.code, name: branch.name },
+      approved: false,
+    });
+    response.cookies.set(cookie.name, cookie.value, cookie.options);
+    return response;
+  }
+
   try {
-    const result = await requestBranchOtp(branch.id, parsed.data.phone);
+    const result = await requestBranchOtp(branch.id, branch.phone);
     if (!result.sent) {
       const error =
         result.reason === "DAILY_LIMIT"
@@ -45,7 +76,9 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({
       ok: true,
+      otpRequired: true,
       branchName: branch.name,
+      maskedPhone: maskPhone(branch.phone),
       expiresAt: result.expiresAt,
     });
   } catch (error) {

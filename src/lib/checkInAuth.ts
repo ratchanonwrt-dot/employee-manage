@@ -1,32 +1,22 @@
 import crypto from "crypto";
 
-/** How a shop proves it may pair a check-in device.
+/** The shared password every branch types before an OTP is sent.
  *
- * Two modes, chosen by whether CHECKIN_SHARED_PASSWORD is set:
+ * It is a default that everyone knows, so on its own it proves nothing about
+ * who is holding the device. Its job is narrow: stop a stranger who guessed a
+ * branch login from making the shop's phone ring, and from queueing pairing
+ * requests for HR to wade through.
  *
- *   password — one password every branch uses. Weak on its own: everyone knows
- *              it, so it proves nothing about who is holding the tablet or
- *              where they are standing.
- *   otp      — a code sent to a phone the person typed, which proves they can
- *              answer that phone and costs money to send.
- *
- * Neither is the security boundary. A freshly paired device is created
- * unapproved and can read nothing and record nothing until someone with
- * attendance.device.manage approves it, having looked at which branch and
- * which contact it claims. That approval is what authorises a device; this
- * step only decides how much nuisance stands in front of requesting one.
- *
- * Switching back to OTP later is deleting the env var — the OTP path stays
- * fully in place either way. */
+ * The two things that actually mean something come after it — the OTP goes to
+ * the branch's own registered phone, which someone has to be at the shop to
+ * answer, and the device still records nothing until HR approves it. */
 
-export type CheckInAuthMode = "password" | "otp";
-
-export function checkInAuthMode(): CheckInAuthMode {
-  return process.env.CHECKIN_SHARED_PASSWORD ? "password" : "otp";
+export function sharedPasswordConfigured(): boolean {
+  return Boolean(process.env.CHECKIN_SHARED_PASSWORD);
 }
 
-/** Constant-time comparison. The password is shared and not really a secret,
- * but leaking its length or prefix through timing costs nothing to avoid. */
+/** Constant-time comparison. Barely a secret, but leaking its length through
+ * timing costs nothing to avoid. */
 export function verifySharedPassword(input: string): boolean {
   const expected = process.env.CHECKIN_SHARED_PASSWORD;
   if (!expected) return false;

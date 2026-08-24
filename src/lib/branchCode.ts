@@ -21,6 +21,10 @@ export interface BranchForCheckIn {
   id: string;
   code: string;
   name: string;
+  /** Where the pairing OTP goes. Null means HR hasn't recorded the shop's
+   * phone yet, and pairing can't proceed — deliberately, since that number is
+   * the only thing tying a pairing to the physical shop. */
+  phone: string | null;
   isActive: boolean;
   checkInEnabled: boolean;
 }
@@ -30,7 +34,15 @@ export async function findBranchByTypedCode(typed: string): Promise<BranchForChe
   if (!wanted) return null;
 
   const branches = await prisma.branch.findMany({
-    select: { id: true, code: true, name: true, isActive: true, checkInEnabled: true, checkInLoginId: true },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      phone: true,
+      isActive: true,
+      checkInEnabled: true,
+      checkInLoginId: true,
+    },
   });
 
   // Login account first: it's the identifier staff were told to use, so an
