@@ -18,31 +18,36 @@ const roleLabel: Record<string, string> = {
 // permissions only gate specific actions. Grouped by employee population
 // (branch front-line staff vs. factory workers) so the two parallel systems
 // (rooms/payroll/etc. exist for both) don't read as one flat, ambiguous list.
-const overviewLinks = [{ href: "/dashboard", label: "ภาพรวม", icon: "📊" }];
-
-const branchStaffLinks = [
-  { href: "/branches", label: "สาขา", icon: "🏬" },
+// Grouped by WHO opens it and WHAT FOR, not by which table the page happens to
+// read. Payroll pages in particular used to be scattered across four groups —
+// one under branches, one under the factory, one under the office, one loose —
+// so "where do I go to run payroll" had four possible answers and none of them
+// looked like the place. Each area below is one job someone actually has.
+const dataLinks = [
+  { href: "/dashboard", label: "ภาพรวม", icon: "📊" },
   { href: "/staff", label: "พนักงานสาขา", icon: "👥" },
-  { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
-  { href: "/pt-schedule", label: "จัดกะพนักงาน Part-time", icon: "🧑‍💼" },
+  { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
+  { href: "/office/employees", label: "พนักงานออฟฟิส", icon: "💼" },
+  { href: "/staff/log", label: "ประวัติย้ายสาขา", icon: "🧾" },
+  { href: "/branches", label: "ตั้งค่าสาขา", icon: "🏬" },
+];
+
+const branchLinks = [
   { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
+  { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
+  { href: "/pt-schedule", label: "จัดกะ Part-time", icon: "🧑‍💼" },
   { href: "/attendance", label: "เวลาเข้า-ออกงาน", icon: "📸" },
   { href: "/adjustments/branch", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
+  { href: "/housing", label: "ที่พักพนักงาน (หอ)", icon: "🛏️" },
 ];
-
-const branchOpsLinks = [{ href: "/housing", label: "ที่พักพนักงานสาขา (หอ)", icon: "🛏️" }];
 
 const factoryLinks = [
-  { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
-  { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
   { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
   { href: "/adjustments/factory", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
+  { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
 ];
 
-const officeLinks = [
-  { href: "/office/employees", label: "พนักงานออฟฟิส", icon: "🗂️" },
-  { href: "/adjustments/office", label: "OT/ลา", icon: "📝" },
-];
+const officeLinks = [{ href: "/adjustments/office", label: "OT/ลา", icon: "📝" }];
 
 interface NavLink {
   href: string;
@@ -50,11 +55,29 @@ interface NavLink {
   icon: string;
 }
 
-function NavGroup({ title, links, pathname }: { title?: string; links: NavLink[]; pathname: string }) {
+/** One work area. The heading carries a one-line hint of what the area is for,
+ * because a title alone ("ออฟฟิส") doesn't tell someone whether the thing they
+ * came to do lives inside it. */
+function NavGroup({
+  title,
+  hint,
+  links,
+  pathname,
+}: {
+  title?: string;
+  hint?: string;
+  links: NavLink[];
+  pathname: string;
+}) {
   if (links.length === 0) return null;
   return (
-    <div className="mb-4">
-      {title && <p className="mb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">{title}</p>}
+    <div className="mb-5 border-t border-gray-100 pt-4 first:border-t-0 first:pt-0">
+      {title && (
+        <div className="mb-2 px-3">
+          <p className="text-xs font-extrabold tracking-wide text-gray-700">{title}</p>
+          {hint && <p className="text-[10px] font-medium text-gray-400">{hint}</p>}
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         {links.map((link) => (
           <Link
@@ -94,31 +117,26 @@ export default function Nav({
     setMobileOpen(false);
   }, [pathname]);
 
-  const branchStaffGroupLinks = [
-    ...branchStaffLinks,
-    ...(permissions["payroll.branchReview.confirm"] ? [{ href: "/payroll/review", label: "ตรวจสอบข้อมูลสาขา", icon: "✅" }] : []),
-  ];
-  const branchOpsGroupLinks = [
-    ...branchOpsLinks,
-    ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือน", icon: "💰" }] : []),
-    ...(permissions["report.payroll.view"] ? [{ href: "/payroll/pt", label: "เงินเดือน PT (รายสัปดาห์)", icon: "🗓️" }] : []),
-    { href: "/staff/log", label: "Log เข้า-ย้ายสาขา", icon: "🧾" },
-  ];
-  const factoryGroupLinks = [
-    ...factoryLinks,
-    ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
+  const dataGroupLinks = [
+    ...dataLinks,
+    ...(permissions["employee.edit.employmentDates"] || permissions["factory.employee.edit.employmentDates"]
+      ? [{ href: "/employment-dates", label: "เริ่มงาน/ลาออกไม่เต็มเดือน", icon: "📆" }]
+      : []),
   ];
   const officeGroupLinks = [
     ...officeLinks,
-    ...(permissions["report.officePayroll.view"] ? [{ href: "/office/payroll", label: "เงินเดือนออฟฟิส", icon: "💼" }] : []),
+    ...(permissions["report.officePayroll.view"] ? [{ href: "/office/payroll", label: "เงินเดือนออฟฟิส", icon: "💰" }] : []),
   ];
-  const approvalLinks = [
-    ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"] || permissions["report.officePayroll.view"]
-      ? [{ href: "/payroll/summary", label: "สรุปเงินเดือนรวม", icon: "🧮" }]
-      : []),
+  // Everything about paying people, in the order it actually gets done:
+  // check the data, approve it, then calculate and close.
+  const payrollGroupLinks = [
+    ...(permissions["payroll.branchReview.confirm"] ? [{ href: "/payroll/review", label: "ตรวจสอบข้อมูลสาขา", icon: "🔍" }] : []),
     ...(permissions["payroll.entryApproval.approve"] ? [{ href: "/approvals", label: "Approve ก่อนปิดรอบ", icon: "✅" }] : []),
-    ...(permissions["employee.edit.employmentDates"] || permissions["factory.employee.edit.employmentDates"]
-      ? [{ href: "/employment-dates", label: "เริ่มงาน/ลาออกไม่เต็มเดือน", icon: "📆" }]
+    ...(permissions["report.payroll.view"] ? [{ href: "/payroll", label: "คำนวณเงินเดือนสาขา", icon: "💰" }] : []),
+    ...(permissions["report.payroll.view"] ? [{ href: "/payroll/pt", label: "เงินเดือน Part-time (รายสัปดาห์)", icon: "🗓️" }] : []),
+    ...(permissions["report.factoryPayroll.view"] ? [{ href: "/factory/payroll", label: "เงินเดือนโรงงาน", icon: "🏭" }] : []),
+    ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"] || permissions["report.officePayroll.view"]
+      ? [{ href: "/payroll/summary", label: "สรุปรวม + สลิป + ไฟล์โอนเงิน", icon: "🧮" }]
       : []),
   ];
   const adminLinks = [
@@ -152,7 +170,7 @@ export default function Nav({
         <div className="mb-2 flex items-center justify-between px-2">
           <div>
             <p className="text-lg font-extrabold tracking-tight text-brand-700">Employee Manage</p>
-            <p className="text-xs text-gray-400">ระบบตารางเวร 21 สาขา</p>
+            <p className="text-xs text-gray-400">ตารางเวร · เช็คอิน · เงินเดือน</p>
           </div>
           <button onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู" className="rounded-lg px-2 py-1 text-2xl text-gray-400 md:hidden">
             ✕
@@ -165,12 +183,11 @@ export default function Nav({
         </div>
 
         <nav className="flex flex-1 flex-col overflow-y-auto">
-          <NavGroup links={overviewLinks} pathname={pathname} />
-          <NavGroup title="พนักงานสาขา" links={branchStaffGroupLinks} pathname={pathname} />
-          <NavGroup title="ห้องพักและเงินเดือนสาขา" links={branchOpsGroupLinks} pathname={pathname} />
-          <NavGroup title="พนักงานโรงงาน" links={factoryGroupLinks} pathname={pathname} />
-          <NavGroup title="พนักงานออฟฟิส" links={officeGroupLinks} pathname={pathname} />
-          <NavGroup links={approvalLinks} pathname={pathname} />
+          <NavGroup title="ข้อมูลรวม" hint="ทะเบียนพนักงานทุกประเภท" links={dataGroupLinks} pathname={pathname} />
+          <NavGroup title="สาขา + Part-time" hint="จัดคน ตารางเวร เช็คอิน" links={branchLinks} pathname={pathname} />
+          <NavGroup title="โรงงาน" hint="เวลา ขาด ลา OT" links={factoryLinks} pathname={pathname} />
+          <NavGroup title="ออฟฟิส" hint="ลา OT เงินเดือน" links={officeGroupLinks} pathname={pathname} />
+          <NavGroup title="เงินเดือน" hint="ตรวจ → approve → คำนวณ → สลิป" links={payrollGroupLinks} pathname={pathname} />
           <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
         </nav>
         <button
