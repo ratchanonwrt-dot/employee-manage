@@ -55,39 +55,94 @@ interface NavLink {
   icon: string;
 }
 
+/** One colour per work area, so which block you're in is obvious before you
+ * read anything. Written as whole class strings rather than built from a
+ * variable — Tailwind only ships classes it can see literally in the source. */
+type Tone = keyof typeof TONES;
+
+const TONES = {
+  slate: {
+    title: "text-slate-700",
+    bar: "bg-slate-400",
+    tab: "bg-slate-50",
+    active: "bg-slate-600 text-white",
+    idle: "text-gray-600 hover:bg-slate-100 hover:text-slate-800",
+  },
+  blue: {
+    title: "text-brand-700",
+    bar: "bg-brand-500",
+    tab: "bg-brand-50/60",
+    active: "bg-brand-600 text-white",
+    idle: "text-gray-600 hover:bg-brand-50 hover:text-brand-700",
+  },
+  amber: {
+    title: "text-amber-700",
+    bar: "bg-amber-500",
+    tab: "bg-amber-50/60",
+    active: "bg-amber-600 text-white",
+    idle: "text-gray-600 hover:bg-amber-50 hover:text-amber-800",
+  },
+  violet: {
+    title: "text-violet-700",
+    bar: "bg-violet-500",
+    tab: "bg-violet-50/60",
+    active: "bg-violet-600 text-white",
+    idle: "text-gray-600 hover:bg-violet-50 hover:text-violet-800",
+  },
+  emerald: {
+    title: "text-emerald-700",
+    bar: "bg-emerald-500",
+    tab: "bg-emerald-50/60",
+    active: "bg-emerald-600 text-white",
+    idle: "text-gray-600 hover:bg-emerald-50 hover:text-emerald-800",
+  },
+  rose: {
+    title: "text-rose-700",
+    bar: "bg-rose-400",
+    tab: "bg-rose-50/60",
+    active: "bg-rose-600 text-white",
+    idle: "text-gray-600 hover:bg-rose-50 hover:text-rose-800",
+  },
+} as const;
+
 /** One work area. The heading carries a one-line hint of what the area is for,
  * because a title alone ("ออฟฟิส") doesn't tell someone whether the thing they
  * came to do lives inside it. */
 function NavGroup({
   title,
   hint,
+  tone = "slate",
   links,
   pathname,
 }: {
   title?: string;
   hint?: string;
+  tone?: Tone;
   links: NavLink[];
   pathname: string;
 }) {
   if (links.length === 0) return null;
+  const t = TONES[tone];
+
   return (
-    <div className="mb-5 border-t border-gray-100 pt-4 first:border-t-0 first:pt-0">
+    <div className={clsx("mb-3 rounded-xl py-2 pl-2 pr-1", t.tab)}>
       {title && (
-        <div className="mb-2 px-3">
-          <p className="text-xs font-extrabold tracking-wide text-gray-700">{title}</p>
-          {hint && <p className="text-[10px] font-medium text-gray-400">{hint}</p>}
+        <div className="mb-1.5 flex items-center gap-2 px-1">
+          <span className={clsx("h-6 w-1 shrink-0 rounded-full", t.bar)} />
+          <div>
+            <p className={clsx("text-xs font-extrabold tracking-wide", t.title)}>{title}</p>
+            {hint && <p className="text-[10px] font-medium text-gray-400">{hint}</p>}
+          </div>
         </div>
       )}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         {links.map((link) => (
           <Link
             key={link.href}
             href={link.href}
             className={clsx(
-              "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-              pathname === link.href
-                ? "bg-brand-600 font-bold text-white shadow-sm"
-                : "font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
+              "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
+              pathname === link.href ? clsx("font-bold shadow-sm", t.active) : clsx("font-medium", t.idle)
             )}
           >
             <span>{link.icon}</span>
@@ -183,12 +238,30 @@ export default function Nav({
         </div>
 
         <nav className="flex flex-1 flex-col overflow-y-auto">
-          <NavGroup title="ข้อมูลรวม" hint="ทะเบียนพนักงานทุกประเภท" links={dataGroupLinks} pathname={pathname} />
-          <NavGroup title="สาขา + Part-time" hint="จัดคน ตารางเวร เช็คอิน" links={branchLinks} pathname={pathname} />
-          <NavGroup title="โรงงาน" hint="เวลา ขาด ลา OT" links={factoryLinks} pathname={pathname} />
-          <NavGroup title="ออฟฟิส" hint="ลา OT เงินเดือน" links={officeGroupLinks} pathname={pathname} />
-          <NavGroup title="เงินเดือน" hint="ตรวจ → approve → คำนวณ → สลิป" links={payrollGroupLinks} pathname={pathname} />
-          <NavGroup title="ผู้ดูแลระบบ" links={adminLinks} pathname={pathname} />
+          <NavGroup
+            title="ข้อมูลรวม"
+            hint="ทะเบียนพนักงานทุกประเภท"
+            tone="slate"
+            links={dataGroupLinks}
+            pathname={pathname}
+          />
+          <NavGroup
+            title="สาขา + Part-time"
+            hint="จัดคน ตารางเวร เช็คอิน"
+            tone="blue"
+            links={branchLinks}
+            pathname={pathname}
+          />
+          <NavGroup title="โรงงาน" hint="เวลา ขาด ลา OT" tone="amber" links={factoryLinks} pathname={pathname} />
+          <NavGroup title="ออฟฟิส" hint="ลา OT เงินเดือน" tone="violet" links={officeGroupLinks} pathname={pathname} />
+          <NavGroup
+            title="เงินเดือน"
+            hint="ตรวจ → approve → คำนวณ → สลิป"
+            tone="emerald"
+            links={payrollGroupLinks}
+            pathname={pathname}
+          />
+          <NavGroup title="ผู้ดูแลระบบ" tone="rose" links={adminLinks} pathname={pathname} />
         </nav>
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
