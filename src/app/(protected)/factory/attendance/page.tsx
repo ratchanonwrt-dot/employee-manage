@@ -59,6 +59,7 @@ export default function FactoryAttendancePage() {
   const [date, setDate] = useState(todayStr());
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [unmapped, setUnmapped] = useState<UnmappedScannerId[]>([]);
+  const [showImport, setShowImport] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statusValue, setStatusValue] = useState<Status>("WORKING");
@@ -120,12 +121,21 @@ export default function FactoryAttendancePage() {
         ตั้งเวลากะของแต่ละทีมได้ที่หน้า พนักงานโรงงาน
       </p>
 
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">วันที่</label>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        <button
+          type="button"
+          onClick={() => setShowImport(true)}
+          className="ml-auto rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-700"
+        >
+          นำเข้าไฟล์จากเครื่องสแกน (USB)
+        </button>
       </div>
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
+
+      {showImport && <ImportDialog onClose={() => setShowImport(false)} onImported={load} />}
 
       {unmapped.length > 0 && (
         <UnmappedPanel items={unmapped} employees={rows} onMapped={load} />
@@ -305,6 +315,185 @@ function UnmappedPanel({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+interface ImportPreview {
+  fileName: string;
+  received: number;
+  inserted: number;
+  skipped: number;
+  unmapped: string[];
+  perScannerId: {
+    scannerUserId: string;
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    employeeName: string | null;
+  }[];
+  rangeFrom: string;
+  rangeTo: string;
+  invalidLineCount: number;
+}
+
+/** Import an attendance export from a terminal with no network — the LX50
+ * writes "1_attlog.dat" to a USB stick from its download menu.
+ *
+ * The file is previewed before it commits. A file off a USB stick carries no
+ * context: it could be last month's export, or another device's, and once rows
+ * are in they are tedious to pick back out. So the first pass reports what the
+ * file contains — date range, how many rows are new, and which enrollment
+ * numbers belong to whom — and only then is there a button to write it. */
+function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function upload(chosen: File, dryRun: boolean) {
+    setBusy(true);
+    setError(null);
+    const form = new FormData();
+    form.set("file", chosen);
+    form.set("dryRun", String(dryRun));
+    const res = await fetch("/api/factory/punch/import", { method: "POST", body: form });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "นำเข้าไฟล์ไม่สำเร็จ");
+      setPreview(null);
+      return;
+    }
+    if (dryRun) {
+      setPreview(data);
+    } else {
+      setDone(`นำเข้าแล้ว ${data.inserted} รายการ${data.skipped ? ` (ข้าม ${data.skipped} รายการที่มีอยู่แล้ว)` : ""}`);
+      setPreview(null);
+      onImported();
+    }
+  }
+
+  function choose(chosen: File | null) {
+    setFile(chosen);
+    setPreview(null);
+    setDone(null);
+    setError(null);
+    if (chosen) void upload(chosen, true);
+  }
+
+  const dateLabel = (iso: string) =>
+    new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
+      <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6">
+        <h3 className="text-lg font-extrabold text-gray-800">นำเข้าไฟล์จากเครื่องสแกน</h3>
+        <p className="mt-1 text-sm text-gray-500">
+          สำหรับเครื่องที่ต่อเน็ตไม่ได้ (เช่น LX50) — เสียบ USB ที่ตัวเครื่อง เลือกเมนู download ข้อมูลการสแกน
+          เครื่องจะเขียนไฟล์ <span className="font-mono text-xs">1_attlog.dat</span> ลงแฟลชไดรฟ์ แล้วเอาไฟล์นั้นมาอัปโหลดที่นี่
+        </p>
+
+        <input
+          type="file"
+          accept=".dat,.txt,.csv,text/plain"
+          onChange={(e) => choose(e.target.files?.[0] ?? null)}
+          className="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+
+        {busy && <p className="mt-3 text-sm text-gray-400">กำลังอ่านไฟล์...</p>}
+        {error && (
+          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">
+            {error}
+          </p>
+        )}
+        {done && (
+          <p className="mt-3 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm font-bold text-green-700">
+            {done}
+          </p>
+        )}
+
+        {preview && (
+          <div className="mt-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="อ่านได้" value={String(preview.received)} />
+              <Stat label="รายการใหม่" value={String(preview.inserted)} highlight />
+              <Stat label="มีอยู่แล้ว" value={String(preview.skipped)} />
+              <Stat label="รหัสที่ยังไม่รู้จัก" value={String(preview.unmapped.length)} />
+            </div>
+
+            <p className="mt-3 text-xs text-gray-500">
+              ช่วงวันที่ในไฟล์: <span className="font-bold text-gray-700">{dateLabel(preview.rangeFrom)}</span> ถึง{" "}
+              <span className="font-bold text-gray-700">{dateLabel(preview.rangeTo)}</span>
+              {preview.invalidLineCount > 0 && ` · อ่านไม่ออก ${preview.invalidLineCount} บรรทัด (ข้ามไป)`}
+            </p>
+
+            <div className="mt-3 overflow-hidden rounded-xl border border-gray-200">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs font-bold uppercase text-gray-500">
+                  <tr>
+                    <th className="px-3 py-2">รหัสสแกน</th>
+                    <th className="px-3 py-2">เป็นใคร</th>
+                    <th className="px-3 py-2 text-center">จำนวน</th>
+                    <th className="px-3 py-2">สแกนครั้งแรก - ครั้งล่าสุด</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.perScannerId.map((s) => (
+                    <tr key={s.scannerUserId} className="border-t border-gray-100">
+                      <td className="px-3 py-2 font-bold text-gray-800">{s.scannerUserId}</td>
+                      <td className="px-3 py-2">
+                        {s.employeeName ?? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                            ยังไม่รู้ว่าเป็นใคร
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-center text-gray-600">{s.count}</td>
+                      <td className="px-3 py-2 text-xs text-gray-500">
+                        {dateLabel(s.firstAt)} - {dateLabel(s.lastAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {preview.unmapped.length > 0 && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-4 py-2 text-xs text-amber-800">
+                รหัสที่ยังไม่รู้ว่าเป็นใครจะถูกเก็บไว้ ไม่ทิ้ง — หลังนำเข้าเสร็จจะมีกล่องให้เลือกชื่อพนักงาน
+                แล้วการสแกนทั้งหมดของรหัสนั้นจะถูกผูกย้อนหลังให้เอง
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="mt-5 flex gap-2">
+          <button type="button" onClick={onClose} className="flex-1 rounded-lg bg-gray-100 px-4 py-2 font-bold text-gray-600">
+            ปิด
+          </button>
+          {preview && preview.inserted > 0 && (
+            <button
+              type="button"
+              onClick={() => file && void upload(file, false)}
+              disabled={busy}
+              className="flex-1 rounded-lg bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50"
+            >
+              {busy ? "กำลังนำเข้า..." : `นำเข้า ${preview.inserted} รายการ`}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className={`rounded-xl p-3 ${highlight ? "bg-brand-50 ring-1 ring-brand-200" : "bg-gray-50"}`}>
+      <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{label}</p>
+      <p className={`mt-0.5 text-xl font-extrabold ${highlight ? "text-brand-700" : "text-gray-800"}`}>{value}</p>
     </div>
   );
 }
