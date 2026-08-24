@@ -20,6 +20,13 @@ interface Branch {
   satRequired: number;
   sunRequired: number;
   notes: string | null;
+  // Selfie check-in: the OTP that pairs a shop's tablet goes to this phone, and
+  // the shift window is what decides whether an arrival counts as "สาย".
+  phone: string | null;
+  openTime: string;
+  closeTime: string;
+  halfDayStartTime: string;
+  checkInEnabled: boolean;
 }
 
 const DAY_FIELDS = [
@@ -36,7 +43,12 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   const router = useRouter();
   const canEdit = (key: string) => hasPermission(permissions, key);
   const canEditAnyField =
-    DAY_FIELDS.some(([, , key]) => canEdit(key)) || canEdit("branch.edit.canRotate") || canEdit("branch.edit.transportPerTrip") || canEdit("branch.edit.notes");
+    DAY_FIELDS.some(([, , key]) => canEdit(key)) ||
+    canEdit("branch.edit.canRotate") ||
+    canEdit("branch.edit.transportPerTrip") ||
+    canEdit("branch.edit.notes") ||
+    canEdit("branch.edit.phone") ||
+    canEdit("branch.edit.checkInTimes");
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState({
     monRequired: branch.monRequired,
@@ -50,6 +62,11 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   const [canRotate, setCanRotate] = useState(branch.canRotate);
   const [transportPerTrip, setTransportPerTrip] = useState(branch.transportPerTrip != null ? String(branch.transportPerTrip) : "");
   const [notes, setNotes] = useState(branch.notes ?? "");
+  const [phone, setPhone] = useState(branch.phone ?? "");
+  const [openTime, setOpenTime] = useState(branch.openTime);
+  const [closeTime, setCloseTime] = useState(branch.closeTime);
+  const [halfDayStartTime, setHalfDayStartTime] = useState(branch.halfDayStartTime);
+  const [checkInEnabled, setCheckInEnabled] = useState(branch.checkInEnabled);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,6 +80,13 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
     if (canEdit("branch.edit.canRotate")) body.canRotate = canRotate;
     if (canEdit("branch.edit.transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
     if (canEdit("branch.edit.notes")) body.notes = notes || null;
+    if (canEdit("branch.edit.phone")) body.phone = phone.trim();
+    if (canEdit("branch.edit.checkInTimes")) {
+      body.openTime = openTime;
+      body.closeTime = closeTime;
+      body.halfDayStartTime = halfDayStartTime;
+      body.checkInEnabled = checkInEnabled;
+    }
 
     const res = await fetch(`/api/branches/${branch.id}`, {
       method: "PATCH",
@@ -136,6 +160,66 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
           />
         ) : (
           <span className="text-gray-500">{branch.transportPerTrip != null ? Number(branch.transportPerTrip).toLocaleString() : "-"}</span>
+        )}
+      </td>
+      <td className="px-3 py-2 text-center">
+        {editing && (canEdit("branch.edit.phone") || canEdit("branch.edit.checkInTimes")) ? (
+          <div className="flex flex-col items-center gap-1">
+            {canEdit("branch.edit.phone") && (
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="เบอร์โทรร้าน"
+                className="w-32 rounded border border-gray-300 px-1.5 py-1 text-center text-xs"
+              />
+            )}
+            {canEdit("branch.edit.checkInTimes") && (
+              <>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="time"
+                    value={openTime}
+                    onChange={(e) => setOpenTime(e.target.value)}
+                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs"
+                  />
+                  <span className="text-xs text-gray-400">-</span>
+                  <input
+                    type="time"
+                    value={closeTime}
+                    onChange={(e) => setCloseTime(e.target.value)}
+                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs"
+                  />
+                </div>
+                <label className="flex items-center gap-1 text-[11px] text-gray-500" title="เวลาเข้ากะครึ่งวันของ Part-time">
+                  ครึ่งวันเข้า
+                  <input
+                    type="time"
+                    value={halfDayStartTime}
+                    onChange={(e) => setHalfDayStartTime(e.target.value)}
+                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs"
+                  />
+                </label>
+                <label className="flex items-center gap-1 text-[11px] text-gray-500">
+                  <input type="checkbox" checked={checkInEnabled} onChange={(e) => setCheckInEnabled(e.target.checked)} />
+                  เปิดให้เช็คอิน
+                </label>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs">
+            {branch.phone ? (
+              <span className="text-gray-600">{branch.phone}</span>
+            ) : (
+              <span className="font-bold text-amber-600" title="ต้องมีเบอร์ร้านก่อน เครื่องเช็คอินถึงจะจับคู่กับสาขานี้ได้">
+                ยังไม่มีเบอร์ร้าน
+              </span>
+            )}
+            <p className="text-gray-400">
+              {branch.openTime}-{branch.closeTime}
+            </p>
+            {!branch.checkInEnabled && <p className="text-gray-400">(ปิดเช็คอิน)</p>}
+          </div>
         )}
       </td>
       <td className="px-3 py-2">

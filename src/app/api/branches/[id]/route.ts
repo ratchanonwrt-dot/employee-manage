@@ -6,6 +6,8 @@ import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { BRANCH_FIELD_PERMISSION } from "@/lib/permissions";
 
 const requirement = z.number().int().min(0).max(99);
+/** "HH:MM", 24-hour — the shift window that decides "สาย" for this branch. */
+const clockTime = z.string().regex(/^\d{1,2}:\d{2}$/, "เวลาต้องอยู่ในรูปแบบ HH:MM");
 
 const schema = z.object({
   name: z.string().min(1).optional(),
@@ -22,6 +24,10 @@ const schema = z.object({
   friRequired: requirement.optional(),
   satRequired: requirement.optional(),
   sunRequired: requirement.optional(),
+  openTime: clockTime.optional(),
+  closeTime: clockTime.optional(),
+  halfDayStartTime: clockTime.optional(),
+  checkInEnabled: z.boolean().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {

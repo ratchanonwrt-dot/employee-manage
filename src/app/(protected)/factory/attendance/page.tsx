@@ -13,6 +13,27 @@ interface AttendanceRow {
   status: Status;
   otHours: number;
   note: string | null;
+  /** Enrollment number on the fingerprint terminal — null until HR maps it. */
+  scannerUserId: string | null;
+  firstInAt: string | null;
+  lastOutAt: string | null;
+  lateMinutes: number | null;
+}
+
+/** A number the terminal reported that no employee claims yet. */
+interface UnmappedScannerId {
+  scannerUserId: string;
+  count: number;
+  lastAt: string;
+}
+
+function timeLabel(iso: string | null) {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleTimeString("th-TH", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const positionLabel: Record<Position, string> = {
@@ -30,6 +51,8 @@ function todayStr() {
 export default function FactoryAttendancePage() {
   const [date, setDate] = useState(todayStr());
   const [rows, setRows] = useState<AttendanceRow[]>([]);
+  const [unmapped, setUnmapped] = useState<UnmappedScannerId[]>([]);
+  const [startTime, setStartTime] = useState("08:00");
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statusValue, setStatusValue] = useState<Status>("WORKING");
@@ -41,7 +64,11 @@ export default function FactoryAttendancePage() {
     setLoading(true);
     const res = await fetch(`/api/factory/attendance?date=${date}`);
     const data = await res.json();
-    if (res.ok) setRows(data.employees);
+    if (res.ok) {
+      setRows(data.employees);
+      setUnmapped(data.unmappedScannerIds ?? []);
+      setStartTime(data.factoryStartTime ?? "08:00");
+    }
     setLoading(false);
   }, [date]);
 
@@ -92,6 +119,10 @@ export default function FactoryAttendancePage() {
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
+      {unmapped.length > 0 && (
+        <UnmappedPanel items={unmapped} employees={rows} startTime={startTime} onMapped={load} />
+      )}
+
       {loading ? (
         <p className="text-gray-400">กำลังโหลด...</p>
       ) : (
@@ -102,6 +133,8 @@ export default function FactoryAttendancePage() {
                 <th className="px-4 py-3">ชื่อ</th>
                 <th className="px-4 py-3">ตำแหน่ง</th>
                 <th className="px-4 py-3">ห้อง</th>
+                <th className="px-4 py-3">สแกนเข้า</th>
+                <th className="px-4 py-3">สแกนออก</th>
                 <th className="px-4 py-3">สถานะวันนี้</th>
                 <th className="px-4 py-3 text-center">OT (ชม.)</th>
                 <th className="px-4 py-3"></th>
@@ -110,7 +143,7 @@ export default function FactoryAttendancePage() {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
                     ยังไม่มีพนักงานโรงงาน
                   </td>
                 </tr>
@@ -120,6 +153,18 @@ export default function FactoryAttendancePage() {
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
                     <td className="px-4 py-2 text-gray-500">{r.position ? positionLabel[r.position] : "-"}</td>
                     <td className="px-4 py-2 text-gray-500">{r.roomNumber ?? "-"}</td>
+                    <td className="px-4 py-2 font-bold tabular-nums text-gray-700">
+                      {timeLabel(r.firstInAt)}
+                      {r.lateMinutes ? (
+                        <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                          สาย {r.lateMinutes} น.
+                        </span>
+                      ) : null}
+                      {!r.scannerUserId && (
+                        <span className="ml-1 text-xs font-normal text-gray-300">ยังไม่ผูกรหัสสแกน</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 font-bold tabular-nums text-gray-700">{timeLabel(r.lastOutAt)}</td>
                     <td className="px-4 py-2">
                       {r.status === "WORKING" ? (
                         <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">ทำงาน</span>
@@ -169,6 +214,84 @@ export default function FactoryAttendancePage() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Enrollment numbers the terminal reported that no employee claims yet.
+ *
+ * This is the whole setup flow for a new hire: enroll their finger on the
+ * device, have them scan once, and their number shows up here to be attached to
+ * a name — at which point every punch already recorded under that number
+ * attaches too (see the factory employee PATCH route). */
+function UnmappedPanel({
+  items,
+  employees,
+  startTime,
+  onMapped,
+}: {
+  items: UnmappedScannerId[];
+  employees: AttendanceRow[];
+  startTime: string;
+  onMapped: () => void;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function assign(scannerUserId: string, employeeId: string) {
+    if (!employeeId) return;
+    setSaving(scannerUserId);
+    setError(null);
+    const res = await fetch(`/api/factory/employees/${employeeId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scannerUserId }),
+    });
+    setSaving(null);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? "ผูกรหัสไม่สำเร็จ");
+      return;
+    }
+    onMapped();
+  }
+
+  return (
+    <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+      <h2 className="text-sm font-extrabold text-amber-900">
+        มีการสแกนจากรหัสที่ยังไม่รู้ว่าเป็นใคร ({items.length})
+      </h2>
+      <p className="mt-1 text-xs text-amber-800">
+        เลือกชื่อพนักงานให้ตรงกับรหัสบนเครื่องสแกน — ระบบจะย้อนไปผูกการสแกนครั้งก่อนๆ ของรหัสนี้ให้อัตโนมัติ
+        (เวลาเข้างานมาตรฐานของโรงงานคือ {startTime} น.)
+      </p>
+      {error && <p className="mt-2 text-xs font-bold text-red-600">{error}</p>}
+
+      <div className="mt-3 flex flex-col gap-2">
+        {items.map((item) => (
+          <div key={item.scannerUserId} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2">
+            <span className="font-bold text-gray-800">รหัส {item.scannerUserId}</span>
+            <span className="text-xs text-gray-500">
+              สแกน {item.count} ครั้ง · ล่าสุด {timeLabel(item.lastAt)} น.
+            </span>
+            <select
+              defaultValue=""
+              disabled={saving === item.scannerUserId}
+              onChange={(e) => assign(item.scannerUserId, e.target.value)}
+              className="ml-auto rounded-lg border border-gray-300 px-2 py-1 text-sm"
+            >
+              <option value="">— เลือกพนักงาน —</option>
+              {employees
+                .filter((e) => !e.scannerUserId)
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

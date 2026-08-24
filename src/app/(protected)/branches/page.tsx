@@ -40,6 +40,8 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">จัดการสาขา ({branches.length} สาขา)</h1>
       <p className="mb-6 text-sm text-gray-500">
         กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย (ระบบจะโชว์เฉพาะช่องที่มีสิทธิ์แก้)
+        <br />
+        ช่อง &quot;เบอร์ร้าน / เวลาเช็คอิน&quot; ใช้กับระบบเช็คอินหน้าสาขา: รหัส OTP จะส่งไปที่เบอร์ร้าน และเวลาเปิดร้านคือเกณฑ์ตัดสินว่ามาสาย
       </p>
 
       {hasPermission(permissions, "branch.create") && <AddBranchForm />}
@@ -59,6 +61,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
               <th className="px-3 py-3 text-center">สลับได้</th>
               <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} align="center" className="px-3 py-3" />
+              <th className="px-3 py-3 text-center">เบอร์ร้าน / เวลาเช็คอิน</th>
               <SortableHeader label="สถานะ" sortKey="status" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
               <th className="px-3 py-3"></th>
             </tr>

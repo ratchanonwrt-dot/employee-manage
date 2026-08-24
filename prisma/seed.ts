@@ -41,9 +41,14 @@ async function main() {
       canRotate,
       transportPerTrip: transport,
     };
-    await prisma.branch.upsert({ where: { code }, create: { code, ...data }, update: data });
+    // update: {} on purpose — this list is the ORIGINAL roster, not the current
+    // truth. Headcounts, transport costs, canRotate and even branch names are
+    // edited in the app afterwards, so an `update: data` here would silently
+    // revert HR's work every time someone re-runs the seed to pick up new
+    // permission keys. Seeding a branch is a one-time create.
+    await prisma.branch.upsert({ where: { code }, create: { code, ...data }, update: {} });
   }
-  console.log(`Seeded/updated ${BRANCHES.length} branches`);
+  console.log(`Seeded ${BRANCHES.length} branches (existing ones left untouched)`);
 
   await prisma.factoryTeam.upsert({ where: { name: "Candy Team" }, create: { name: "Candy Team" }, update: {} });
   console.log("Seeded factory team: Candy Team");

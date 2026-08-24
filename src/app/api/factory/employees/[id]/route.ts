@@ -22,6 +22,7 @@ const schema = z.object({
   socialSecurityAmountPeriod2: z.number().min(0).nullable().optional(),
   withholdingTaxEnabled: z.boolean().optional(),
   otHourlyRate: z.number().min(0).nullable().optional(),
+  scannerUserId: z.string().max(40).nullable().optional(),
   roomId: z.string().nullable().optional(),
   teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
@@ -56,6 +57,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.socialSecurityAmountPeriod2 !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmountPeriod2 = parsed.data.socialSecurityAmountPeriod2;
   if (parsed.data.withholdingTaxEnabled !== undefined && canEdit("withholdingTaxEnabled")) data.withholdingTaxEnabled = parsed.data.withholdingTaxEnabled;
   if (parsed.data.otHourlyRate !== undefined && canEdit("otHourlyRate")) data.otHourlyRate = parsed.data.otHourlyRate;
+  if (parsed.data.scannerUserId !== undefined && canEdit("scannerUserId")) {
+    data.scannerUserId = parsed.data.scannerUserId?.trim() || null;
+  }
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
   if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
@@ -72,6 +76,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ error: "วันที่ลาออกต้องไม่ก่อนวันที่เริ่มงาน" }, { status: 400 });
   }
 
+  // scannerUserId is unique in the DB; check it here so a re-used enrollment
+  // number comes back as an explanation instead of a 500.
+  const newScannerId = "scannerUserId" in data ? (data.scannerUserId as string | null) : undefined;
+  if (newScannerId) {
+    const clash = await prisma.factoryEmployee.findUnique({ where: { scannerUserId: newScannerId } });
+    if (clash && clash.id !== params.id) {
+      return NextResponse.json({ error: `รหัสสแกนนี้ผูกกับ ${clash.name} อยู่แล้ว` }, { status: 400 });
+    }
+  }
+
   const changes = diffEmployeeFields(target as unknown as Record<string, unknown>, data);
 
   let action: "UPDATE" | "RESIGN" | "RESTORE" = "UPDATE";
@@ -80,6 +94,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.factoryEmployee.update({ where: { id: params.id }, data });
+    // Punches that arrived before anyone mapped this enrollment number were
+    // parked with employeeId null — mapping it now claims them, so the day HR
+    // sets this up they don't lose the punches from the days before.
+    if (newScannerId) {
+      await tx.factoryPunch.updateMany({
+        where: { scannerUserId: newScannerId, employeeId: null },
+        data: { employeeId: params.id },
+      });
+    }
     if (Object.keys(changes).length) {
       await tx.factoryEmployeeChangeLog.create({
         data: {

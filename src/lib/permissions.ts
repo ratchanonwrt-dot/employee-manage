@@ -6,13 +6,23 @@
 export interface PermissionDef {
   key: string;
   label: string;
-  category: "employee" | "branch" | "schedule" | "report" | "factory" | "housing" | "payroll" | "office";
+  category:
+    | "employee"
+    | "branch"
+    | "schedule"
+    | "attendance"
+    | "report"
+    | "factory"
+    | "housing"
+    | "payroll"
+    | "office";
 }
 
 export const CATEGORY_LABEL: Record<PermissionDef["category"], string> = {
   employee: "พนักงาน",
   branch: "สาขา",
   schedule: "ตารางเวร",
+  attendance: "เวลาเข้า-ออกงาน",
   report: "รายงาน",
   factory: "โรงงาน",
   housing: "ที่พักพนักงานสาขา",
@@ -59,10 +69,19 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "branch.edit.status", label: "เปิด/ปิดใช้งานสาขา", category: "branch" },
   { key: "branch.edit.transportPerTrip", label: "แก้ไขค่ารถ/เที่ยว (ของสาขา)", category: "branch" },
   { key: "branch.edit.notes", label: "แก้ไขหมายเหตุสาขา", category: "branch" },
+  { key: "branch.edit.checkInTimes", label: "แก้ไขเวลาเปิด-ปิดสาขา (ใช้ตัดสินว่าสาย)", category: "branch" },
 
   // ตารางเวร
   { key: "shift.edit", label: "แก้ไขตารางเวรประจำสัปดาห์", category: "schedule" },
   { key: "today.override.edit", label: "แก้ไขตารางเฉพาะวัน (Override)", category: "schedule" },
+
+  // เวลาเข้า-ออกงาน
+  // Viewing is gated (unlike most of this app, where every role sees
+  // everything) because these records include photographs of staff.
+  { key: "attendance.view", label: "ดูเวลาเข้า-ออกงาน + รูปเช็คอิน", category: "attendance" },
+  { key: "attendance.edit", label: "เพิ่ม/แก้ไขเวลาเข้า-ออกงานย้อนหลัง", category: "attendance" },
+  { key: "attendance.device.manage", label: "จัดการอุปกรณ์เช็คอินของสาขา (ยกเลิกเครื่องที่หาย)", category: "attendance" },
+  { key: "attendance.adjustment.generate", label: "สร้างรายการหัก ขาด/สาย จากข้อมูลเช็คอิน", category: "attendance" },
 
   // รายงาน
   { key: "report.payroll.view", label: "ดูรายงานคำนวณเงินเดือน", category: "report" },
@@ -96,6 +115,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "factory.room.edit.head", label: "กำหนดหัวหน้าห้อง", category: "factory" },
   { key: "factory.room.utilityBill.edit", label: "กรอกบิลค่าน้ำค่าไฟห้อง", category: "factory" },
   { key: "factory.attendance.edit", label: "บันทึกเวลาทำงาน/OT รายวัน", category: "factory" },
+  { key: "factory.employee.edit.scannerUserId", label: "ผูกรหัสเครื่องสแกนลายนิ้วมือกับพนักงาน", category: "factory" },
 
   // ที่พักพนักงานสาขา
   { key: "housing.room.create", label: "เพิ่มห้องพักใหม่", category: "housing" },
@@ -173,6 +193,10 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   isActive: "branch.edit.status",
   transportPerTrip: "branch.edit.transportPerTrip",
   notes: "branch.edit.notes",
+  openTime: "branch.edit.checkInTimes",
+  closeTime: "branch.edit.checkInTimes",
+  halfDayStartTime: "branch.edit.checkInTimes",
+  checkInEnabled: "branch.edit.checkInTimes",
 };
 
 export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
@@ -185,6 +209,7 @@ export const FACTORY_EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   otHourlyRate: "factory.employee.edit.otHourlyRate",
   roomId: "factory.employee.edit.room",
   teamId: "factory.employee.edit.team",
+  scannerUserId: "factory.employee.edit.scannerUserId",
   notes: "factory.employee.edit.notes",
   isActive: "factory.employee.edit.status",
   hireDate: "factory.employee.edit.employmentDates",

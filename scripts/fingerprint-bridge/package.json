@@ -1,0 +1,14 @@
+{
+  "name": "lamunn-fingerprint-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads the factory fingerprint terminal on the local network and pushes punches to the HRM web app",
+  "main": "bridge.js",
+  "scripts": {
+    "start": "node bridge.js",
+    "once": "node bridge.js --once"
+  },
+  "dependencies": {
+    "node-zklib": "^1.4.0"
+  }
+}

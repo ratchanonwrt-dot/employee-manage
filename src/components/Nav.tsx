@@ -26,6 +26,7 @@ const branchStaffLinks = [
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/pt-schedule", label: "จัดกะพนักงาน Part-time", icon: "🧑‍💼" },
   { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
+  { href: "/attendance", label: "เวลาเข้า-ออกงาน", icon: "📸" },
   { href: "/adjustments/branch", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
 ];
 

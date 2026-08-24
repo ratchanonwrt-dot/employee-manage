@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
+import { FACTORY_END_TIME, FACTORY_START_TIME, lateMinutesFor, parseHhMm } from "@/lib/attendance";
 
 function parseDate(dateStr: string | null) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
@@ -16,19 +17,69 @@ export async function GET(req: NextRequest) {
   const date = parseDate(req.nextUrl.searchParams.get("date"));
   if (!date) return NextResponse.json({ error: "วันที่ไม่ถูกต้อง" }, { status: 400 });
 
-  const [employees, records] = await Promise.all([
+  const [employees, records, punches] = await Promise.all([
     prisma.factoryEmployee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, position: true, room: { select: { roomNumber: true } } },
+      select: {
+        id: true,
+        name: true,
+        position: true,
+        scannerUserId: true,
+        room: { select: { roomNumber: true } },
+      },
       orderBy: { name: "asc" },
     }),
     prisma.factoryDailyAttendance.findMany({ where: { date } }),
+    prisma.factoryPunch.findMany({ where: { workDate: date }, orderBy: { at: "asc" } }),
   ]);
 
   const recordByEmployee = new Map(records.map((r) => [r.employeeId, r]));
 
+  // The terminal's punches for the day, reduced to first-in / last-out. Kept
+  // alongside — never merged into — FactoryDailyAttendance: that row is HR's
+  // decision about the day, this is the machine's evidence for it.
+  const punchesByEmployee = new Map<string, typeof punches>();
+  for (const p of punches) {
+    if (!p.employeeId) continue;
+    const list = punchesByEmployee.get(p.employeeId) ?? [];
+    list.push(p);
+    punchesByEmployee.set(p.employeeId, list);
+  }
+
+  const scanTimes = (employeeId: string) => {
+    const own = punchesByEmployee.get(employeeId) ?? [];
+    if (own.length === 0) return { firstInAt: null, lastOutAt: null, lateMinutes: null };
+    // A terminal that reports in/out state is believed; one that doesn't (the
+    // common cheap configuration) gets the first and last punch of the day read
+    // as arrival and departure.
+    const ins = own.filter((p) => p.direction === "IN");
+    const outs = own.filter((p) => p.direction === "OUT");
+    const firstIn = ins[0] ?? own[0];
+    const lastOut = outs.length ? outs[outs.length - 1] : own.length > 1 ? own[own.length - 1] : null;
+    return {
+      firstInAt: firstIn.at,
+      lastOutAt: lastOut?.at ?? null,
+      lateMinutes: lateMinutesFor(firstIn.at, parseHhMm(FACTORY_START_TIME)),
+    };
+  };
+
+  // Enrollment numbers the terminal sent that nobody has claimed yet — shown on
+  // the page so HR can attach them to a person in one click.
+  const unmappedCounts = new Map<string, { count: number; lastAt: Date }>();
+  for (const p of punches) {
+    if (p.employeeId) continue;
+    const current = unmappedCounts.get(p.scannerUserId);
+    if (!current) unmappedCounts.set(p.scannerUserId, { count: 1, lastAt: p.at });
+    else {
+      current.count += 1;
+      if (p.at > current.lastAt) current.lastAt = p.at;
+    }
+  }
+
   return NextResponse.json({
     date: date.toISOString().slice(0, 10),
+    factoryStartTime: FACTORY_START_TIME,
+    factoryEndTime: FACTORY_END_TIME,
     employees: employees.map((e) => {
       const r = recordByEmployee.get(e.id);
       return {
@@ -36,11 +87,18 @@ export async function GET(req: NextRequest) {
         name: e.name,
         position: e.position,
         roomNumber: e.room?.roomNumber ?? null,
+        scannerUserId: e.scannerUserId,
         status: r?.status ?? null,
         otHours: r ? Number(r.otHours) : 0,
         note: r?.note ?? null,
+        ...scanTimes(e.id),
       };
     }),
+    unmappedScannerIds: [...unmappedCounts.entries()].map(([scannerUserId, v]) => ({
+      scannerUserId,
+      count: v.count,
+      lastAt: v.lastAt,
+    })),
   });
 }
 

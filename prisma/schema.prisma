@@ -118,6 +118,19 @@ model Branch {
   satRequired Int @default(1)
   sunRequired Int @default(1)
 
+  // ---- Selfie check-in ("เช็คอินหน้าสาขา") ----
+  // Shift window for THIS branch as "HH:MM" in Bangkok local time — mall hours
+  // differ per branch, so these live here rather than as app-wide constants.
+  // A full-day shift is late past openTime; a PT half-day shift is measured
+  // against halfDayStartTime instead (see ShiftLength.HALF_DAY). The grace
+  // period itself is company-wide — LATE_GRACE_MINUTES in src/lib/attendance.ts.
+  openTime         String  @default("10:00")
+  closeTime        String  @default("22:00")
+  halfDayStartTime String  @default("15:00")
+  // Off switch for a branch that shouldn't accept check-ins yet (not open, or
+  // still on paper). Existing branches default to on.
+  checkInEnabled   Boolean @default(true)
+
   employees           Employee[]
   transfersFrom       StaffTransferLog[]      @relation("TransferFromBranch")
   transfersTo         StaffTransferLog[]      @relation("TransferToBranch")
@@ -125,6 +138,9 @@ model Branch {
   dailyOverrides      DailyShiftOverride[]
   allowedForEmployees EmployeeAllowedBranch[]
   periodConfirmations BranchPeriodConfirmation[]
+  otpCodes            BranchOtpCode[]
+  checkInDevices      BranchCheckInDevice[]
+  checkIns            BranchCheckIn[]
 
   @@map("branches")
 }
@@ -158,6 +174,8 @@ model UserAccount {
   officeEmployeeChangesMade      OfficeEmployeeChangeLog[] @relation("OfficeEmployeeChangeRecordedBy")
   officePayrollAdjustmentsRecorded OfficePayrollAdjustment[] @relation("OfficePayrollAdjustmentRecordedBy")
   officePayrollAdjustmentsApproved OfficePayrollAdjustment[] @relation("OfficePayrollAdjustmentApprovedBy")
+  checkInsRecorded                 BranchCheckIn[]           @relation("CheckInRecordedBy")
+  factoryPunchesRecorded           FactoryPunch[]            @relation("FactoryPunchRecordedBy")
 
   @@map("user_accounts")
 }
@@ -247,6 +265,7 @@ model Employee {
   payrollRunLines   PayrollRunLine[]
   headOfRooms       StaffRoom[] @relation("StaffRoomHead")
   payrollAdjustments BranchPayrollAdjustment[]
+  checkIns          BranchCheckIn[]
 
   @@index([branchId])
   @@map("employees")
@@ -419,6 +438,13 @@ model FactoryEmployee {
   // orthogonal to `position`, since a team can mix positions. Null = not on a team.
   teamId       String?
   team         FactoryTeam?    @relation(fields: [teamId], references: [id])
+  // The enrollment number this person is registered under on the factory's
+  // fingerprint terminal ("User ID" on the device keypad). This is the ONLY
+  // link between a punch and a person — the device sends numbers, never names,
+  // so a punch from an unmapped number parks in FactoryPunch with employeeId
+  // null until HR fills this in. No fingerprint template ever leaves the
+  // device or reaches this database.
+  scannerUserId String? @unique
   notes        String?
 
   // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.
@@ -432,6 +458,7 @@ model FactoryEmployee {
   updatedAt DateTime @updatedAt
 
   attendance FactoryDailyAttendance[]
+  punches    FactoryPunch[]
   changeLogs FactoryEmployeeChangeLog[]
   headOfRooms FactoryRoom[] @relation("FactoryRoomHead")
   payrollAdjustments FactoryPayrollAdjustment[]
@@ -800,4 +827,147 @@ model OfficePayrollRunLine {
   @@unique([payrollRunId, employeeId])
   @@index([employeeId])
   @@map("office_payroll_run_lines")
+}
+
+// ---------- Attendance / check-in module ----------
+// Proof that someone was physically at work, for both employee populations:
+// branch staff punch on a shared tablet at the shop (live selfie, no gallery
+// upload), factory staff punch on a fingerprint terminal. Both land here as
+// append-only punch rows — the derived "มา / สาย / ขาด" view is always a query
+// over these rows against that day's schedule, never a status column someone
+// can edit into disagreeing with the evidence.
+
+enum PunchDirection {
+  IN // เข้างาน
+  OUT // เลิกงาน
+}
+
+enum CheckInSource {
+  BRANCH_SELFIE // ถ่ายรูปสดที่หน้าสาขา — the normal path
+  FINGERPRINT // เครื่องสแกนลายนิ้วมือโรงงาน
+  MANUAL // HR keyed it in after the fact (device down, forgot to punch, etc.)
+}
+
+// One-time password for pairing a branch's check-in device. The code goes by
+// SMS to Branch.phone — the shop's own landline/mobile, so only someone
+// standing at that shop can complete it. Same Thaibulksms OTP Console flow the
+// customer CRM uses (they generate and verify the pin, we just hold the token),
+// with a console-log fallback when no SMS credentials are configured.
+model BranchOtpCode {
+  id         String    @id @default(cuid())
+  branchId   String
+  branch     Branch    @relation(fields: [branchId], references: [id])
+  phone      String
+  codeHash   String? // local dev fallback
+  token      String? // Thaibulksms token
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([branchId])
+  @@map("branch_otp_codes")
+}
+
+// A tablet/phone that has completed the OTP pairing for one branch. The device
+// then carries a signed cookie naming this row, so staff punch in with two taps
+// instead of re-doing OTP every shift. HR can revoke a lost or reassigned
+// device (isActive = false) and its cookie stops working immediately.
+model BranchCheckInDevice {
+  id         String    @id @default(cuid())
+  branchId   String
+  branch     Branch    @relation(fields: [branchId], references: [id])
+  label      String? // "iPad หน้าเคาน์เตอร์"
+  userAgent  String?
+  lastSeenAt DateTime?
+  lastSeenIp String?
+  isActive   Boolean   @default(true)
+  pairedAt   DateTime  @default(now())
+  revokedAt  DateTime?
+
+  checkIns BranchCheckIn[]
+
+  @@index([branchId])
+  @@map("branch_checkin_devices")
+}
+
+// One punch by one branch employee. Append-only, and deliberately NOT unique
+// per (employee, day): several people share one device, and one person can
+// punch more than twice a day (break, split shift, a correction), so the day's
+// story is first IN / last OUT over these rows.
+model BranchCheckIn {
+  id         String         @id @default(cuid())
+  employeeId String
+  employee   Employee       @relation(fields: [employeeId], references: [id])
+  branchId   String
+  branch     Branch         @relation(fields: [branchId], references: [id])
+  // The Bangkok-local work date this punch belongs to, stored UTC-midnight like
+  // every other date in this app. Precomputed at write time so payroll can
+  // range-scan by date without re-deriving the +07:00 offset per row.
+  workDate   DateTime       @db.Date
+  direction  PunchDirection
+  // The real instant of the punch, in UTC. Always server time — never a
+  // timestamp the phone claims, since the phone's clock is the one thing a
+  // staffer can change.
+  at         DateTime
+
+  source          CheckInSource @default(BRANCH_SELFIE)
+  // Vercel Blob URL of the live selfie. Null only for MANUAL entries.
+  selfieUrl       String?
+  // Minutes past this shift's expected start, for an IN punch that was late.
+  // 0 = on time, null = not applicable (an OUT punch, or no schedule found).
+  lateMinutes     Int?
+  // Minutes before this shift's expected end, for an OUT punch that left early.
+  earlyOutMinutes Int?
+
+  deviceId String?
+  device   BranchCheckInDevice? @relation(fields: [deviceId], references: [id])
+  ip       String?
+  note     String?
+
+  // Set only on MANUAL rows — who keyed it in. Device punches leave this null,
+  // which is exactly what separates evidence from HR's corrections.
+  recordedByUserId String?
+  recordedByUser   UserAccount? @relation("CheckInRecordedBy", fields: [recordedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([workDate])
+  @@index([employeeId, workDate])
+  @@index([branchId, workDate])
+  @@map("branch_check_ins")
+}
+
+// A punch pushed in from the factory's fingerprint terminal. Rows land here
+// exactly as the device reported them — including punches from an enrollment
+// number nobody has mapped to a FactoryEmployee yet (employeeId null), so the
+// ingest endpoint never drops data it can't explain. `direction` is null when
+// the terminal doesn't report in/out state, in which case the day's first and
+// last punch are read as IN and OUT.
+model FactoryPunch {
+  id            String           @id @default(cuid())
+  scannerUserId String
+  employeeId    String?
+  employee      FactoryEmployee? @relation(fields: [employeeId], references: [id])
+  workDate      DateTime         @db.Date
+  direction     PunchDirection?
+  at            DateTime
+  deviceSerial  String?
+  source        CheckInSource    @default(FINGERPRINT)
+  // Whatever else the terminal sent (verify mode, work code, raw line) — kept
+  // for troubleshooting a device we don't own yet, without schema churn.
+  raw           Json?
+
+  recordedByUserId String? // MANUAL rows only, same rule as BranchCheckIn
+  recordedByUser   UserAccount? @relation("FactoryPunchRecordedBy", fields: [recordedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  // The bridge re-sends recent punches on every poll (it can't reliably know
+  // what we already have), so identical (person, instant) pairs collapse
+  // instead of duplicating.
+  @@unique([scannerUserId, at])
+  @@index([workDate])
+  @@index([employeeId, workDate])
+  @@map("factory_punches")
 }
