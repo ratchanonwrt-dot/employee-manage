@@ -183,6 +183,7 @@ model UserAccount {
   checkInsRecorded                 BranchCheckIn[]           @relation("CheckInRecordedBy")
   checkInDevicesApproved           BranchCheckInDevice[]     @relation("CheckInDeviceApprovedBy")
   factoryPunchesRecorded           FactoryPunch[]            @relation("FactoryPunchRecordedBy")
+  accountingMonthlyEntriesRecorded AccountingMonthlyEntry[]  @relation("AccountingMonthlyEntryRecordedBy")
 
   @@map("user_accounts")
 }
@@ -1006,4 +1007,34 @@ model FactoryPunch {
   @@index([workDate])
   @@index([employeeId, workDate])
   @@map("factory_punches")
+}
+
+// A one-time manual catch-up for a month that predates this report's ability to
+// compute the figure live from closed payroll data — e.g. the months before this
+// feature existed. `employeeCategory` is "branch" | "factory" | "office", plain text
+// rather than a Prisma enum or per-category table, since this is a thin, low-volume
+// side table (no FK to the employee tables, resolved by category+id at query time)
+// unlike the payroll run lines it complements. Once a real closed PayrollRun/
+// FactoryPayrollRun/OfficePayrollRun exists for a given employee+month, the report
+// always prefers that computed figure over any row here — this table only fills gaps.
+model AccountingMonthlyEntry {
+  id                 String   @id @default(cuid())
+  employeeCategory   String
+  employeeId         String
+  year               Int
+  month              Int // 1-12
+  // ภงด.1: sum of every income type that period (base/OT/holiday/transport/other
+  // income) — deductions of any kind, including เงินเบิก (advance), never enter this
+  // number at all, so there's nothing to subtract back out.
+  pndOneAmount       Decimal  @db.Decimal(10, 2)
+  // ประกันสังคม: base pay only for that period — no OT, no other income, no advance.
+  socialSecurityBase Decimal  @db.Decimal(10, 2)
+
+  enteredByUserId String
+  enteredByUser   UserAccount @relation("AccountingMonthlyEntryRecordedBy", fields: [enteredByUserId], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([employeeCategory, employeeId, year, month])
+  @@map("accounting_monthly_entries")
 }

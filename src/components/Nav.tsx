@@ -193,6 +193,7 @@ export default function Nav({
     ...(permissions["report.payroll.view"] || permissions["report.factoryPayroll.view"] || permissions["report.officePayroll.view"]
       ? [{ href: "/payroll/summary", label: "สรุปรวม + สลิป + ไฟล์โอนเงิน", icon: "🧮" }]
       : []),
+    ...(permissions["report.accountingMonthly.view"] ? [{ href: "/reports/accounting-monthly", label: "ภงด.1 + ประกันสังคมรายเดือน", icon: "📋" }] : []),
   ];
   const adminLinks = [
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),

@@ -36,3 +36,27 @@ export async function PATCH(req: NextRequest, { params }: { params: { kind: stri
 
   return NextResponse.json({ ok: true });
 }
+
+// Reject = the entry is wrong and shouldn't count toward payroll at all, unlike
+// "ยกเลิก Approve" (PATCH approved:false) which just sends it back to pending.
+// There's no separate "rejected" status to preserve — rejecting removes the
+// row outright, same as deleting it from its own entry page.
+export async function DELETE(_req: NextRequest, { params }: { params: { kind: string; id: string } }) {
+  const staff = await requirePermission("payroll.entryApproval.approve");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+  if (!isKind(params.kind)) return NextResponse.json({ error: "ไม่ถูกต้อง" }, { status: 400 });
+
+  try {
+    if (params.kind === "schedule") {
+      await prisma.dailyShiftOverride.delete({ where: { id: params.id } });
+    } else if (params.kind === "branch-adjustments") {
+      await prisma.branchPayrollAdjustment.delete({ where: { id: params.id } });
+    } else {
+      await prisma.factoryPayrollAdjustment.delete({ where: { id: params.id } });
+    }
+  } catch {
+    return NextResponse.json({ error: "ไม่พบรายการ" }, { status: 404 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

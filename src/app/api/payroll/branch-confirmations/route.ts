@@ -17,15 +17,34 @@ export async function GET(req: NextRequest) {
   const month = req.nextUrl.searchParams.get("month") ?? undefined;
   const weekStart = req.nextUrl.searchParams.get("weekStart") ?? undefined;
 
-  let periodStart: Date;
+  let periodStart: Date, periodEnd: Date;
   try {
-    periodStart = derivePeriodDates(periodType, { month, weekStart }).periodStart;
+    ({ periodStart, periodEnd } = derivePeriodDates(periodType, { month, weekStart }));
   } catch {
     return NextResponse.json({ error: "กรุณาระบุ month หรือ weekStart ให้ตรงกับ periodType" }, { status: 400 });
   }
 
+  // PT weekly only lists branches that actually had a PT call-in that week — a branch
+  // with none has nothing to review and shouldn't need a confirmation click either (see
+  // the matching filter in the close-period gate at /api/payroll/periods).
+  const branchWhere =
+    periodType === "PART_TIME_WEEKLY"
+      ? {
+          isActive: true,
+          id: {
+            in: (
+              await prisma.dailyShiftOverride.findMany({
+                where: { date: { gte: periodStart, lte: periodEnd }, status: "WORKING" as const, branchId: { not: null }, employee: { employeeType: "PART_TIME" as const } },
+                select: { branchId: true },
+                distinct: ["branchId"],
+              })
+            ).map((o) => o.branchId!),
+          },
+        }
+      : { isActive: true };
+
   const [branches, confirmations] = await Promise.all([
-    prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+    prisma.branch.findMany({ where: branchWhere, orderBy: { code: "asc" } }),
     prisma.branchPeriodConfirmation.findMany({
       where: { periodType, periodStart },
       include: { confirmedByUser: { select: { name: true } } },
@@ -74,17 +93,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กรุณาระบุ month หรือ weekStart ให้ตรงกับ periodType" }, { status: 400 });
   }
 
-  const confirmation = await prisma.branchPeriodConfirmation.upsert({
-    where: { branchId_periodType_periodStart: { branchId: parsed.data.branchId, periodType: parsed.data.periodType, periodStart } },
-    create: {
-      branchId: parsed.data.branchId,
-      periodType: parsed.data.periodType,
-      periodStart,
-      confirmedByUserId: staff.accountId,
-      note: parsed.data.note,
-    },
-    update: { confirmedByUserId: staff.accountId, note: parsed.data.note },
-  });
+  const periodEnd = derivePeriodDates(parsed.data.periodType, { month: parsed.data.month, weekStart: parsed.data.weekStart }).periodEnd;
+
+  const [confirmation] = await prisma.$transaction([
+    prisma.branchPeriodConfirmation.upsert({
+      where: { branchId_periodType_periodStart: { branchId: parsed.data.branchId, periodType: parsed.data.periodType, periodStart } },
+      create: {
+        branchId: parsed.data.branchId,
+        periodType: parsed.data.periodType,
+        periodStart,
+        confirmedByUserId: staff.accountId,
+        note: parsed.data.note,
+      },
+      update: { confirmedByUserId: staff.accountId, note: parsed.data.note },
+    }),
+    // Confirming the branch's roster IS approving that it's correct — a
+    // separate manual pass over the same entries in the Approve screen would
+    // just be re-checking the same "did this person really work" question.
+    prisma.dailyShiftOverride.updateMany({
+      where: { branchId: parsed.data.branchId, date: { gte: periodStart, lte: periodEnd }, approvedAt: null },
+      data: { approvedByUserId: staff.accountId, approvedAt: new Date() },
+    }),
+  ]);
 
   return NextResponse.json({ ok: true, confirmation });
 }

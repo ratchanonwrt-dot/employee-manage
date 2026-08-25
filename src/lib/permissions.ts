@@ -89,6 +89,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "report.monthlySummary.view", label: "ดูสรุปประจำเดือน", category: "report" },
   { key: "report.factoryPayroll.view", label: "ดูรายงานคำนวณเงินเดือนโรงงาน", category: "report" },
   { key: "report.officePayroll.view", label: "ดูรายงานคำนวณเงินเดือนออฟฟิส", category: "report" },
+  { key: "report.accountingMonthly.view", label: "ดู/กรอกรายงานภงด.1 + ประกันสังคมรายเดือน", category: "report" },
 
   // โรงงาน
   { key: "factory.employee.create", label: "เพิ่มพนักงานโรงงานใหม่", category: "factory" },

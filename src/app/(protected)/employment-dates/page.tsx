@@ -12,6 +12,7 @@ export default async function EmploymentDatesPage() {
     <EmploymentDatesClient
       canEditBranch={hasPermission(permissions, "employee.edit.employmentDates")}
       canEditFactory={hasPermission(permissions, "factory.employee.edit.employmentDates")}
+      canEditOffice={hasPermission(permissions, "office.employee.edit.employmentDates")}
     />
   );
 }

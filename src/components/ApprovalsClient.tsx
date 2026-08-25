@@ -102,6 +102,14 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
     if (res.ok) load();
   }
 
+  async function reject(id: string) {
+    if (!confirm("ปฏิเสธรายการนี้? รายการจะถูกลบออกและจะไม่ถูกนับในเงินเดือน")) return;
+    setBusyId(id);
+    const res = await fetch(`/api/approvals/${tab}/${id}`, { method: "DELETE" });
+    setBusyId(null);
+    if (res.ok) load();
+  }
+
   async function approveAll() {
     setApprovingAll(true);
     const res = await fetch(`/api/approvals/${tab}?start=${start}&end=${end}`, { method: "POST" });
@@ -199,16 +207,25 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                     </td>
                     <td className="px-4 py-2 text-right">
                       {canApprove && (
-                        <button
-                          onClick={() => toggleApprove(e.id, !e.approvedAt)}
-                          disabled={busyId === e.id}
-                          className={clsx(
-                            "rounded-full px-3 py-1 text-xs font-bold disabled:opacity-50",
-                            e.approvedAt ? "bg-gray-100 text-gray-600" : "bg-brand-600 text-white"
-                          )}
-                        >
-                          {busyId === e.id ? "..." : e.approvedAt ? "ยกเลิก Approve" : "Approve"}
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            onClick={() => toggleApprove(e.id, !e.approvedAt)}
+                            disabled={busyId === e.id}
+                            className={clsx(
+                              "rounded-full px-3 py-1 text-xs font-bold disabled:opacity-50",
+                              e.approvedAt ? "bg-gray-100 text-gray-600" : "bg-brand-600 text-white"
+                            )}
+                          >
+                            {busyId === e.id ? "..." : e.approvedAt ? "ยกเลิก Approve" : "Approve"}
+                          </button>
+                          <button
+                            onClick={() => reject(e.id)}
+                            disabled={busyId === e.id}
+                            className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-600 disabled:opacity-50"
+                          >
+                            ❌ Reject
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -244,16 +261,25 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                     </td>
                     <td className="px-4 py-2 text-right">
                       {canApprove && (
-                        <button
-                          onClick={() => toggleApprove(e.id, !e.approvedAt)}
-                          disabled={busyId === e.id}
-                          className={clsx(
-                            "rounded-full px-3 py-1 text-xs font-bold disabled:opacity-50",
-                            e.approvedAt ? "bg-gray-100 text-gray-600" : "bg-brand-600 text-white"
-                          )}
-                        >
-                          {busyId === e.id ? "..." : e.approvedAt ? "ยกเลิก Approve" : "Approve"}
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            onClick={() => toggleApprove(e.id, !e.approvedAt)}
+                            disabled={busyId === e.id}
+                            className={clsx(
+                              "rounded-full px-3 py-1 text-xs font-bold disabled:opacity-50",
+                              e.approvedAt ? "bg-gray-100 text-gray-600" : "bg-brand-600 text-white"
+                            )}
+                          >
+                            {busyId === e.id ? "..." : e.approvedAt ? "ยกเลิก Approve" : "Approve"}
+                          </button>
+                          <button
+                            onClick={() => reject(e.id)}
+                            disabled={busyId === e.id}
+                            className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-600 disabled:opacity-50"
+                          >
+                            ❌ Reject
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>

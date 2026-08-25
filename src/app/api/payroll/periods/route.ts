@@ -64,13 +64,35 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กรุณาระบุ month หรือ weekStart ให้ตรงกับ periodType" }, { status: 400 });
   }
 
-  // Cross-check gate: every active branch must be confirmed by a Manager before HR can close.
-  const [activeBranches, confirmations] = await Promise.all([
-    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+  // Cross-check gate: every branch with a stake in this period must be confirmed by a
+  // Manager before HR can close. For PART_TIME_WEEKLY that's only branches that actually
+  // had a PT call-in that week — PT schedules are pure DailyShiftOverride rows (no
+  // recurring weekly pattern), so a branch with none genuinely has nothing to confirm and
+  // shouldn't block the close. Branch periods keep requiring every active branch, since
+  // ROTATING/FIXED staff are scheduled via their recurring weekly pattern and can have a
+  // full roster there with zero overrides.
+  const [relevantBranches, confirmations] = await Promise.all([
+    periodType === "PART_TIME_WEEKLY"
+      ? prisma.branch.findMany({
+          where: {
+            isActive: true,
+            id: {
+              in: (
+                await prisma.dailyShiftOverride.findMany({
+                  where: { date: { gte: periodStart, lte: periodEnd }, status: "WORKING", branchId: { not: null }, employee: { employeeType: "PART_TIME" } },
+                  select: { branchId: true },
+                  distinct: ["branchId"],
+                })
+              ).map((o) => o.branchId!),
+            },
+          },
+          select: { id: true, name: true },
+        })
+      : prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
     prisma.branchPeriodConfirmation.findMany({ where: { periodType, periodStart }, select: { branchId: true } }),
   ]);
   const confirmedBranchIds = new Set(confirmations.map((c) => c.branchId));
-  const unconfirmedBranches = activeBranches.filter((b) => !confirmedBranchIds.has(b.id)).map((b) => b.name);
+  const unconfirmedBranches = relevantBranches.filter((b) => !confirmedBranchIds.has(b.id)).map((b) => b.name);
   if (unconfirmedBranches.length > 0) {
     return NextResponse.json({ error: "ยังมีสาขาที่ยังไม่ยืนยันข้อมูล ปิดรอบไม่ได้", unconfirmedBranches }, { status: 409 });
   }

@@ -311,9 +311,7 @@ function BranchTable({
             <tr>
               <th className="px-4 py-3">ชื่อ</th>
               <th className="px-4 py-3">สถานะ</th>
-              <th className="px-4 py-3">เข้า</th>
-              <th className="px-4 py-3">ออก</th>
-              <th className="px-4 py-3">รูป</th>
+              <th className="px-4 py-3">เวลาสแกน (กดดูรูป)</th>
               {canEdit && <th className="px-4 py-3"></th>}
             </tr>
           </thead>
@@ -337,10 +335,8 @@ function BranchTable({
                       <span className="ml-1 text-xs font-bold text-amber-700">{row.lateMinutes} นาที</span>
                     ) : null}
                   </td>
-                  <td className="px-4 py-2 font-bold tabular-nums text-gray-700">{timeLabel(row.firstInAt)}</td>
-                  <td className="px-4 py-2 font-bold tabular-nums text-gray-700">{timeLabel(row.lastOutAt)}</td>
                   <td className="px-4 py-2">
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                       {row.punches.map((p) => (
                         <PunchChip
                           key={p.id}
@@ -399,20 +395,21 @@ function PunchChip({
     if (res.ok) await onChanged();
   }
 
+  // The photo is never rendered inline — only its badge — so a day with dozens
+  // of punches stays a quick "who came in when" scan instead of a wall of
+  // loading thumbnails. Clicking fetches and shows the actual photo.
   return (
     <span className="group relative inline-flex">
       <button
         type="button"
         onClick={() => punch.hasSelfie && onZoom({ url: selfieSrc, caption })}
         title={caption}
-        className="h-10 w-10 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200"
+        className={`flex h-7 items-center gap-1 rounded-full px-2 text-xs font-bold ${
+          punch.direction === "IN" ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"
+        } ${punch.hasSelfie ? "cursor-pointer hover:ring-1 hover:ring-gray-300" : "cursor-default"}`}
       >
-        {punch.hasSelfie ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={selfieSrc} alt={caption} className="h-full w-full object-cover" />
-        ) : (
-          <span className="text-[10px] font-bold text-gray-400">{punch.direction}</span>
-        )}
+        {punch.hasSelfie && <span aria-hidden>📷</span>}
+        {punch.direction === "IN" ? "เข้า" : "ออก"} {timeLabel(punch.at)}
       </button>
       {canEdit && (
         <button

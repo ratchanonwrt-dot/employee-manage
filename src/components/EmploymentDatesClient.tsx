@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 
-type Tab = "branch" | "factory";
+type Tab = "branch" | "factory" | "office";
 
 interface BranchEmployee {
   id: string;
@@ -15,7 +15,8 @@ interface BranchEmployee {
   resignDate: string | null;
 }
 
-interface FactoryEmployee {
+// FactoryEmployee and OfficeEmployee carry the exact same shape here.
+interface PositionedEmployee {
   id: string;
   name: string;
   position: string | null;
@@ -24,16 +25,40 @@ interface FactoryEmployee {
   resignDate: string | null;
 }
 
+type AnyEmployee = BranchEmployee | PositionedEmployee;
+
 const EMPLOYEE_TYPE_LABEL: Record<BranchEmployee["employeeType"], string> = {
   ROTATING: "หมุนสาขา",
   FIXED: "ประจำ",
   PART_TIME: "Part-time",
 };
 
-export default function EmploymentDatesClient({ canEditBranch, canEditFactory }: { canEditBranch: boolean; canEditFactory: boolean }) {
-  const [tab, setTab] = useState<Tab>(canEditBranch ? "branch" : "factory");
+const ENDPOINT: Record<Tab, string> = {
+  branch: "/api/staff",
+  factory: "/api/factory/employees",
+  office: "/api/office/employees",
+};
+
+// "YYYY-MM" slice of a "YYYY-MM-DD" date-input value — used to flag a hire/resign
+// date that falls in the current calendar month, i.e. the month payroll will
+// actually be pro-rated for this employee.
+function monthKey(dateStr: string) {
+  return dateStr.slice(0, 7);
+}
+
+export default function EmploymentDatesClient({
+  canEditBranch,
+  canEditFactory,
+  canEditOffice,
+}: {
+  canEditBranch: boolean;
+  canEditFactory: boolean;
+  canEditOffice: boolean;
+}) {
+  const [tab, setTab] = useState<Tab>(canEditBranch ? "branch" : canEditFactory ? "factory" : "office");
   const [branchEmployees, setBranchEmployees] = useState<BranchEmployee[]>([]);
-  const [factoryEmployees, setFactoryEmployees] = useState<FactoryEmployee[]>([]);
+  const [factoryEmployees, setFactoryEmployees] = useState<PositionedEmployee[]>([]);
+  const [officeEmployees, setOfficeEmployees] = useState<PositionedEmployee[]>([]);
   const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, { hireDate: string; resignDate: string }>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -48,8 +73,9 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
     if (res.ok) {
       setBranchEmployees(data.branchEmployees);
       setFactoryEmployees(data.factoryEmployees);
+      setOfficeEmployees(data.officeEmployees);
       const nextDrafts: Record<string, { hireDate: string; resignDate: string }> = {};
-      for (const e of [...data.branchEmployees, ...data.factoryEmployees]) {
+      for (const e of [...data.branchEmployees, ...data.factoryEmployees, ...data.officeEmployees]) {
         nextDrafts[e.id] = { hireDate: e.hireDate ?? "", resignDate: e.resignDate ?? "" };
       }
       setDrafts(nextDrafts);
@@ -70,7 +96,7 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
     setErrorId(null);
     setSavedId(null);
     const draft = drafts[id];
-    const res = await fetch(kind === "branch" ? `/api/staff/${id}` : `/api/factory/employees/${id}`, {
+    const res = await fetch(`${ENDPOINT[kind]}/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ hireDate: draft.hireDate || null, resignDate: draft.resignDate || null }),
@@ -90,15 +116,50 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
   const tabs: { key: Tab; label: string }[] = [
     ...(canEditBranch ? [{ key: "branch" as const, label: "พนักงานสาขา" }] : []),
     ...(canEditFactory ? [{ key: "factory" as const, label: "พนักงานโรงงาน" }] : []),
+    ...(canEditOffice ? [{ key: "office" as const, label: "พนักงานออฟฟิส" }] : []),
   ];
+
+  const currentMonthKey = monthKey(new Date().toISOString());
+  function isPartialMonth(id: string) {
+    const draft = drafts[id];
+    if (!draft) return false;
+    const isNew = Boolean(draft.hireDate && monthKey(draft.hireDate) === currentMonthKey);
+    const isLeaving = Boolean(draft.resignDate && monthKey(draft.resignDate) === currentMonthKey);
+    return isNew || isLeaving;
+  }
+
+  const byTab: Record<Tab, AnyEmployee[]> = { branch: branchEmployees, factory: factoryEmployees, office: officeEmployees };
+  // Partial-month people (joined/leaving this month) sort to the top — that's who
+  // actually needs a second look before closing payroll — while a stable sort keeps
+  // everyone else in their existing active-first/name order underneath.
+  const visibleEmployees = [...byTab[tab]].sort((a, b) => Number(isPartialMonth(b.id)) - Number(isPartialMonth(a.id)));
+  const newThisMonthCount = visibleEmployees.filter((e) => {
+    const d = drafts[e.id]?.hireDate;
+    return d && monthKey(d) === currentMonthKey;
+  }).length;
+  const leavingThisMonthCount = visibleEmployees.filter((e) => {
+    const d = drafts[e.id]?.resignDate;
+    return d && monthKey(d) === currentMonthKey;
+  }).length;
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เริ่มงาน/ลาออกไม่เต็มเดือน</h1>
       <p className="mb-4 text-sm text-gray-500">
         กรอกวันที่เริ่มงานหรือวันที่ลาออกสำหรับพนักงานที่ทำงานไม่เต็มเดือน — ระบบจะตัดวันที่นอกช่วงนี้ออกจากการนับวันทำงานตอนคำนวณเงินเดือนโดยอัตโนมัติ
-        เว้นว่างไว้ถ้าทำงานเต็มเดือนตามปกติ
+        เว้นว่างไว้ถ้าทำงานเต็มเดือนตามปกติ คนที่เข้าทีหลัง/ออกก่อนเดือนนี้จะถูกเรียงไว้ด้านบนให้อัตโนมัติ
       </p>
+
+      {!loading && (newThisMonthCount > 0 || leavingThisMonthCount > 0) && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {newThisMonthCount > 0 && (
+            <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700">🆕 เข้าใหม่เดือนนี้ {newThisMonthCount} คน</span>
+          )}
+          {leavingThisMonthCount > 0 && (
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">🚪 ลาออกเดือนนี้ {leavingThisMonthCount} คน</span>
+          )}
+        </div>
+      )}
 
       {tabs.length > 1 && (
         <div className="mb-4 flex gap-2 border-b border-gray-200">
@@ -133,10 +194,19 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
               </tr>
             </thead>
             <tbody>
-              {(tab === "branch" ? branchEmployees : factoryEmployees).map((e) => {
+              {visibleEmployees.map((e) => {
                 const draft = drafts[e.id] ?? { hireDate: "", resignDate: "" };
+                const isNewThisMonth = Boolean(draft.hireDate && monthKey(draft.hireDate) === currentMonthKey);
+                const isLeavingThisMonth = Boolean(draft.resignDate && monthKey(draft.resignDate) === currentMonthKey);
                 return (
-                  <tr key={e.id} className="border-t border-gray-100">
+                  <tr
+                    key={e.id}
+                    className={clsx(
+                      "border-t border-gray-100",
+                      isNewThisMonth && "bg-blue-50/60",
+                      isLeavingThisMonth && "bg-amber-50/60"
+                    )}
+                  >
                     <td className={clsx("px-4 py-2 font-bold", e.isActive ? "text-gray-800" : "text-gray-400")}>{e.name}</td>
                     <td className="px-4 py-2 text-gray-500">
                       {tab === "branch" ? (
@@ -145,7 +215,7 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
                           {(e as BranchEmployee).branchName ? ` — ${(e as BranchEmployee).branchName}` : ""}
                         </>
                       ) : (
-                        (e as FactoryEmployee).position ?? "-"
+                        (e as PositionedEmployee).position ?? "-"
                       )}
                     </td>
                     <td className="px-4 py-2">
@@ -156,20 +226,30 @@ export default function EmploymentDatesClient({ canEditBranch, canEditFactory }:
                       )}
                     </td>
                     <td className="px-4 py-2">
-                      <input
-                        type="date"
-                        value={draft.hireDate}
-                        onChange={(ev) => setDraft(e.id, "hireDate", ev.target.value)}
-                        className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={draft.hireDate}
+                          onChange={(ev) => setDraft(e.id, "hireDate", ev.target.value)}
+                          className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
+                        />
+                        {isNewThisMonth && (
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700">🆕 เข้าใหม่</span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-2">
-                      <input
-                        type="date"
-                        value={draft.resignDate}
-                        onChange={(ev) => setDraft(e.id, "resignDate", ev.target.value)}
-                        className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={draft.resignDate}
+                          onChange={(ev) => setDraft(e.id, "resignDate", ev.target.value)}
+                          className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
+                        />
+                        {isLeavingThisMonth && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">🚪 ลาออก</span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-2 text-right">
                       <button
