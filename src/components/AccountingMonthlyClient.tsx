@@ -1,76 +1,84 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import clsx from "clsx";
 
-type Category = "branch" | "factory" | "office";
-type Source = "computed" | "manual" | "none";
+type Category = "branch" | "factory" | "office" | "other";
+type Source = "computed" | "manual";
 
-interface MonthCell {
+interface Row {
+  category: Category;
+  employeeId: string;
+  name: string;
   pndOneAmount: number;
   socialSecurityBase: number;
   source: Source;
 }
 
-interface EmployeeRow {
-  category: Category;
+interface PickerEmployee {
+  category: Exclude<Category, "other">;
   employeeId: string;
   name: string;
   isActive: boolean;
-  months: Record<number, MonthCell>;
 }
 
-const CATEGORY_LABEL: Record<Category, string> = { branch: "สาขา", factory: "โรงงาน", office: "ออฟฟิส" };
-const MONTH_LABEL = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const CATEGORY_LABEL: Record<Category, string> = { branch: "สาขา", factory: "โรงงาน", office: "ออฟฟิส", other: "อื่นๆ (พนักงานเก่า)" };
 
-function currentYear() {
-  return new Date().getFullYear();
+function currentYearMonth() {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
 }
 
 function fmt(n: number) {
-  return n === 0 ? "-" : n.toLocaleString();
-}
-
-function cellKey(row: EmployeeRow, month: number) {
-  return `${row.category}:${row.employeeId}:${month}`;
+  return n.toLocaleString();
 }
 
 export default function AccountingMonthlyClient() {
-  const [year, setYear] = useState(currentYear());
-  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
+  const [{ year, month }, setYearMonth] = useState(currentYearMonth());
+  const [rows, setRows] = useState<Row[]>([]);
+  const [pickerEmployees, setPickerEmployees] = useState<PickerEmployee[]>([]);
   const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, { pndOneAmount: string; socialSecurityBase: string }>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [adding, setAdding] = useState(false);
+  const [pickMode, setPickMode] = useState<"existing" | "freeform">("existing");
+  const [pickValue, setPickValue] = useState("");
+  const [freeformName, setFreeformName] = useState("");
+
+  const rowKey = (category: string, employeeId: string) => `${category}:${employeeId}`;
+
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/reports/accounting-monthly?year=${year}`);
+    const res = await fetch(`/api/reports/accounting-monthly?year=${year}&month=${month}`);
     const data = await res.json();
     if (res.ok) {
-      setEmployees(data.employees);
+      setRows(data.rows);
+      setPickerEmployees(data.pickerEmployees);
       const nextDrafts: Record<string, { pndOneAmount: string; socialSecurityBase: string }> = {};
-      for (const row of data.employees as EmployeeRow[]) {
-        for (let month = 1; month <= 12; month++) {
-          const c = row.months[month];
-          nextDrafts[cellKey(row, month)] = {
-            pndOneAmount: c.pndOneAmount ? String(c.pndOneAmount) : "",
-            socialSecurityBase: c.socialSecurityBase ? String(c.socialSecurityBase) : "",
-          };
-        }
+      for (const r of data.rows as Row[]) {
+        nextDrafts[rowKey(r.category, r.employeeId)] = {
+          pndOneAmount: r.pndOneAmount ? String(r.pndOneAmount) : "",
+          socialSecurityBase: r.socialSecurityBase ? String(r.socialSecurityBase) : "",
+        };
       }
       setDrafts(nextDrafts);
     }
     setLoading(false);
-  }, [year]);
+  }, [year, month]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function save(row: EmployeeRow, month: number) {
-    const key = cellKey(row, month);
+  function onMonthInputChange(value: string) {
+    const [y, m] = value.split("-").map(Number);
+    if (y && m) setYearMonth({ year: y, month: m });
+  }
+
+  async function save(row: { category: Category; employeeId: string; name: string }) {
+    const key = rowKey(row.category, row.employeeId);
     const draft = drafts[key];
     setSavingKey(key);
     setErrorKey(null);
@@ -80,10 +88,11 @@ export default function AccountingMonthlyClient() {
       body: JSON.stringify({
         employeeCategory: row.category,
         employeeId: row.employeeId,
+        employeeName: row.name,
         year,
         month,
-        pndOneAmount: Number(draft.pndOneAmount) || 0,
-        socialSecurityBase: Number(draft.socialSecurityBase) || 0,
+        pndOneAmount: Number(draft?.pndOneAmount) || 0,
+        socialSecurityBase: Number(draft?.socialSecurityBase) || 0,
       }),
     });
     setSavingKey(null);
@@ -96,120 +105,184 @@ export default function AccountingMonthlyClient() {
     await load();
   }
 
-  const totals = (row: EmployeeRow) => {
-    let pndOne = 0;
-    let ss = 0;
-    for (let month = 1; month <= 12; month++) {
-      pndOne += row.months[month]?.pndOneAmount ?? 0;
-      ss += row.months[month]?.socialSecurityBase ?? 0;
+  async function removeRow(row: Row) {
+    if (!confirm(`ลบ ${row.name} ออกจากเดือนนี้?`)) return;
+    await fetch("/api/reports/accounting-monthly", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employeeCategory: row.category, employeeId: row.employeeId, year, month }),
+    });
+    await load();
+  }
+
+  function confirmAdd() {
+    if (pickMode === "existing") {
+      const picked = pickerEmployees.find((p) => rowKey(p.category, p.employeeId) === pickValue);
+      if (!picked) return;
+      const key = rowKey(picked.category, picked.employeeId);
+      setRows((prev) => [...prev, { category: picked.category, employeeId: picked.employeeId, name: picked.name, pndOneAmount: 0, socialSecurityBase: 0, source: "manual" }]);
+      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", socialSecurityBase: "" } }));
+      setPickerEmployees((prev) => prev.filter((p) => rowKey(p.category, p.employeeId) !== pickValue));
+    } else {
+      if (!freeformName.trim()) return;
+      const employeeId = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const key = rowKey("other", employeeId);
+      setRows((prev) => [...prev, { category: "other", employeeId, name: freeformName.trim(), pndOneAmount: 0, socialSecurityBase: 0, source: "manual" }]);
+      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", socialSecurityBase: "" } }));
     }
-    return { pndOne, ss };
-  };
+    setAdding(false);
+    setPickValue("");
+    setFreeformName("");
+  }
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">รายงานภงด.1 + ประกันสังคมรายเดือน</h1>
       <p className="mb-4 text-sm text-gray-500">
         ภงด.1 = รายได้ทุกตัวรวมกัน (ไม่รวมเงินเบิก) — ประกันสังคม = ฐานเงินเดือนล้วนๆ (ไม่รวม OT/รายได้อื่นๆ/เงินเบิก) เดือนที่ปิดรอบเงินเดือนแล้วจะคำนวณให้อัตโนมัติ
-        (พื้นหลังเทา แก้ไขเองไม่ได้) เดือนที่ยังไม่มีข้อมูล — เช่นเดือนย้อนหลังก่อนใช้ระบบนี้ — กรอกเองได้เลย ตัวเลขจะรวมเป็นยอดทั้งปีให้อัตโนมัติ
+        (พื้นหลังเทา แก้ไขเองไม่ได้) เดือนอื่นกด &quot;เพิ่มพนักงาน&quot; เพื่อกรอกเอง — เลือกจากรายชื่อในระบบ หรือพิมพ์ชื่อเองถ้าเป็นพนักงานเก่าที่ไม่มีในระบบแล้ว
       </p>
 
-      <div className="mb-4 flex items-center gap-3">
-        <label className="text-sm font-bold text-gray-700">ปี (พ.ศ. หรือ ค.ศ.)</label>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="text-sm font-bold text-gray-700">เดือน</label>
         <input
-          type="number"
-          value={year}
-          onChange={(e) => setYear(Number(e.target.value))}
-          className="w-28 rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800"
+          type="month"
+          value={`${year}-${String(month).padStart(2, "0")}`}
+          onChange={(e) => onMonthInputChange(e.target.value)}
+          className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800"
         />
+        <button
+          type="button"
+          onClick={() => setAdding((v) => !v)}
+          className="ml-auto rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700"
+        >
+          {adding ? "ยกเลิก" : "➕ เพิ่มพนักงาน"}
+        </button>
       </div>
+
+      {adding && (
+        <div className="mb-4 rounded-2xl border-2 border-brand-200 bg-brand-50 p-4">
+          <div className="mb-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPickMode("existing")}
+              className={`rounded-full px-3 py-1 text-xs font-bold ${pickMode === "existing" ? "bg-brand-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200"}`}
+            >
+              เลือกจากพนักงานในระบบ
+            </button>
+            <button
+              type="button"
+              onClick={() => setPickMode("freeform")}
+              className={`rounded-full px-3 py-1 text-xs font-bold ${pickMode === "freeform" ? "bg-brand-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200"}`}
+            >
+              พิมพ์ชื่อเอง (พนักงานเก่าที่ไม่มีในระบบ)
+            </button>
+          </div>
+          {pickMode === "existing" ? (
+            <select value={pickValue} onChange={(e) => setPickValue(e.target.value)} className="w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm">
+              <option value="">— เลือกพนักงาน —</option>
+              {(["branch", "factory", "office"] as const).map((cat) => {
+                const opts = pickerEmployees.filter((p) => p.category === cat);
+                if (opts.length === 0) return null;
+                return (
+                  <optgroup key={cat} label={CATEGORY_LABEL[cat]}>
+                    {opts.map((p) => (
+                      <option key={rowKey(p.category, p.employeeId)} value={rowKey(p.category, p.employeeId)}>
+                        {p.name}
+                        {!p.isActive ? " (ลาออกแล้ว)" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+          ) : (
+            <input
+              placeholder="ชื่อ-นามสกุล"
+              value={freeformName}
+              onChange={(e) => setFreeformName(e.target.value)}
+              className="w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            />
+          )}
+          <button type="button" onClick={confirmAdd} className="mt-3 rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+            เพิ่มเข้าตาราง
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-gray-400">กำลังโหลด...</p>
+      ) : rows.length === 0 ? (
+        <p className="rounded-2xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500">
+          ยังไม่มีข้อมูลเดือนนี้ — กด &quot;➕ เพิ่มพนักงาน&quot; ด้านบนเพื่อเริ่มกรอก
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
-          <table className="w-full text-xs">
-            <thead className="bg-gray-50 text-left font-bold uppercase tracking-wide text-gray-500">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
               <tr>
-                <th className="sticky left-0 z-10 bg-gray-50 px-3 py-3">หมวด</th>
-                <th className="sticky left-14 z-10 bg-gray-50 px-3 py-3">ชื่อ</th>
-                {MONTH_LABEL.map((m) => (
-                  <th key={m} className="px-2 py-3 text-center">
-                    {m}
-                  </th>
-                ))}
-                <th className="px-3 py-3 text-center">รวมทั้งปี</th>
+                <th className="px-4 py-3">ชื่อ</th>
+                <th className="px-3 py-3">หมวด</th>
+                <th className="px-3 py-3 text-right">ภงด.1</th>
+                <th className="px-3 py-3 text-right">ประกันสังคม</th>
+                <th className="px-3 py-3"></th>
               </tr>
             </thead>
             <tbody>
-              {employees.map((row) => {
-                const t = totals(row);
+              {rows.map((row) => {
+                const key = rowKey(row.category, row.employeeId);
+                const draft = drafts[key] ?? { pndOneAmount: "", socialSecurityBase: "" };
                 return (
-                  <tr key={`${row.category}:${row.employeeId}`} className={clsx("border-t border-gray-100", !row.isActive && "opacity-50")}>
-                    <td className="sticky left-0 z-10 bg-white px-3 py-2">
-                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-600">{CATEGORY_LABEL[row.category]}</span>
-                    </td>
-                    <td className="sticky left-14 z-10 bg-white px-3 py-2 font-bold text-gray-800">{row.name}</td>
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => {
-                      const cell = row.months[month];
-                      const key = cellKey(row, month);
-                      const draft = drafts[key] ?? { pndOneAmount: "", socialSecurityBase: "" };
-                      if (cell.source === "computed") {
-                        return (
-                          <td key={month} className="whitespace-nowrap bg-gray-50 px-2 py-2 text-center text-gray-500" title="คำนวณจากปิดรอบเงินเดือนจริง แก้ไขเองไม่ได้">
-                            <p>ภงด.1 {fmt(cell.pndOneAmount)}</p>
-                            <p>ปกส. {fmt(cell.socialSecurityBase)}</p>
-                          </td>
-                        );
-                      }
-                      return (
-                        <td key={month} className="px-1 py-1 align-top">
-                          <div className="flex flex-col gap-0.5">
-                            <input
-                              type="number"
-                              min={0}
-                              placeholder="ภงด.1"
-                              value={draft.pndOneAmount}
-                              onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], pndOneAmount: e.target.value } }))}
-                              onBlur={() => save(row, month)}
-                              className="w-20 rounded border border-gray-300 px-1 py-0.5 text-xs"
-                            />
-                            <input
-                              type="number"
-                              min={0}
-                              placeholder="ปกส."
-                              value={draft.socialSecurityBase}
-                              onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], socialSecurityBase: e.target.value } }))}
-                              onBlur={() => save(row, month)}
-                              className="w-20 rounded border border-gray-300 px-1 py-0.5 text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => save(row, month)}
-                              disabled={savingKey === key}
-                              className="rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-50"
-                            >
-                              {savingKey === key ? "..." : "บันทึก"}
-                            </button>
-                            {errorKey === key && <span className="text-[10px] font-bold text-red-600">{errorMsg}</span>}
-                          </div>
+                  <tr key={key} className="border-t border-gray-100">
+                    <td className="px-4 py-2 font-bold text-gray-800">{row.name}</td>
+                    <td className="px-3 py-2 text-gray-500">{CATEGORY_LABEL[row.category]}</td>
+                    {row.source === "computed" ? (
+                      <>
+                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500" title="คำนวณจากปิดรอบเงินเดือนจริง แก้ไขเองไม่ได้">
+                          {fmt(row.pndOneAmount)}
                         </td>
-                      );
-                    })}
-                    <td className="whitespace-nowrap bg-brand-50 px-3 py-2 text-center font-bold text-brand-700">
-                      <p>ภงด.1 {fmt(t.pndOne)}</p>
-                      <p>ปกส. {fmt(t.ss)}</p>
-                    </td>
+                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500">{fmt(row.socialSecurityBase)}</td>
+                        <td className="bg-gray-50 px-3 py-2"></td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={draft.pndOneAmount}
+                            onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], pndOneAmount: e.target.value } }))}
+                            className="w-28 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={draft.socialSecurityBase}
+                            onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], socialSecurityBase: e.target.value } }))}
+                            className="w-28 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                          />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => save(row)}
+                            disabled={savingKey === key}
+                            className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {savingKey === key ? "..." : "บันทึก"}
+                          </button>
+                          <button type="button" onClick={() => removeRow(row)} className="ml-1 rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-600">
+                            ลบ
+                          </button>
+                          {errorKey === key && <p className="mt-1 text-xs font-bold text-red-600">{errorMsg}</p>}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 );
               })}
-              {employees.length === 0 && (
-                <tr>
-                  <td colSpan={15} className="px-4 py-6 text-center text-gray-400">
-                    ไม่มีข้อมูลพนักงาน
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>

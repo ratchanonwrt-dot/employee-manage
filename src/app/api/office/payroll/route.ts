@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
         leaveDays: l.leaveCount,
         basePay: Number(l.basePay),
         otPay: Number(l.otPay),
+        withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),
       })),
     });
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
   const [employees, adjustmentRows] = await Promise.all([
     prisma.officeEmployee.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, position: true, salary: true, hireDate: true, resignDate: true },
+      select: { id: true, name: true, position: true, salary: true, hireDate: true, resignDate: true, isFreelance: true },
       orderBy: { name: "asc" },
     }),
     prisma.officePayrollAdjustment.findMany({ where: { date: { gte: first, lte: last } } }),
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
       salary: e.salary != null ? Number(e.salary) : 0,
       hireDate: e.hireDate,
       resignDate: e.resignDate,
+      isFreelance: e.isFreelance,
     })),
     adjustments,
   });

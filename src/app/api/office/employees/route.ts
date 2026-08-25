@@ -12,6 +12,7 @@ const schema = z.object({
   address: z.string().optional(),
   position: z.string().optional(), // free text, not an enum
   salary: z.number().min(0).nullable().optional(),
+  isFreelance: z.boolean().optional(),
   bankName: z.string().optional(),
   bankAccountNumber: z.string().optional(),
   bankAccountName: z.string().optional(),
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
         address: parsed.data.address,
         position: parsed.data.position,
         salary: parsed.data.salary ?? undefined,
+        isFreelance: parsed.data.isFreelance ?? false,
         bankName: parsed.data.bankName,
         bankAccountNumber: parsed.data.bankAccountNumber,
         bankAccountName: parsed.data.bankAccountName,

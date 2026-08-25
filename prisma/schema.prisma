@@ -749,6 +749,9 @@ model OfficeEmployee {
   hireDate   DateTime?
   resignDate DateTime?
   notes      String?
+  // Freelance office worker — paid the same monthly cycle as everyone else, but
+  // subject to 3% withholding tax (ภงด.3), unlike a formal office employee.
+  isFreelance Boolean @default(false)
 
   bankName          String?
   bankAccountNumber String?
@@ -846,6 +849,7 @@ model OfficePayrollRunLine {
   otPay            Decimal @db.Decimal(10, 2)
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts
   basePay          Decimal @db.Decimal(10, 2)
+  withholdingTax   Decimal @default(0) @db.Decimal(10, 2) // 3% of (basePay + otPay), freelance only
   totalPay         Decimal @db.Decimal(10, 2)
 
   @@unique([payrollRunId, employeeId])
@@ -1019,8 +1023,14 @@ model FactoryPunch {
 // always prefers that computed figure over any row here — this table only fills gaps.
 model AccountingMonthlyEntry {
   id                 String   @id @default(cuid())
-  employeeCategory   String
+  employeeCategory   String // "branch" | "factory" | "office" | "other" ("other" = a former
+  // employee who no longer exists in any employee table at all — a client-generated id
+  // with no real record behind it, name-only.
   employeeId         String
+  // Snapshotted at entry time — for "other" there is no employee record to join
+  // against for a name at all, and even for a real employee this avoids a join
+  // breaking if that record is later deleted outright (unlike the usual soft-delete).
+  employeeName       String
   year               Int
   month              Int // 1-12
   // ภงด.1: sum of every income type that period (base/OT/holiday/transport/other

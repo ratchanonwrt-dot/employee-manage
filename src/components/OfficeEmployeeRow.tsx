@@ -12,6 +12,7 @@ interface OfficeEmployee {
   address: string | null;
   position: string | null;
   salary: number | null;
+  isFreelance: boolean;
   bankName: string | null;
   bankAccountNumber: string | null;
   bankAccountName: string | null;
@@ -34,6 +35,7 @@ const changeFieldLabel: Record<string, string> = {
   address: "ที่อยู่",
   position: "ตำแหน่งงาน",
   salary: "เงินเดือน",
+  isFreelance: "สถานะ Freelance",
   bankName: "ธนาคาร",
   bankAccountNumber: "เลขบัญชี",
   bankAccountName: "ชื่อบัญชี",
@@ -58,6 +60,7 @@ const FIELD_PERMISSION: Record<string, string> = {
   address: "office.employee.edit.idAndAddress",
   position: "office.employee.edit.position",
   salary: "office.employee.edit.salary",
+  isFreelance: "office.employee.edit.freelance",
   notes: "office.employee.edit.notes",
   isActive: "office.employee.edit.status",
   bankName: "office.employee.edit.bankAccount",
@@ -87,6 +90,7 @@ export default function OfficeEmployeeRow({
   const [address, setAddress] = useState(employee.address ?? "");
   const [position, setPosition] = useState(employee.position ?? "");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
+  const [isFreelance, setIsFreelance] = useState(employee.isFreelance);
   const [bankName, setBankName] = useState(employee.bankName ?? "");
   const [bankAccountNumber, setBankAccountNumber] = useState(employee.bankAccountNumber ?? "");
   const [bankAccountName, setBankAccountName] = useState(employee.bankAccountName ?? "");
@@ -115,6 +119,7 @@ export default function OfficeEmployeeRow({
     if (canEdit("address")) body.address = address || null;
     if (canEdit("position")) body.position = position || null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    if (canEdit("isFreelance")) body.isFreelance = isFreelance;
     if (canEdit("bankName")) body.bankName = bankName || null;
     if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
     if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
@@ -174,7 +179,12 @@ export default function OfficeEmployeeRow({
     <>
       <tr className="border-t border-gray-100">
         <td className="px-4 py-2 font-bold text-gray-800">{employee.name}</td>
-        <td className="px-4 py-2 text-gray-500">{employee.position ?? "-"}</td>
+        <td className="px-4 py-2 text-gray-500">
+          {employee.position ?? "-"}
+          {employee.isFreelance && (
+            <span className="ml-2 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-700">Freelance</span>
+          )}
+        </td>
         <td className="px-4 py-2 text-gray-500">{employee.salary != null ? `${Number(employee.salary).toLocaleString()}/ด.` : "-"}</td>
         <td className="whitespace-nowrap px-4 py-2">
           {showResigned ? (
@@ -261,6 +271,12 @@ export default function OfficeEmployeeRow({
                   onChange={(e) => setSalary(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {canEdit("isFreelance") && (
+                <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={isFreelance} onChange={(e) => setIsFreelance(e.target.checked)} />
+                  Freelance (หัก ณ ที่จ่าย 3%)
+                </label>
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

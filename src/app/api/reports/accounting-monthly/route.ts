@@ -4,9 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import type { PayrollPeriodType } from "@prisma/client";
 
-type Category = "branch" | "factory" | "office";
+type Category = "branch" | "factory" | "office" | "other";
 
-const CATEGORY_BY_PERIOD_TYPE: Record<PayrollPeriodType, Category> = {
+const CATEGORY_BY_PERIOD_TYPE: Record<PayrollPeriodType, Exclude<Category, "other">> = {
   BRANCH_PERIOD_1: "branch",
   BRANCH_PERIOD_2: "branch",
   PART_TIME_WEEKLY: "branch",
@@ -18,9 +18,10 @@ const CATEGORY_BY_PERIOD_TYPE: Record<PayrollPeriodType, Category> = {
 interface MonthFigures {
   pndOneAmount: number;
   socialSecurityBase: number;
+  name: string;
 }
 
-function monthKeyOf(category: Category, employeeId: string, month: number) {
+function entryKeyOf(category: Category, employeeId: string, month: number) {
   return `${category}:${employeeId}:${month}`;
 }
 
@@ -28,9 +29,9 @@ function monthKeyOf(category: Category, employeeId: string, month: number) {
  * (including the "เงินเบิก"/advance figure bundled into adjustmentDeduction), so
  * there's nothing to exclude: only income fields are ever summed here. Social
  * security's base is just basePay, uniformly across categories. */
-function addRun(map: Map<string, MonthFigures>, category: Category, employeeId: string, month: number, pndOne: number, basePay: number) {
-  const key = monthKeyOf(category, employeeId, month);
-  const cur = map.get(key) ?? { pndOneAmount: 0, socialSecurityBase: 0 };
+function addRun(map: Map<string, MonthFigures>, category: Category, employeeId: string, month: number, name: string, pndOne: number, basePay: number) {
+  const key = entryKeyOf(category, employeeId, month);
+  const cur = map.get(key) ?? { pndOneAmount: 0, socialSecurityBase: 0, name };
   cur.pndOneAmount += pndOne;
   cur.socialSecurityBase += basePay;
   map.set(key, cur);
@@ -53,19 +54,19 @@ async function computeYear(year: number) {
       for (const l of run.lines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportTotal) + Number(l.otherIncomeAmount);
-        addRun(computed, category, l.employeeId, month, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
       }
     } else if (category === "factory") {
       for (const l of run.factoryLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay);
-        addRun(computed, category, l.employeeId, month, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
       }
     } else {
       for (const l of run.officeLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay);
-        addRun(computed, category, l.employeeId, month, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
       }
     }
   }
@@ -73,78 +74,71 @@ async function computeYear(year: number) {
   return computed;
 }
 
-export async function GET(req: NextRequest) {
-  const staff = await requirePermission("report.accountingMonthly.view");
-  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
-
-  const yearParam = req.nextUrl.searchParams.get("year");
-  const year = yearParam ? Number(yearParam) : new Date().getUTCFullYear();
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "year ไม่ถูกต้อง" }, { status: 400 });
-
-  const [computed, manualEntries, branchEmployees, factoryEmployees, officeEmployees] = await Promise.all([
-    computeYear(year),
-    prisma.accountingMonthlyEntry.findMany({ where: { year } }),
+async function loadAllEmployees() {
+  const [branch, factory, office] = await Promise.all([
     prisma.employee.findMany({ select: { id: true, name: true, isActive: true } }),
     prisma.factoryEmployee.findMany({ select: { id: true, name: true, isActive: true } }),
     prisma.officeEmployee.findMany({ select: { id: true, name: true, isActive: true } }),
   ]);
+  return [
+    ...branch.map((e) => ({ category: "branch" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
+    ...factory.map((e) => ({ category: "factory" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
+    ...office.map((e) => ({ category: "office" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
+  ];
+}
 
-  const manual = new Map<string, MonthFigures>();
+export async function GET(req: NextRequest) {
+  const staff = await requirePermission("report.accountingMonthly.view");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const year = Number(req.nextUrl.searchParams.get("year")) || new Date().getUTCFullYear();
+  const month = Number(req.nextUrl.searchParams.get("month")) || new Date().getUTCMonth() + 1;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "year ไม่ถูกต้อง" }, { status: 400 });
+  if (!Number.isInteger(month) || month < 1 || month > 12) return NextResponse.json({ error: "month ไม่ถูกต้อง" }, { status: 400 });
+
+  const [computed, manualEntries, allEmployees] = await Promise.all([
+    computeYear(year),
+    prisma.accountingMonthlyEntry.findMany({ where: { year, month } }),
+    loadAllEmployees(),
+  ]);
+
+  // Nothing auto-populates — a row only appears here once it actually has data
+  // (computed from a real closed payroll run, or manually added), so a long list
+  // of currently-active people who simply have no catch-up needed this month
+  // never clutters a historical month. Use "เพิ่มพนักงาน" to add anyone else.
+  const rows: { category: Category; employeeId: string; name: string; pndOneAmount: number; socialSecurityBase: number; source: "computed" | "manual" }[] = [];
+  const seen = new Set<string>();
+  for (const [key, v] of computed) {
+    const [category, employeeId, m] = key.split(":");
+    if (Number(m) !== month) continue;
+    rows.push({ category: category as Category, employeeId, name: v.name, pndOneAmount: v.pndOneAmount, socialSecurityBase: v.socialSecurityBase, source: "computed" });
+    seen.add(`${category}:${employeeId}`);
+  }
   for (const m of manualEntries) {
-    manual.set(monthKeyOf(m.employeeCategory as Category, m.employeeId, m.month), {
+    const key = `${m.employeeCategory}:${m.employeeId}`;
+    if (seen.has(key)) continue; // computed always wins if somehow both exist
+    rows.push({
+      category: m.employeeCategory as Category,
+      employeeId: m.employeeId,
+      name: m.employeeName,
       pndOneAmount: Number(m.pndOneAmount),
       socialSecurityBase: Number(m.socialSecurityBase),
+      source: "manual",
     });
+    seen.add(key);
   }
+  rows.sort((a, b) => a.name.localeCompare(b.name, "th"));
 
-  // Roster = active employees (so a new hire can be pre-populated for catch-up
-  // entry before any payroll run or manual row exists) union anyone who already
-  // has computed or manually-entered data this year (so a resigned employee's
-  // earlier months still show up).
-  const rosterIds = new Map<Category, Map<string, { name: string; isActive: boolean }>>([
-    ["branch", new Map()],
-    ["factory", new Map()],
-    ["office", new Map()],
-  ]);
-  for (const e of branchEmployees) if (e.isActive) rosterIds.get("branch")!.set(e.id, { name: e.name, isActive: e.isActive });
-  for (const e of factoryEmployees) if (e.isActive) rosterIds.get("factory")!.set(e.id, { name: e.name, isActive: e.isActive });
-  for (const e of officeEmployees) if (e.isActive) rosterIds.get("office")!.set(e.id, { name: e.name, isActive: e.isActive });
-  const nameById = {
-    branch: new Map(branchEmployees.map((e) => [e.id, e])),
-    factory: new Map(factoryEmployees.map((e) => [e.id, e])),
-    office: new Map(officeEmployees.map((e) => [e.id, e])),
-  };
-  for (const key of [...computed.keys(), ...manual.keys()]) {
-    const [category, employeeId] = key.split(":") as [Category, string];
-    if (!rosterIds.get(category)!.has(employeeId)) {
-      const e = nameById[category].get(employeeId);
-      if (e) rosterIds.get(category)!.set(employeeId, { name: e.name, isActive: e.isActive });
-    }
-  }
+  // Only offer people not already shown this month in the "add employee" picker.
+  const pickerEmployees = allEmployees.filter((e) => !seen.has(`${e.category}:${e.employeeId}`));
 
-  const employees = (["branch", "factory", "office"] as const).flatMap((category) =>
-    Array.from(rosterIds.get(category)!.entries()).map(([employeeId, { name, isActive }]) => {
-      const months: Record<number, MonthFigures & { source: "computed" | "manual" | "none" }> = {};
-      for (let month = 1; month <= 12; month++) {
-        const key = monthKeyOf(category, employeeId, month);
-        const c = computed.get(key);
-        const m = manual.get(key);
-        if (c) months[month] = { ...c, source: "computed" };
-        else if (m) months[month] = { ...m, source: "manual" };
-        else months[month] = { pndOneAmount: 0, socialSecurityBase: 0, source: "none" };
-      }
-      return { category, employeeId, name, isActive, months };
-    })
-  );
-  const CATEGORY_ORDER: Record<Category, number> = { branch: 0, factory: 1, office: 2 };
-  employees.sort((a, b) => CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category] || a.name.localeCompare(b.name, "th"));
-
-  return NextResponse.json({ year, employees });
+  return NextResponse.json({ year, month, rows, pickerEmployees });
 }
 
 const postSchema = z.object({
-  employeeCategory: z.enum(["branch", "factory", "office"]),
-  employeeId: z.string(),
+  employeeCategory: z.enum(["branch", "factory", "office", "other"]),
+  employeeId: z.string().min(1),
+  employeeName: z.string().min(1),
   year: z.number().int(),
   month: z.number().int().min(1).max(12),
   pndOneAmount: z.number().min(0),
@@ -163,9 +157,11 @@ export async function POST(req: NextRequest) {
   // A month this employee already has real closed-payroll data for is never
   // manually editable — the computed figure always wins in the report, so a
   // manual row here would just be silently ignored (or worse, misread as real).
-  const computed = await computeYear(year);
-  if (computed.has(monthKeyOf(employeeCategory, employeeId, month))) {
-    return NextResponse.json({ error: "เดือนนี้มีข้อมูลจากการปิดรอบเงินเดือนจริงแล้ว ไม่สามารถกรอกเองได้" }, { status: 409 });
+  if (employeeCategory !== "other") {
+    const computed = await computeYear(year);
+    if (computed.has(entryKeyOf(employeeCategory, employeeId, month))) {
+      return NextResponse.json({ error: "เดือนนี้มีข้อมูลจากการปิดรอบเงินเดือนจริงแล้ว ไม่สามารถกรอกเองได้" }, { status: 409 });
+    }
   }
 
   const entry = await prisma.accountingMonthlyEntry.upsert({
@@ -173,6 +169,7 @@ export async function POST(req: NextRequest) {
     create: {
       employeeCategory,
       employeeId,
+      employeeName: parsed.data.employeeName,
       year,
       month,
       pndOneAmount: parsed.data.pndOneAmount,
@@ -180,6 +177,7 @@ export async function POST(req: NextRequest) {
       enteredByUserId: staff.accountId,
     },
     update: {
+      employeeName: parsed.data.employeeName,
       pndOneAmount: parsed.data.pndOneAmount,
       socialSecurityBase: parsed.data.socialSecurityBase,
       enteredByUserId: staff.accountId,
@@ -187,4 +185,26 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json({ ok: true, entry });
+}
+
+const deleteSchema = z.object({
+  employeeCategory: z.enum(["branch", "factory", "office", "other"]),
+  employeeId: z.string().min(1),
+  year: z.number().int(),
+  month: z.number().int().min(1).max(12),
+});
+
+export async function DELETE(req: NextRequest) {
+  const staff = await requirePermission("report.accountingMonthly.view");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const body = await req.json().catch(() => null);
+  const parsed = deleteSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+
+  await prisma.accountingMonthlyEntry
+    .delete({ where: { employeeCategory_employeeId_year_month: parsed.data } })
+    .catch(() => null); // already gone — fine, DELETE is idempotent
+
+  return NextResponse.json({ ok: true });
 }

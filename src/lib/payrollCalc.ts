@@ -309,7 +309,9 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       // the normal FIXED/ROTATING model. Rate is manually typed, never derived.
       basePay = (s.dailyRateAmount ?? 0) * rangeWorkDays;
     } else {
-      basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
+      // Never pay out more than one full month even when the range spans a
+      // 31-day month — the month is always treated as 30 days, never 31/30.
+      basePay = salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
     }
     // OT/holiday/transport/other-income/absence/leave/late are all
     // manager-recorded adjustments (see the dedicated "OT/ขาด/ลา/เบิก" page) —
@@ -573,7 +575,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     }
 
     const salary = e.salary;
-    const basePay = salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
+    const basePay = salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -641,6 +643,7 @@ export interface OfficePayrollRow {
   leaveDays: number;
   basePay: number;
   otPay: number;
+  withholdingTax: number;
   totalPay: number;
 }
 
@@ -651,6 +654,9 @@ export interface OfficeEmployeeInput {
   salary: number;
   hireDate: Date | null;
   resignDate: Date | null;
+  // Freelance office worker — same monthly pay cycle as everyone else, but
+  // subject to the 3% withholding tax a formal employee isn't (ภงด.3 vs ภงด.1).
+  isFreelance: boolean;
 }
 
 export interface ComputeOfficePayrollParams {
@@ -659,9 +665,9 @@ export interface ComputeOfficePayrollParams {
   adjustments: AdjustmentMap;
 }
 
-/** OFFICE has no period split, no shift schedule, and no deductions of any
- * kind — basePay is calendar-day proration over a flat 30-day month, otPay is
- * the manual OT ledger sum, totalPay is always basePay + otPay. */
+/** OFFICE has no period split and no shift schedule — basePay is calendar-day
+ * proration over a flat 30-day month, otPay is the manual OT ledger sum. The
+ * only deduction is 3% withholding tax, and only for freelance workers. */
 export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): OfficePayrollRow[] {
   const { monthDates, employees, adjustments } = params;
   return employees.map((e) => {
@@ -671,11 +677,14 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       paidCalendarDays++;
     }
 
-    const basePay = e.salary * (paidCalendarDays / STANDARD_MONTH_DAYS);
+    // Never pay out more than one full month — a 31-day month is treated as
+    // 30 days, not 31/30, so paidCalendarDays never pushes basePay past salary.
+    const basePay = e.salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
     const adj = adjustments.get(e.id);
     const otPay = adj?.otAmount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
-    const totalPay = basePay + otPay;
+    const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
+    const totalPay = basePay + otPay - withholdingTax;
 
     return {
       id: e.id,
@@ -686,6 +695,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       leaveDays,
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),
+      withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),
     };
   });

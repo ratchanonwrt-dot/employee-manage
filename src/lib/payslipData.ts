@@ -61,18 +61,15 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       const utilityDeduction = Number(l.utilityDeduction);
       const ss = Number(l.socialSecurityDeduction);
       const wht = Number(l.withholdingTax);
-      // Every applicable line always prints, even at 0 — a formal slip should show the
-      // full breakdown structure (OT, deductions, etc.) instead of silently omitting
-      // whichever categories happened to be zero this period.
-      items.push({ label: "เงินเดือน/ค่าแรงพื้นฐาน", amount: basePay, sign: "+" });
-      items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
-      items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
-      items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
-      items.push({ label: "เงินได้อื่นๆ", amount: otherIncome, sign: "+" });
-      items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
-      items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
-      items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
-      items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
+      if (basePay !== 0) items.push({ label: "เงินเดือน/ค่าแรงพื้นฐาน", amount: basePay, sign: "+" });
+      if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+      if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
+      if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
+      if (otherIncome !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncome, sign: "+" });
+      if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
+      if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
+      if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
+      if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
       return {
         employeeId: l.employeeId,
         employeeName: l.employeeName,
@@ -96,13 +93,13 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       const utilityDeduction = Number(l.utilityDeduction);
       const ss = Number(l.socialSecurityDeduction);
       const wht = Number(l.withholdingTax);
-      items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
-      items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
-      items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
-      items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
-      items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
-      items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
-      items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
+      if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
+      if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+      if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
+      if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
+      if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
+      if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
+      if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
       return {
         employeeId: l.employeeId,
         employeeName: l.employeeName,
@@ -116,13 +113,15 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     });
   }
 
-  // OFFICE_MONTHLY — no deductions of any kind
+  // OFFICE_MONTHLY — the only deduction is 3% withholding tax, freelance only
   return run.officeLines.map((l) => {
     const items: LineItem[] = [];
     const basePay = Number(l.basePay);
     const otPay = Number(l.otPay);
-    items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
-    items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+    const wht = Number(l.withholdingTax);
+    if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
+    if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+    if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
     return {
       employeeId: l.employeeId,
       employeeName: l.employeeName,

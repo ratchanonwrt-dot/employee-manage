@@ -11,6 +11,7 @@ export default function AddOfficeEmployeeForm() {
   const [address, setAddress] = useState("");
   const [position, setPosition] = useState("");
   const [salary, setSalary] = useState("");
+  const [isFreelance, setIsFreelance] = useState(false);
   const [bankName, setBankName] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
@@ -32,6 +33,7 @@ export default function AddOfficeEmployeeForm() {
         address: address || undefined,
         position: position || undefined,
         salary: salary ? Number(salary) : undefined,
+        isFreelance,
         bankName: bankName || undefined,
         bankAccountNumber: bankAccountNumber || undefined,
         bankAccountName: bankAccountName || undefined,
@@ -50,6 +52,7 @@ export default function AddOfficeEmployeeForm() {
     setAddress("");
     setPosition("");
     setSalary("");
+    setIsFreelance(false);
     setBankName("");
     setBankAccountNumber("");
     setBankAccountName("");
@@ -73,6 +76,10 @@ export default function AddOfficeEmployeeForm() {
         onChange={(e) => setSalary(e.target.value)}
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
       />
+      <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
+        <input type="checkbox" checked={isFreelance} onChange={(e) => setIsFreelance(e.target.checked)} />
+        Freelance (หัก ณ ที่จ่าย 3%)
+      </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
