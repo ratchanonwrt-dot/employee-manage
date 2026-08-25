@@ -76,14 +76,17 @@ async function computeYear(year: number) {
 
 async function loadAllEmployees() {
   const [branch, factory, office] = await Promise.all([
-    prisma.employee.findMany({ select: { id: true, name: true, isActive: true } }),
+    prisma.employee.findMany({ select: { id: true, name: true, isActive: true, employeeType: true } }),
     prisma.factoryEmployee.findMany({ select: { id: true, name: true, isActive: true } }),
     prisma.officeEmployee.findMany({ select: { id: true, name: true, isActive: true } }),
   ]);
+  // `category` is the storage value (matches AccountingMonthlyEntry.employeeCategory);
+  // `group` is purely a UI grouping so Part-time — a branch employeeType, not its own
+  // category — still gets its own picker tab instead of being buried in "สาขา".
   return [
-    ...branch.map((e) => ({ category: "branch" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
-    ...factory.map((e) => ({ category: "factory" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
-    ...office.map((e) => ({ category: "office" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
+    ...branch.map((e) => ({ category: "branch" as const, group: e.employeeType === "PART_TIME" ? ("parttime" as const) : ("branch" as const), employeeId: e.id, name: e.name, isActive: e.isActive })),
+    ...factory.map((e) => ({ category: "factory" as const, group: "factory" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
+    ...office.map((e) => ({ category: "office" as const, group: "office" as const, employeeId: e.id, name: e.name, isActive: e.isActive })),
   ];
 }
 

@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 
 type Category = "branch" | "factory" | "office" | "other";
 type Source = "computed" | "manual";
+// Purely a UI grouping for the "add employee" picker — Part-time is a branch
+// employeeType, not its own storage category, but it deserves its own tab since
+// the combined branch+PT list is long enough to make picking a name tedious.
+type Group = "branch" | "parttime" | "factory" | "office";
 
 interface Row {
   category: Category;
@@ -16,12 +20,14 @@ interface Row {
 
 interface PickerEmployee {
   category: Exclude<Category, "other">;
+  group: Group;
   employeeId: string;
   name: string;
   isActive: boolean;
 }
 
 const CATEGORY_LABEL: Record<Category, string> = { branch: "สาขา", factory: "โรงงาน", office: "ออฟฟิส", other: "อื่นๆ (พนักงานเก่า)" };
+const GROUP_LABEL: Record<Group, string> = { branch: "สาขา", parttime: "Part-time", factory: "โรงงาน", office: "ออฟฟิส" };
 
 function currentYearMonth() {
   const now = new Date();
@@ -44,6 +50,7 @@ export default function AccountingMonthlyClient() {
 
   const [adding, setAdding] = useState(false);
   const [pickMode, setPickMode] = useState<"existing" | "freeform">("existing");
+  const [pickGroup, setPickGroup] = useState<Group | null>(null);
   const [pickValue, setPickValue] = useState("");
   const [freeformName, setFreeformName] = useState("");
 
@@ -131,6 +138,7 @@ export default function AccountingMonthlyClient() {
       setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", socialSecurityBase: "" } }));
     }
     setAdding(false);
+    setPickGroup(null);
     setPickValue("");
     setFreeformName("");
   }
@@ -153,7 +161,12 @@ export default function AccountingMonthlyClient() {
         />
         <button
           type="button"
-          onClick={() => setAdding((v) => !v)}
+          onClick={() => {
+            setAdding((v) => !v);
+            setPickGroup(null);
+            setPickValue("");
+            setPickMode("existing");
+          }}
           className="ml-auto rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700"
         >
           {adding ? "ยกเลิก" : "➕ เพิ่มพนักงาน"}
@@ -179,23 +192,40 @@ export default function AccountingMonthlyClient() {
             </button>
           </div>
           {pickMode === "existing" ? (
-            <select value={pickValue} onChange={(e) => setPickValue(e.target.value)} className="w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm">
-              <option value="">— เลือกพนักงาน —</option>
-              {(["branch", "factory", "office"] as const).map((cat) => {
-                const opts = pickerEmployees.filter((p) => p.category === cat);
-                if (opts.length === 0) return null;
-                return (
-                  <optgroup key={cat} label={CATEGORY_LABEL[cat]}>
-                    {opts.map((p) => (
-                      <option key={rowKey(p.category, p.employeeId)} value={rowKey(p.category, p.employeeId)}>
-                        {p.name}
-                        {!p.isActive ? " (ลาออกแล้ว)" : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-            </select>
+            <>
+              <p className="mb-2 text-xs font-bold text-gray-500">1. เลือกหมวดก่อน</p>
+              <div className="mb-3 flex flex-wrap gap-2">
+                {(["branch", "parttime", "factory", "office"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => {
+                      setPickGroup(g);
+                      setPickValue("");
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${pickGroup === g ? "bg-brand-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200"}`}
+                  >
+                    {GROUP_LABEL[g]}
+                  </button>
+                ))}
+              </div>
+              {pickGroup && (
+                <>
+                  <p className="mb-2 text-xs font-bold text-gray-500">2. เลือกชื่อ</p>
+                  <select value={pickValue} onChange={(e) => setPickValue(e.target.value)} className="w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                    <option value="">— เลือกพนักงาน ({GROUP_LABEL[pickGroup]}) —</option>
+                    {pickerEmployees
+                      .filter((p) => p.group === pickGroup)
+                      .map((p) => (
+                        <option key={rowKey(p.category, p.employeeId)} value={rowKey(p.category, p.employeeId)}>
+                          {p.name}
+                          {!p.isActive ? " (ลาออกแล้ว)" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </>
+              )}
+            </>
           ) : (
             <input
               placeholder="ชื่อ-นามสกุล"
