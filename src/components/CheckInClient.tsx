@@ -118,7 +118,9 @@ export default function CheckInClient({ initialBranch, initialPending }: Props) 
       <PairScreen
         onPaired={(b) => {
           setBranch(b);
-          setPending(true);
+          // OTP-verified pairing is approved immediately — no need to sit on
+          // the waiting screen for a poll to notice what's already true.
+          setPending(!b.approved);
         }}
       />
     );
@@ -522,7 +524,7 @@ function CameraSheet({
  *
  * Neither step grants anything by itself: the device that comes out of it is
  * unapproved until HR says otherwise. */
-function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string }) => void }) {
+function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string; approved: boolean }) => void }) {
   const [step, setStep] = useState<"login" | "otp">("login");
   const [branchCode, setBranchCode] = useState("");
   const [password, setPassword] = useState("");
@@ -549,7 +551,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
     // Branches with no phone on file have nothing to send a code to, so the
     // password was the whole check and the device already exists.
     if (data.otpRequired === false) {
-      onPaired({ code: data.branch.code, name: data.branch.name });
+      onPaired({ code: data.branch.code, name: data.branch.name, approved: data.approved });
       return;
     }
     setInfo({ branchName: data.branchName, maskedPhone: data.maskedPhone });
@@ -570,7 +572,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
       setError(data.error ?? "ยืนยันรหัสไม่สำเร็จ");
       return;
     }
-    onPaired({ code: data.branch.code, name: data.branch.name });
+    onPaired({ code: data.branch.code, name: data.branch.name, approved: data.approved });
   }
 
   return (
@@ -628,8 +630,8 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
               {busy ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
             </button>
             <p className="mt-3 text-xs text-gray-400">
-              ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น
-              และไม่ว่าทางไหน HR ต้องกดอนุมัติเครื่องนี้ก่อนถึงจะเช็คอินได้
+              ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น แล้วเริ่มใช้งานได้ทันที
+              ถ้าไม่มีเบอร์ในระบบ เครื่องจะรอ HR อนุมัติก่อนถึงจะเช็คอินได้
             </p>
           </>
         ) : (
@@ -666,9 +668,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
             >
               ย้อนกลับ
             </button>
-            <p className="mt-3 text-xs text-gray-400">
-              หลังยืนยันแล้ว HR ต้องกดอนุมัติเครื่องนี้อีกครั้งก่อนถึงจะเช็คอินได้
-            </p>
+            <p className="mt-3 text-xs text-gray-400">ยืนยันรหัสถูกต้องแล้วเริ่มเช็คอินได้ทันที ไม่ต้องรอ HR อนุมัติ</p>
           </>
         )}
       </div>

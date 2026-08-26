@@ -100,16 +100,22 @@ export async function requireCheckInDevice(): Promise<CheckInDeviceContext | nul
 export const PENDING_APPROVAL_MESSAGE = "เครื่องนี้รอ HR อนุมัติก่อนใช้งาน";
 
 /** Create the device a successful pairing produces, and the cookie that names
- * it. Always UNAPPROVED: whatever was proved to get here — a code read off the
- * shop's phone, or just the shared password when that branch has no phone on
- * file — none of it is authorisation to record a branch's attendance. HR
- * granting that, with the handset and network shown next to the request, is.
+ * it. UNAPPROVED by default: the shared password proves nothing on its own —
+ * anyone who knows it can type it in, and it says nothing about whose handset
+ * this is. HR granting that, with the handset and network shown next to the
+ * request, is what authorises it.
  *
- * Shared by both pairing paths so neither can drift into skipping the gate. */
+ * `approved: true` is for the one path where that already happened another
+ * way: reading a code off the shop's phone, when the OTP itself could only be
+ * requested through the central kitchen. That request is the real gate — a
+ * second HR approval afterward would just be re-checking the same thing.
+ *
+ * Shared by both pairing paths so neither can drift into skipping the gate on
+ * its own; only the OTP path is allowed to pass `approved: true`. */
 export async function createPairedDevice(
   req: Request,
   branch: { id: string; phone?: string | null },
-  options: { label?: string; pairedPhone?: string | null } = {}
+  options: { label?: string; pairedPhone?: string | null; approved?: boolean } = {}
 ) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const device = await prisma.branchCheckInDevice.create({
@@ -121,6 +127,9 @@ export async function createPairedDevice(
       userAgent: req.headers.get("user-agent")?.slice(0, 300) ?? null,
       lastSeenAt: new Date(),
       lastSeenIp: ip,
+      // approvedByUserId stays null — the OTP request is what approved this
+      // device, not a specific HR account, so there's no one to credit.
+      approvedAt: options.approved ? new Date() : null,
     },
   });
 

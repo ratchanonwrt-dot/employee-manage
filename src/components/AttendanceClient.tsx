@@ -673,9 +673,7 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
                           <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">
                             ใช้งานอยู่
                           </span>
-                          {d.approvedByName && (
-                            <span className="ml-1 text-[11px] text-gray-400">โดย {d.approvedByName}</span>
-                          )}
+                          <span className="ml-1 text-[11px] text-gray-400">{d.approvedByName ? `โดย ${d.approvedByName}` : "อัตโนมัติ (ยืนยัน OTP)"}</span>
                         </>
                       )}
                     </td>
