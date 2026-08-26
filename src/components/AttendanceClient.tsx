@@ -89,6 +89,18 @@ const STATE_STYLE: Record<AttendanceState, { label: string; className: string }>
   OFF: { label: "นอกตาราง", className: "bg-blue-50 text-blue-700" },
 };
 
+const EMPLOYEE_TYPE_LABEL: Record<Row["employeeType"], string> = {
+  ROTATING: "หมุนสาขา",
+  FIXED: "ประจำสาขา",
+  PART_TIME: "Part-time",
+};
+
+const VIA_LABEL: Record<"home" | "allowed" | "rotating", { label: string; className: string }> = {
+  home: { label: "สาขาบ้าน", className: "bg-blue-50 text-blue-700" },
+  allowed: { label: "เพิ่มด้วยมือ", className: "bg-violet-50 text-violet-700" },
+  rotating: { label: "หมุนสาขาได้", className: "bg-emerald-50 text-emerald-700" },
+};
+
 const SOURCE_LABEL: Record<PunchView["source"], string> = {
   BRANCH_SELFIE: "ถ่ายรูปหน้าสาขา",
   FINGERPRINT: "สแกนลายนิ้วมือ",
@@ -114,12 +126,14 @@ export default function AttendanceClient({
   canEdit,
   canManageDevices,
   canGenerateAdjustments,
+  canManageAllowedEmployees,
 }: {
   canEdit: boolean;
   canManageDevices: boolean;
   canGenerateAdjustments: boolean;
+  canManageAllowedEmployees: boolean;
 }) {
-  const [tab, setTab] = useState<"day" | "review" | "devices">("day");
+  const [tab, setTab] = useState<"day" | "review" | "devices" | "allowed">("day");
   const [date, setDate] = useState(todayBangkok());
   const [branchId, setBranchId] = useState("");
   const [data, setData] = useState<DayResponse | null>(null);
@@ -165,12 +179,17 @@ export default function AttendanceClient({
         <TabButton active={tab === "devices"} onClick={() => setTab("devices")}>
           อุปกรณ์ที่จับคู่ไว้
         </TabButton>
+        <TabButton active={tab === "allowed"} onClick={() => setTab("allowed")}>
+          พนักงานที่เช็คอินได้
+        </TabButton>
       </div>
 
       {tab === "devices" ? (
         <DevicesPanel canManage={canManageDevices} />
       ) : tab === "review" ? (
         <ReviewPanel canGenerate={canGenerateAdjustments} />
+      ) : tab === "allowed" ? (
+        <AllowedEmployeesPanel canManage={canManageAllowedEmployees} />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -964,6 +983,216 @@ function ReviewPanel({ canGenerate }: { canGenerate: boolean }) {
               </tbody>
             </table>
           </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+interface AllowedEmployee {
+  employeeId: string;
+  name: string;
+  employeeType: "ROTATING" | "FIXED" | "PART_TIME";
+  allowedBranchIds: string[];
+  via: ("home" | "allowed" | "rotating")[];
+}
+
+interface PickableEmployee {
+  employeeId: string;
+  name: string;
+  employeeType: "ROTATING" | "FIXED" | "PART_TIME";
+  allowedBranchIds: string[];
+}
+
+/** The tablet's fallback list ("ไม่พบชื่อของคุณ?") already reveals who else
+ * counts as eligible at a branch — this is that same rule, surfaced as a
+ * settings page instead of something staff have to go dig for on the floor.
+ *
+ * Adding someone here is permanent, not a one-day override: it appends the
+ * branch to the employee's own "สาขาที่ไปได้เพิ่มเติม" list via the same PATCH
+ * every other employee edit uses, so it shows up in their ordinary edit
+ * history — no separate audit trail to build or check. */
+function AllowedEmployeesPanel({ canManage }: { canManage: boolean }) {
+  const [branches, setBranches] = useState<{ id: string; code: string; name: string; canRotate: boolean }[]>([]);
+  const [branchId, setBranchId] = useState("");
+  const [eligible, setEligible] = useState<AllowedEmployee[]>([]);
+  const [pickable, setPickable] = useState<PickableEmployee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addValue, setAddValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const params = new URLSearchParams();
+    if (branchId) params.set("branchId", branchId);
+    const res = await fetch(`/api/attendance/allowed-employees?${params.toString()}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
+    } else {
+      setBranches(data.branches);
+      setEligible(data.eligible);
+      setPickable(data.pickable);
+    }
+    setLoading(false);
+  }, [branchId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function patchAllowedBranches(employeeId: string, nextAllowedBranchIds: string[]) {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/staff/${employeeId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allowedBranchIds: nextAllowedBranchIds }),
+    });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setAddValue("");
+    await load();
+  }
+
+  function addSelected() {
+    const emp = pickable.find((p) => p.employeeId === addValue);
+    if (!emp || !branchId) return;
+    void patchAllowedBranches(emp.employeeId, [...emp.allowedBranchIds, branchId]);
+  }
+
+  function removeManual(emp: AllowedEmployee) {
+    if (!branchId) return;
+    if (!confirm(`เอา ${emp.name} ออกจากรายชื่อที่เพิ่มด้วยมือของสาขานี้?`)) return;
+    void patchAllowedBranches(
+      emp.employeeId,
+      emp.allowedBranchIds.filter((id) => id !== branchId)
+    );
+  }
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-gray-500">
+        รายชื่อพนักงานทั้งหมดที่เช็คอินที่สาขานี้ได้ — เพราะเป็นสาขาบ้าน เพราะหมุนสาขาได้ หรือเพราะถูกเพิ่มด้วยมือ
+        เผื่อกรณีย้ายสาขาไปมาหรือพนักงานใหม่ที่ตารางเวรยังไม่นิ่ง
+      </p>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="text-sm font-bold text-gray-700">สาขา</label>
+        <select
+          value={branchId}
+          onChange={(e) => setBranchId(e.target.value)}
+          className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
+        >
+          <option value="">— เลือกสาขา —</option>
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.code} · {b.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {error && (
+        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">
+          {error}
+        </p>
+      )}
+
+      {!branchId ? (
+        <p className="rounded-2xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500">
+          เลือกสาขาเพื่อดูรายชื่อพนักงานที่เช็คอินได้
+        </p>
+      ) : loading ? (
+        <p className="text-gray-400">กำลังโหลด...</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
+                <tr>
+                  <th className="px-4 py-3">ชื่อ</th>
+                  <th className="px-4 py-3">ประเภท</th>
+                  <th className="px-4 py-3">เข้าได้เพราะ</th>
+                  {canManage && <th className="px-4 py-3"></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {eligible.length === 0 ? (
+                  <tr>
+                    <td colSpan={canManage ? 4 : 3} className="px-4 py-6 text-center text-gray-400">
+                      ยังไม่มีพนักงานที่เช็คอินสาขานี้ได้
+                    </td>
+                  </tr>
+                ) : (
+                  eligible.map((e) => (
+                    <tr key={e.employeeId} className="border-t border-gray-100">
+                      <td className="px-4 py-2 font-bold text-gray-800">{e.name}</td>
+                      <td className="px-4 py-2 text-gray-500">{EMPLOYEE_TYPE_LABEL[e.employeeType]}</td>
+                      <td className="px-4 py-2">
+                        <div className="flex flex-wrap gap-1">
+                          {e.via.map((v) => (
+                            <span
+                              key={v}
+                              className={`rounded-full px-2.5 py-1 text-xs font-bold ${VIA_LABEL[v].className}`}
+                            >
+                              {VIA_LABEL[v].label}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      {canManage && (
+                        <td className="px-4 py-2 text-right">
+                          {e.via.includes("allowed") && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => removeManual(e)}
+                              className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600 disabled:opacity-50"
+                            >
+                              เอาออก
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {canManage && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
+              <span className="text-sm font-bold text-gray-700">เพิ่มพนักงานเข้าสาขานี้ด้วยมือ</span>
+              <select
+                value={addValue}
+                onChange={(e) => setAddValue(e.target.value)}
+                className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              >
+                <option value="">— เลือกพนักงาน —</option>
+                {pickable.map((p) => (
+                  <option key={p.employeeId} value={p.employeeId}>
+                    {p.name} ({EMPLOYEE_TYPE_LABEL[p.employeeType]})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!addValue || busy}
+                onClick={addSelected}
+                className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+              >
+                เพิ่ม
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

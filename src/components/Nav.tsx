@@ -36,10 +36,14 @@ const branchLinks = [
   { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
   { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
   { href: "/pt-schedule", label: "จัดกะ Part-time", icon: "🧑‍💼" },
-  { href: "/attendance", label: "เวลาเข้า-ออกงาน", icon: "📸" },
   { href: "/adjustments/branch", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
   { href: "/housing", label: "ที่พักพนักงาน (หอ)", icon: "🛏️" },
 ];
+
+// Its own area rather than a line item under branches — check-in has grown
+// from "one attendance page" into daily review, device pairing, and now
+// per-branch allowed-employee management, enough to deserve its own heading.
+const checkinLinks = [{ href: "/attendance", label: "เวลาเข้า-ออกงาน / ตั้งค่า", icon: "📸" }];
 
 const factoryLinks = [
   { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
@@ -248,9 +252,16 @@ export default function Nav({
           />
           <NavGroup
             title="สาขา + Part-time"
-            hint="จัดคน ตารางเวร เช็คอิน"
+            hint="จัดคน ตารางเวร"
             tone="blue"
             links={branchLinks}
+            pathname={pathname}
+          />
+          <NavGroup
+            title="Check-in"
+            hint="เช็คอิน ตั้งค่า พนักงาน อุปกรณ์"
+            tone="blue"
+            links={checkinLinks}
             pathname={pathname}
           />
           <NavGroup title="โรงงาน" hint="เวลา ขาด ลา OT" tone="amber" links={factoryLinks} pathname={pathname} />
