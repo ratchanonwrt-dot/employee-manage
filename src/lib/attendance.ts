@@ -1,4 +1,4 @@
-import type { ShiftLength } from "@prisma/client";
+import type { EmployeeType, ShiftLength } from "@prisma/client";
 
 /** Grace period before an IN punch counts as "สาย". Company-wide, not
  * per-branch — the shift window itself is what differs between branches
@@ -152,14 +152,37 @@ interface ShiftWindow {
   openTime: string;
   closeTime: string;
   halfDayStartTime: string;
+  /** PT staff's full-day start time, when it genuinely differs from openTime
+   * at this branch. Null = PT follows openTime like everyone else. */
+  ptOpenTime?: string | null;
+}
+
+interface ShiftWindowEmployee {
+  employeeType: EmployeeType;
+  /** This one person's own start time, overriding both openTime and
+   * ptOpenTime. Null = follow the branch as usual. */
+  checkInStartTimeOverride?: string | null;
+}
+
+/** Which "HH:MM" decides whether a FULL_DAY shift is late for this person: their
+ * own override first, then (for PART_TIME) the branch's PT-specific open time,
+ * then the branch's normal open time. Every caller resolves through here so the
+ * three layers can't drift apart — same shape as resolveFactoryShift above. */
+function resolveShiftStartTime(branch: ShiftWindow, shiftLength: ShiftLength, employee?: ShiftWindowEmployee): string {
+  if (shiftLength === "HALF_DAY") return branch.halfDayStartTime;
+  if (employee?.checkInStartTimeOverride) return employee.checkInStartTimeOverride;
+  if (employee?.employeeType === "PART_TIME" && branch.ptOpenTime) return branch.ptOpenTime;
+  return branch.openTime;
 }
 
 /** When this particular shift is expected to start/end, in minutes since
  * midnight. A PT half-day starts at the branch's halfDayStartTime instead of
  * its opening time — that's the whole meaning of ShiftLength.HALF_DAY
- * ("เข้า 15:00 ถึงปิดร้าน"). */
-export function shiftWindowMinutes(branch: ShiftWindow, shiftLength: ShiftLength) {
-  const start = parseHhMm(shiftLength === "HALF_DAY" ? branch.halfDayStartTime : branch.openTime);
+ * ("เข้า 15:00 ถึงปิดร้าน"). `employee` is optional only so call sites that
+ * merely need the closing time (unaffected by any of this) don't have to
+ * fetch it. */
+export function shiftWindowMinutes(branch: ShiftWindow, shiftLength: ShiftLength, employee?: ShiftWindowEmployee) {
+  const start = parseHhMm(resolveShiftStartTime(branch, shiftLength, employee));
   const end = parseHhMm(branch.closeTime);
   return { start, end };
 }

@@ -52,6 +52,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "employee.edit.socialSecurity", label: "แก้ไขยอดหักประกันสังคม", category: "employee" },
   { key: "employee.edit.withholdingTax", label: "แก้ไขสถานะหักภาษี ณ ที่จ่าย 3%", category: "employee" },
   { key: "employee.edit.dailyRate", label: "แก้ไขสถานะ/ยอดรับเงินเป็นวัน (Daily Rate)", category: "employee" },
+  { key: "employee.edit.checkInStartTime", label: "แก้ไขเวลาเข้างานรายคน (กรณีเข้าคนละเวลากับคนอื่น)", category: "employee" },
 
   // สาขา
   { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
@@ -179,6 +180,7 @@ export const EMPLOYEE_FIELD_PERMISSION: Record<string, string> = {
   socialSecurityAmountPeriod1: "employee.edit.socialSecurity",
   socialSecurityAmountPeriod2: "employee.edit.socialSecurity",
   withholdingTaxEnabled: "employee.edit.withholdingTax",
+  checkInStartTimeOverride: "employee.edit.checkInStartTime",
 };
 
 export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
@@ -199,6 +201,7 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   openTime: "branch.edit.checkInTimes",
   closeTime: "branch.edit.checkInTimes",
   halfDayStartTime: "branch.edit.checkInTimes",
+  ptOpenTime: "branch.edit.checkInTimes",
   checkInEnabled: "branch.edit.checkInTimes",
   checkInLoginId: "branch.edit.checkInTimes",
 };

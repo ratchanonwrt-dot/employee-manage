@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
       openTime: true,
       closeTime: true,
       halfDayStartTime: true,
+      ptOpenTime: true,
     },
   });
   if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });

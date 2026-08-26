@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
 
   const branch = await prisma.branch.findUnique({
     where: { id: parsed.data.branchId },
-    select: { id: true, canRotate: true, openTime: true, closeTime: true, halfDayStartTime: true },
+    select: { id: true, canRotate: true, openTime: true, closeTime: true, halfDayStartTime: true, ptOpenTime: true },
   });
   if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
 

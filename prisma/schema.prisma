@@ -127,6 +127,13 @@ model Branch {
   openTime         String  @default("10:00")
   closeTime        String  @default("22:00")
   halfDayStartTime String  @default("15:00")
+  // PART_TIME staff's full-day start time at this branch, when it genuinely
+  // differs from openTime (e.g. the mall opens at 10:00 but PT shifts start
+  // at 17:00) — null means PT is judged against openTime like everyone else.
+  // Only applies to a FULL_DAY shift; HALF_DAY still means halfDayStartTime
+  // for every employee type, PT included. See Employee.checkInStartTimeOverride
+  // for a further per-person override on top of this.
+  ptOpenTime       String?
   // Off switch for a branch that shouldn't accept check-ins yet (not open, or
   // still on paper). Existing branches default to on.
   checkInEnabled   Boolean @default(true)
@@ -243,6 +250,12 @@ model Employee {
   // uses the destination branch's transportPerTrip for whatever day they worked, not this.
   transportPerTrip   Decimal?     @db.Decimal(10, 2)
   minDaysOffPerMonth Int          @default(4) // Thai labor-law floor, editable per person
+  // This one person's own check-in start time ("HH:MM"), overriding both the
+  // branch's openTime and Branch.ptOpenTime — for the rare case where even one
+  // PT (or occasionally FIXED/ROTATING) employee's real start time doesn't
+  // match everyone else at their branch. Null = follow the branch as usual.
+  // Ignored on a HALF_DAY shift, same as Branch.ptOpenTime.
+  checkInStartTimeOverride String?
   notes              String?
 
   // Bank details for the payroll CSV export — not used by any scheduling logic.

@@ -34,6 +34,7 @@ interface BranchTimes {
   openTime: string;
   closeTime: string;
   halfDayStartTime: string;
+  ptOpenTime?: string | null;
 }
 
 export interface BranchRoster {
@@ -52,6 +53,7 @@ export async function loadBranchRoster(branch: BranchTimes, workDate: Date): Pro
         branchId: true,
         hireDate: true,
         resignDate: true,
+        checkInStartTimeOverride: true,
         allowedBranches: { select: { branchId: true } },
       },
       orderBy: { name: "asc" },
@@ -76,7 +78,10 @@ export async function loadBranchRoster(branch: BranchTimes, workDate: Date): Pro
     scheduled: boolean,
     shiftLength: ShiftLength
   ): RosterEntry => {
-    const { start, end } = shiftWindowMinutes(branch, shiftLength);
+    const { start, end } = shiftWindowMinutes(branch, shiftLength, {
+      employeeType: e.employeeType,
+      checkInStartTimeOverride: e.checkInStartTimeOverride,
+    });
     return {
       employeeId: e.id,
       name: e.name,

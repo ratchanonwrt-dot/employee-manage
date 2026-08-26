@@ -27,6 +27,7 @@ const schema = z.object({
   openTime: clockTime.optional(),
   closeTime: clockTime.optional(),
   halfDayStartTime: clockTime.optional(),
+  ptOpenTime: clockTime.nullable().optional(),
   checkInEnabled: z.boolean().optional(),
   checkInLoginId: z.string().max(120).nullable().optional(),
 });

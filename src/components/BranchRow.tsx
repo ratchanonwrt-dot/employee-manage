@@ -29,6 +29,9 @@ interface Branch {
   openTime: string;
   closeTime: string;
   halfDayStartTime: string;
+  /** PT full-day start time, when it differs from openTime — null = same as
+   * everyone else. */
+  ptOpenTime: string | null;
   checkInEnabled: boolean;
 }
 
@@ -70,6 +73,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   const [openTime, setOpenTime] = useState(branch.openTime);
   const [closeTime, setCloseTime] = useState(branch.closeTime);
   const [halfDayStartTime, setHalfDayStartTime] = useState(branch.halfDayStartTime);
+  const [ptOpenTime, setPtOpenTime] = useState(branch.ptOpenTime ?? "");
   const [checkInEnabled, setCheckInEnabled] = useState(branch.checkInEnabled);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +94,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
       body.openTime = openTime;
       body.closeTime = closeTime;
       body.halfDayStartTime = halfDayStartTime;
+      body.ptOpenTime = ptOpenTime || null;
       body.checkInEnabled = checkInEnabled;
     }
 
@@ -213,6 +218,23 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
                     className="w-24 rounded border border-gray-300 px-1 py-1 text-xs"
                   />
                 </label>
+                <label
+                  className="flex items-center gap-1 text-[11px] text-gray-500"
+                  title="เวลาเข้าเต็มวันของ PT ที่สาขานี้ ถ้าต่างจากเวลาเปิดร้าน — เว้นว่างไว้ถ้าเข้าเวลาเดียวกับคนอื่น"
+                >
+                  PT เข้า (ถ้าต่าง)
+                  <input
+                    type="time"
+                    value={ptOpenTime}
+                    onChange={(e) => setPtOpenTime(e.target.value)}
+                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs"
+                  />
+                  {ptOpenTime && (
+                    <button type="button" onClick={() => setPtOpenTime("")} className="text-gray-400 hover:text-gray-600">
+                      ✕
+                    </button>
+                  )}
+                </label>
                 <label className="flex items-center gap-1 text-[11px] text-gray-500">
                   <input type="checkbox" checked={checkInEnabled} onChange={(e) => setCheckInEnabled(e.target.checked)} />
                   เปิดให้เช็คอิน
@@ -239,6 +261,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
             <p className="text-gray-400">
               {branch.openTime}-{branch.closeTime}
             </p>
+            {branch.ptOpenTime && <p className="text-gray-400">PT เข้า {branch.ptOpenTime}</p>}
             {!branch.checkInEnabled && <p className="text-gray-400">(ปิดเช็คอิน)</p>}
           </div>
         )}

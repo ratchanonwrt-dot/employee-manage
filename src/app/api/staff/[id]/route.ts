@@ -8,6 +8,7 @@ import { EMPLOYEE_FIELD_PERMISSION } from "@/lib/permissions";
 import { diffEmployeeFields, diffBranchIdList } from "@/lib/employeeAudit";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CLOCK_TIME_RE = /^\d{1,2}:\d{2}$/;
 
 const schema = z.object({
   isActive: z.boolean().optional(),
@@ -28,6 +29,7 @@ const schema = z.object({
   withholdingTaxEnabled: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   minDaysOffPerMonth: z.number().int().min(0).max(31).optional(),
+  checkInStartTimeOverride: z.string().regex(CLOCK_TIME_RE, "เวลาต้องอยู่ในรูปแบบ HH:MM").nullable().optional(),
   notes: z.string().nullable().optional(),
   allowedBranchIds: z.array(z.string()).optional(), // replaces the whole set
   roomId: z.string().nullable().optional(), // company dorm room — ROTATING only
@@ -73,6 +75,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.withholdingTaxEnabled !== undefined && canEdit("withholdingTaxEnabled")) data.withholdingTaxEnabled = parsed.data.withholdingTaxEnabled;
   if (parsed.data.transportPerTrip !== undefined && canEdit("transportPerTrip")) data.transportPerTrip = parsed.data.transportPerTrip;
   if (parsed.data.minDaysOffPerMonth !== undefined && canEdit("minDaysOffPerMonth")) data.minDaysOffPerMonth = parsed.data.minDaysOffPerMonth;
+  if (parsed.data.checkInStartTimeOverride !== undefined && canEdit("checkInStartTimeOverride")) data.checkInStartTimeOverride = parsed.data.checkInStartTimeOverride;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
   if (parsed.data.branchId !== undefined && canEdit("branchId")) data.branchId = parsed.data.branchId;
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
