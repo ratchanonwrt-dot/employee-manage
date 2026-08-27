@@ -14,8 +14,17 @@ interface Row {
   employeeId: string;
   name: string;
   pndOneAmount: number;
+  withholdingTaxAmount: number;
   socialSecurityBase: number;
+  socialSecurityContribution: number;
   source: Source;
+}
+
+interface Draft {
+  pndOneAmount: string;
+  withholdingTaxAmount: string;
+  socialSecurityBase: string;
+  socialSecurityContribution: string;
 }
 
 interface PickerEmployee {
@@ -43,7 +52,7 @@ export default function AccountingMonthlyClient() {
   const [rows, setRows] = useState<Row[]>([]);
   const [pickerEmployees, setPickerEmployees] = useState<PickerEmployee[]>([]);
   const [loading, setLoading] = useState(true);
-  const [drafts, setDrafts] = useState<Record<string, { pndOneAmount: string; socialSecurityBase: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -63,11 +72,13 @@ export default function AccountingMonthlyClient() {
     if (res.ok) {
       setRows(data.rows);
       setPickerEmployees(data.pickerEmployees);
-      const nextDrafts: Record<string, { pndOneAmount: string; socialSecurityBase: string }> = {};
+      const nextDrafts: Record<string, Draft> = {};
       for (const r of data.rows as Row[]) {
         nextDrafts[rowKey(r.category, r.employeeId)] = {
           pndOneAmount: r.pndOneAmount ? String(r.pndOneAmount) : "",
+          withholdingTaxAmount: r.withholdingTaxAmount ? String(r.withholdingTaxAmount) : "",
           socialSecurityBase: r.socialSecurityBase ? String(r.socialSecurityBase) : "",
+          socialSecurityContribution: r.socialSecurityContribution ? String(r.socialSecurityContribution) : "",
         };
       }
       setDrafts(nextDrafts);
@@ -99,7 +110,9 @@ export default function AccountingMonthlyClient() {
         year,
         month,
         pndOneAmount: Number(draft?.pndOneAmount) || 0,
+        withholdingTaxAmount: Number(draft?.withholdingTaxAmount) || 0,
         socialSecurityBase: Number(draft?.socialSecurityBase) || 0,
+        socialSecurityContribution: Number(draft?.socialSecurityContribution) || 0,
       }),
     });
     setSavingKey(null);
@@ -127,15 +140,21 @@ export default function AccountingMonthlyClient() {
       const picked = pickerEmployees.find((p) => rowKey(p.category, p.employeeId) === pickValue);
       if (!picked) return;
       const key = rowKey(picked.category, picked.employeeId);
-      setRows((prev) => [...prev, { category: picked.category, employeeId: picked.employeeId, name: picked.name, pndOneAmount: 0, socialSecurityBase: 0, source: "manual" }]);
-      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", socialSecurityBase: "" } }));
+      setRows((prev) => [
+        ...prev,
+        { category: picked.category, employeeId: picked.employeeId, name: picked.name, pndOneAmount: 0, withholdingTaxAmount: 0, socialSecurityBase: 0, socialSecurityContribution: 0, source: "manual" },
+      ]);
+      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", withholdingTaxAmount: "", socialSecurityBase: "", socialSecurityContribution: "" } }));
       setPickerEmployees((prev) => prev.filter((p) => rowKey(p.category, p.employeeId) !== pickValue));
     } else {
       if (!freeformName.trim()) return;
       const employeeId = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const key = rowKey("other", employeeId);
-      setRows((prev) => [...prev, { category: "other", employeeId, name: freeformName.trim(), pndOneAmount: 0, socialSecurityBase: 0, source: "manual" }]);
-      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", socialSecurityBase: "" } }));
+      setRows((prev) => [
+        ...prev,
+        { category: "other", employeeId, name: freeformName.trim(), pndOneAmount: 0, withholdingTaxAmount: 0, socialSecurityBase: 0, socialSecurityContribution: 0, source: "manual" },
+      ]);
+      setDrafts((prev) => ({ ...prev, [key]: { pndOneAmount: "", withholdingTaxAmount: "", socialSecurityBase: "", socialSecurityContribution: "" } }));
     }
     setAdding(false);
     setPickGroup(null);
@@ -147,8 +166,9 @@ export default function AccountingMonthlyClient() {
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">รายงานภงด.1 + ประกันสังคมรายเดือน</h1>
       <p className="mb-4 text-sm text-gray-500">
-        ภงด.1 = รายได้ทุกตัวรวมกัน (ไม่รวมเงินเบิก) — ประกันสังคม = ฐานเงินเดือนล้วนๆ (ไม่รวม OT/รายได้อื่นๆ/เงินเบิก) เดือนที่ปิดรอบเงินเดือนแล้วจะคำนวณให้อัตโนมัติ
-        (พื้นหลังเทา แก้ไขเองไม่ได้) เดือนอื่นกด &quot;เพิ่มพนักงาน&quot; เพื่อกรอกเอง — เลือกจากรายชื่อในระบบ หรือพิมพ์ชื่อเองถ้าเป็นพนักงานเก่าที่ไม่มีในระบบแล้ว
+        ภงด.1: เงินได้ทั้งสิ้น = รายได้ทุกตัวรวมกัน (ไม่รวมเงินเบิก), ภาษีนำส่งทั้งสิ้น = ยอดหัก ณ ที่จ่ายจริง — ประกันสังคม: ค่าจ้างที่จ่ายจริง = ฐานเงินเดือนล้วนๆ
+        (ไม่รวม OT/รายได้อื่นๆ/เงินเบิก), เงินสมทบผู้ประกันตน = ยอดหักประกันสังคมจริง เดือนที่ปิดรอบเงินเดือนแล้วจะคำนวณให้อัตโนมัติ (พื้นหลังเทา แก้ไขเองไม่ได้)
+        เดือนอื่นกด &quot;เพิ่มพนักงาน&quot; เพื่อกรอกเอง — เลือกจากรายชื่อในระบบ หรือพิมพ์ชื่อเองถ้าเป็นพนักงานเก่าที่ไม่มีในระบบแล้ว
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -251,47 +271,73 @@ export default function AccountingMonthlyClient() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
               <tr>
-                <th className="px-4 py-3">ชื่อ</th>
-                <th className="px-3 py-3">หมวด</th>
-                <th className="px-3 py-3 text-right">ภงด.1</th>
-                <th className="px-3 py-3 text-right">ประกันสังคม</th>
-                <th className="px-3 py-3"></th>
+                <th className="px-4 py-2" rowSpan={2}>ชื่อ</th>
+                <th className="px-3 py-2" rowSpan={2}>หมวด</th>
+                <th className="border-l border-gray-200 px-3 py-1 text-center" colSpan={2}>ภงด.1</th>
+                <th className="border-l border-gray-200 px-3 py-1 text-center" colSpan={2}>ประกันสังคม</th>
+                <th className="px-3 py-2" rowSpan={2}></th>
+              </tr>
+              <tr>
+                <th className="border-l border-gray-200 px-3 py-2 text-right">เงินได้ทั้งสิ้น</th>
+                <th className="px-3 py-2 text-right">ภาษีนำส่งทั้งสิ้น</th>
+                <th className="border-l border-gray-200 px-3 py-2 text-right">ค่าจ้างที่จ่ายจริง</th>
+                <th className="px-3 py-2 text-right">เงินสมทบผู้ประกันตน</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => {
                 const key = rowKey(row.category, row.employeeId);
-                const draft = drafts[key] ?? { pndOneAmount: "", socialSecurityBase: "" };
+                const draft = drafts[key] ?? { pndOneAmount: "", withholdingTaxAmount: "", socialSecurityBase: "", socialSecurityContribution: "" };
                 return (
                   <tr key={key} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{row.name}</td>
                     <td className="px-3 py-2 text-gray-500">{CATEGORY_LABEL[row.category]}</td>
                     {row.source === "computed" ? (
                       <>
-                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500" title="คำนวณจากปิดรอบเงินเดือนจริง แก้ไขเองไม่ได้">
+                        <td className="border-l border-gray-100 bg-gray-50 px-3 py-2 text-right text-gray-500" title="คำนวณจากปิดรอบเงินเดือนจริง แก้ไขเองไม่ได้">
                           {fmt(row.pndOneAmount)}
                         </td>
-                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500">{fmt(row.socialSecurityBase)}</td>
+                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500">{fmt(row.withholdingTaxAmount)}</td>
+                        <td className="border-l border-gray-100 bg-gray-50 px-3 py-2 text-right text-gray-500">{fmt(row.socialSecurityBase)}</td>
+                        <td className="bg-gray-50 px-3 py-2 text-right text-gray-500">{fmt(row.socialSecurityContribution)}</td>
                         <td className="bg-gray-50 px-3 py-2"></td>
                       </>
                     ) : (
                       <>
-                        <td className="px-3 py-2">
+                        <td className="border-l border-gray-100 px-3 py-2">
                           <input
                             type="number"
                             min={0}
                             value={draft.pndOneAmount}
                             onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], pndOneAmount: e.target.value } }))}
-                            className="w-28 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                            className="w-24 rounded border border-gray-300 px-2 py-1 text-right text-sm"
                           />
                         </td>
                         <td className="px-3 py-2">
                           <input
                             type="number"
                             min={0}
+                            value={draft.withholdingTaxAmount}
+                            onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], withholdingTaxAmount: e.target.value } }))}
+                            className="w-24 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                          />
+                        </td>
+                        <td className="border-l border-gray-100 px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
                             value={draft.socialSecurityBase}
                             onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], socialSecurityBase: e.target.value } }))}
-                            className="w-28 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                            className="w-24 rounded border border-gray-300 px-2 py-1 text-right text-sm"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={draft.socialSecurityContribution}
+                            onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], socialSecurityContribution: e.target.value } }))}
+                            className="w-24 rounded border border-gray-300 px-2 py-1 text-right text-sm"
                           />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">

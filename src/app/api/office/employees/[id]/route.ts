@@ -18,6 +18,8 @@ const schema = z.object({
   position: z.string().nullable().optional(),
   salary: z.number().min(0).nullable().optional(),
   isFreelance: z.boolean().optional(),
+  socialSecurityEnabled: z.boolean().optional(),
+  socialSecurityAmount: z.number().min(0).nullable().optional(),
   notes: z.string().nullable().optional(),
   bankName: z.string().nullable().optional(),
   bankAccountNumber: z.string().nullable().optional(),
@@ -49,6 +51,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.position !== undefined && canEdit("position")) data.position = parsed.data.position;
   if (parsed.data.salary !== undefined && canEdit("salary")) data.salary = parsed.data.salary;
   if (parsed.data.isFreelance !== undefined && canEdit("isFreelance")) data.isFreelance = parsed.data.isFreelance;
+  if (parsed.data.socialSecurityEnabled !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityEnabled = parsed.data.socialSecurityEnabled;
+  if (parsed.data.socialSecurityAmount !== undefined && canEdit("socialSecurityEnabled")) data.socialSecurityAmount = parsed.data.socialSecurityAmount;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
   if (parsed.data.bankName !== undefined && canEdit("bankName")) data.bankName = parsed.data.bankName;
   if (parsed.data.bankAccountNumber !== undefined && canEdit("bankAccountNumber")) data.bankAccountNumber = parsed.data.bankAccountNumber;

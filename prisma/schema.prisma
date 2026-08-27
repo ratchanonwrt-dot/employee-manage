@@ -766,6 +766,12 @@ model OfficeEmployee {
   // subject to 3% withholding tax (ภงด.3), unlike a formal office employee.
   isFreelance Boolean @default(false)
 
+  // Single flat monthly baht amount, manager-typed — unlike branch/factory
+  // there's no Period 1/Period 2 split to divide it across, since OFFICE pays
+  // once a month.
+  socialSecurityEnabled Boolean  @default(false)
+  socialSecurityAmount  Decimal? @db.Decimal(10, 2)
+
   bankName          String?
   bankAccountNumber String?
   bankAccountName   String?
@@ -862,6 +868,7 @@ model OfficePayrollRunLine {
   otPay            Decimal @db.Decimal(10, 2)
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts
   basePay          Decimal @db.Decimal(10, 2)
+  socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount
   withholdingTax   Decimal @default(0) @db.Decimal(10, 2) // 3% of (basePay + otPay), freelance only
   totalPay         Decimal @db.Decimal(10, 2)
 
@@ -1046,12 +1053,17 @@ model AccountingMonthlyEntry {
   employeeName       String
   year               Int
   month              Int // 1-12
-  // ภงด.1: sum of every income type that period (base/OT/holiday/transport/other
-  // income) — deductions of any kind, including เงินเบิก (advance), never enter this
-  // number at all, so there's nothing to subtract back out.
+  // ภงด.1 — เงินได้ทั้งสิ้น: sum of every income type that period (base/OT/holiday/
+  // transport/other income) — deductions of any kind, including เงินเบิก (advance),
+  // never enter this number at all, so there's nothing to subtract back out.
   pndOneAmount       Decimal  @db.Decimal(10, 2)
-  // ประกันสังคม: base pay only for that period — no OT, no other income, no advance.
+  // ภงด.1 — ภาษีนำส่งทั้งสิ้น: the actual withholding tax remitted that period.
+  withholdingTaxAmount Decimal @default(0) @db.Decimal(10, 2)
+  // ประกันสังคม — ค่าจ้างที่จ่ายจริง: base pay only for that period — no OT, no
+  // other income, no advance.
   socialSecurityBase Decimal  @db.Decimal(10, 2)
+  // ประกันสังคม — เงินสมทบผู้ประกันตน: the actual employee SS contribution that period.
+  socialSecurityContribution Decimal @default(0) @db.Decimal(10, 2)
 
   enteredByUserId String
   enteredByUser   UserAccount @relation("AccountingMonthlyEntryRecordedBy", fields: [enteredByUserId], references: [id])

@@ -13,6 +13,8 @@ interface OfficeEmployee {
   position: string | null;
   salary: number | null;
   isFreelance: boolean;
+  socialSecurityEnabled: boolean;
+  socialSecurityAmount: number | null;
   bankName: string | null;
   bankAccountNumber: string | null;
   bankAccountName: string | null;
@@ -36,6 +38,8 @@ const changeFieldLabel: Record<string, string> = {
   position: "ตำแหน่งงาน",
   salary: "เงินเดือน",
   isFreelance: "สถานะ Freelance",
+  socialSecurityEnabled: "หักประกันสังคม",
+  socialSecurityAmount: "ยอดหักประกันสังคม",
   bankName: "ธนาคาร",
   bankAccountNumber: "เลขบัญชี",
   bankAccountName: "ชื่อบัญชี",
@@ -61,6 +65,8 @@ const FIELD_PERMISSION: Record<string, string> = {
   position: "office.employee.edit.position",
   salary: "office.employee.edit.salary",
   isFreelance: "office.employee.edit.freelance",
+  socialSecurityEnabled: "office.employee.edit.socialSecurity",
+  socialSecurityAmount: "office.employee.edit.socialSecurity",
   notes: "office.employee.edit.notes",
   isActive: "office.employee.edit.status",
   bankName: "office.employee.edit.bankAccount",
@@ -91,6 +97,8 @@ export default function OfficeEmployeeRow({
   const [position, setPosition] = useState(employee.position ?? "");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
   const [isFreelance, setIsFreelance] = useState(employee.isFreelance);
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState(employee.socialSecurityAmount != null ? String(employee.socialSecurityAmount) : "");
   const [bankName, setBankName] = useState(employee.bankName ?? "");
   const [bankAccountNumber, setBankAccountNumber] = useState(employee.bankAccountNumber ?? "");
   const [bankAccountName, setBankAccountName] = useState(employee.bankAccountName ?? "");
@@ -120,6 +128,8 @@ export default function OfficeEmployeeRow({
     if (canEdit("position")) body.position = position || null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
     if (canEdit("isFreelance")) body.isFreelance = isFreelance;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
     if (canEdit("bankName")) body.bankName = bankName || null;
     if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
     if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
@@ -185,7 +195,14 @@ export default function OfficeEmployeeRow({
             <span className="ml-2 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-700">Freelance</span>
           )}
         </td>
-        <td className="px-4 py-2 text-gray-500">{employee.salary != null ? `${Number(employee.salary).toLocaleString()}/ด.` : "-"}</td>
+        <td className="px-4 py-2 text-gray-500">
+          {employee.salary != null ? `${Number(employee.salary).toLocaleString()}/ด.` : "-"}
+          {employee.socialSecurityEnabled && (
+            <p className="text-[11px] text-gray-400">
+              หัก ปกส. {employee.socialSecurityAmount != null ? `${Number(employee.socialSecurityAmount).toLocaleString()} บ.` : "-"}
+            </p>
+          )}
+        </td>
         <td className="whitespace-nowrap px-4 py-2">
           {showResigned ? (
             canEditStatus && (
@@ -277,6 +294,23 @@ export default function OfficeEmployeeRow({
                   <input type="checkbox" checked={isFreelance} onChange={(e) => setIsFreelance(e.target.checked)} />
                   Freelance (หัก ณ ที่จ่าย 3%)
                 </label>
+              )}
+              {canEdit("socialSecurityEnabled") && (
+                <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+                  หักประกันสังคม
+                </label>
+              )}
+              {canEdit("socialSecurityEnabled") && socialSecurityEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="ยอดหักประกันสังคม/เดือน (บาท)"
+                  value={socialSecurityAmount}
+                  onChange={(e) => setSocialSecurityAmount(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

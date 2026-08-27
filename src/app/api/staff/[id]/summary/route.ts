@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey, resolveForDate } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, roundMoney } from "@/lib/payrollCalc";
-import type { Weekday, ShiftStatus } from "@prisma/client";
+import { buildAdjustmentMap, derivePeriodDates, roundMoney } from "@/lib/payrollCalc";
+import type { PayrollRunLine, Weekday, ShiftStatus } from "@prisma/client";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -42,6 +42,34 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 
   const salary = employee.salary != null ? Number(employee.salary) : 0;
+
+  // Once a month's two branch periods are BOTH closed, that month is a real
+  // paid fact, not an estimate — reading the frozen run lines instead of
+  // recomputing from the employee's CURRENT salary is what stops a later
+  // salary edit from silently rewriting what an already-closed month shows.
+  // PART_TIME employees are paid through the separate weekly PT system
+  // (periods that don't align to calendar months), so this page's PT figures
+  // stay the live estimate they always were — nothing to freeze against here.
+  const closedByMonth = new Map<string, { period1: PayrollRunLine | null; period2: PayrollRunLine | null }>();
+  if (employee.employeeType !== "PART_TIME") {
+    const periodStarts = months.map((m) => ({
+      month: m,
+      period1: derivePeriodDates("BRANCH_PERIOD_1", { month: m }).periodStart,
+      period2: derivePeriodDates("BRANCH_PERIOD_2", { month: m }).periodStart,
+    }));
+    const runs = await prisma.payrollRun.findMany({
+      where: {
+        periodType: { in: ["BRANCH_PERIOD_1", "BRANCH_PERIOD_2"] },
+        periodStart: { in: periodStarts.flatMap((p) => [p.period1, p.period2]) },
+      },
+      include: { lines: { where: { employeeId: params.id } } },
+    });
+    for (const { month: m, period1, period2 } of periodStarts) {
+      const run1 = runs.find((r) => r.periodType === "BRANCH_PERIOD_1" && r.periodStart.getTime() === period1.getTime());
+      const run2 = runs.find((r) => r.periodType === "BRANCH_PERIOD_2" && r.periodStart.getTime() === period2.getTime());
+      closedByMonth.set(m, { period1: run1?.lines[0] ?? null, period2: run2?.lines[0] ?? null });
+    }
+  }
 
   const results = months.map((month) => {
     const dates = datesOfMonth(month);
@@ -84,6 +112,38 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const basePay = employee.employeeType === "PART_TIME" ? salary * workDays : salary; // full month = full salary
     const totalPay = basePay + otPay + holidayPay + transportTotal + transportLedgerPay + otherIncomeAmount - adjustmentDeduction;
 
+    const branches = Array.from(branchDays.entries())
+      .map(([name, days]) => ({ name, days }))
+      .sort((a, b) => b.days - a.days);
+
+    // Both halves of this month were actually closed and paid — read what was
+    // really recorded instead of the live estimate above, so this never moves
+    // again no matter what the employee's salary looks like today.
+    const closed = closedByMonth.get(month);
+    if (closed?.period1 && closed?.period2) {
+      const p1 = closed.period1;
+      const p2 = closed.period2;
+      const frozenOffDays = p1.rangeOffDays + p2.rangeOffDays;
+      return {
+        month,
+        workDays: p1.rangeWorkDays + p2.rangeWorkDays,
+        offDays: frozenOffDays,
+        availableDays, // schedule-only, not a pay figure — stays live
+        otDays: p1.otDays + p2.otDays,
+        holidayDays: p1.holidayDays + p2.holidayDays,
+        basePay: roundMoney(Number(p1.basePay) + Number(p2.basePay)),
+        otPay: roundMoney(Number(p1.otPay) + Number(p2.otPay)),
+        holidayPay: roundMoney(Number(p1.holidayPay) + Number(p2.holidayPay)),
+        adjustmentDeduction: roundMoney(Number(p1.adjustmentDeduction) + Number(p2.adjustmentDeduction)),
+        transportTotal: roundMoney(Number(p1.transportTotal) + Number(p2.transportTotal)),
+        totalPay: roundMoney(Number(p1.totalPay) + Number(p2.totalPay)),
+        minDaysOff: employee.minDaysOffPerMonth,
+        offDeficit: Math.max(0, employee.minDaysOffPerMonth - frozenOffDays),
+        branches,
+        closed: true,
+      };
+    }
+
     return {
       month,
       workDays,
@@ -99,9 +159,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       totalPay: roundMoney(totalPay),
       minDaysOff: employee.minDaysOffPerMonth,
       offDeficit: Math.max(0, employee.minDaysOffPerMonth - offDays),
-      branches: Array.from(branchDays.entries())
-        .map(([name, days]) => ({ name, days }))
-        .sort((a, b) => b.days - a.days),
+      branches,
+      closed: false,
     };
   });
 

@@ -643,6 +643,7 @@ export interface OfficePayrollRow {
   leaveDays: number;
   basePay: number;
   otPay: number;
+  socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
 }
@@ -657,6 +658,10 @@ export interface OfficeEmployeeInput {
   // Freelance office worker — same monthly pay cycle as everyone else, but
   // subject to the 3% withholding tax a formal employee isn't (ภงด.3 vs ภงด.1).
   isFreelance: boolean;
+  // Manager-typed flat baht amount, once a month — no Period 1/Period 2 split
+  // to divide it across, unlike branch/factory.
+  socialSecurityEnabled: boolean;
+  socialSecurityAmount: number | null;
 }
 
 export interface ComputeOfficePayrollParams {
@@ -666,8 +671,9 @@ export interface ComputeOfficePayrollParams {
 }
 
 /** OFFICE has no period split and no shift schedule — basePay is calendar-day
- * proration over a flat 30-day month, otPay is the manual OT ledger sum. The
- * only deduction is 3% withholding tax, and only for freelance workers. */
+ * proration over a flat 30-day month, otPay is the manual OT ledger sum.
+ * Deductions: a manager-typed flat social security amount (optional, like
+ * branch/factory), and 3% withholding tax for freelance workers only. */
 export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): OfficePayrollRow[] {
   const { monthDates, employees, adjustments } = params;
   return employees.map((e) => {
@@ -684,7 +690,8 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     const otPay = adj?.otAmount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
-    const totalPay = basePay + otPay - withholdingTax;
+    const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
+    const totalPay = basePay + otPay - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -695,6 +702,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       leaveDays,
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),
+      socialSecurityDeduction,
       withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),
     };

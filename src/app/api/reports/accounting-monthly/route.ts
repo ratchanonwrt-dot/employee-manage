@@ -17,7 +17,9 @@ const CATEGORY_BY_PERIOD_TYPE: Record<PayrollPeriodType, Exclude<Category, "othe
 
 interface MonthFigures {
   pndOneAmount: number;
+  withholdingTaxAmount: number;
   socialSecurityBase: number;
+  socialSecurityContribution: number;
   name: string;
 }
 
@@ -25,15 +27,29 @@ function entryKeyOf(category: Category, employeeId: string, month: number) {
   return `${category}:${employeeId}:${month}`;
 }
 
-/** Every income type this period, for ภงด.1 — never touches a deduction field
- * (including the "เงินเบิก"/advance figure bundled into adjustmentDeduction), so
- * there's nothing to exclude: only income fields are ever summed here. Social
- * security's base is just basePay, uniformly across categories. */
-function addRun(map: Map<string, MonthFigures>, category: Category, employeeId: string, month: number, name: string, pndOne: number, basePay: number) {
+/** Every income type this period, for ภงด.1's "เงินได้ทั้งสิ้น" — never touches a
+ * deduction field (including the "เงินเบิก"/advance figure bundled into
+ * adjustmentDeduction), so there's nothing to exclude: only income fields are
+ * ever summed there. The other three figures are read straight off the frozen
+ * payroll run line — they're already the real withheld/contributed amounts,
+ * nothing to derive. */
+function addRun(
+  map: Map<string, MonthFigures>,
+  category: Category,
+  employeeId: string,
+  month: number,
+  name: string,
+  pndOne: number,
+  withholdingTax: number,
+  basePay: number,
+  socialSecurityContribution: number
+) {
   const key = entryKeyOf(category, employeeId, month);
-  const cur = map.get(key) ?? { pndOneAmount: 0, socialSecurityBase: 0, name };
+  const cur = map.get(key) ?? { pndOneAmount: 0, withholdingTaxAmount: 0, socialSecurityBase: 0, socialSecurityContribution: 0, name };
   cur.pndOneAmount += pndOne;
+  cur.withholdingTaxAmount += withholdingTax;
   cur.socialSecurityBase += basePay;
+  cur.socialSecurityContribution += socialSecurityContribution;
   map.set(key, cur);
 }
 
@@ -54,19 +70,19 @@ async function computeYear(year: number) {
       for (const l of run.lines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportTotal) + Number(l.otherIncomeAmount);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
       }
     } else if (category === "factory") {
       for (const l of run.factoryLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
       }
     } else {
       for (const l of run.officeLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, basePay);
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
       }
     }
   }
@@ -109,12 +125,30 @@ export async function GET(req: NextRequest) {
   // (computed from a real closed payroll run, or manually added), so a long list
   // of currently-active people who simply have no catch-up needed this month
   // never clutters a historical month. Use "เพิ่มพนักงาน" to add anyone else.
-  const rows: { category: Category; employeeId: string; name: string; pndOneAmount: number; socialSecurityBase: number; source: "computed" | "manual" }[] = [];
+  const rows: {
+    category: Category;
+    employeeId: string;
+    name: string;
+    pndOneAmount: number;
+    withholdingTaxAmount: number;
+    socialSecurityBase: number;
+    socialSecurityContribution: number;
+    source: "computed" | "manual";
+  }[] = [];
   const seen = new Set<string>();
   for (const [key, v] of computed) {
     const [category, employeeId, m] = key.split(":");
     if (Number(m) !== month) continue;
-    rows.push({ category: category as Category, employeeId, name: v.name, pndOneAmount: v.pndOneAmount, socialSecurityBase: v.socialSecurityBase, source: "computed" });
+    rows.push({
+      category: category as Category,
+      employeeId,
+      name: v.name,
+      pndOneAmount: v.pndOneAmount,
+      withholdingTaxAmount: v.withholdingTaxAmount,
+      socialSecurityBase: v.socialSecurityBase,
+      socialSecurityContribution: v.socialSecurityContribution,
+      source: "computed",
+    });
     seen.add(`${category}:${employeeId}`);
   }
   for (const m of manualEntries) {
@@ -125,7 +159,9 @@ export async function GET(req: NextRequest) {
       employeeId: m.employeeId,
       name: m.employeeName,
       pndOneAmount: Number(m.pndOneAmount),
+      withholdingTaxAmount: Number(m.withholdingTaxAmount),
       socialSecurityBase: Number(m.socialSecurityBase),
+      socialSecurityContribution: Number(m.socialSecurityContribution),
       source: "manual",
     });
     seen.add(key);
@@ -145,7 +181,9 @@ const postSchema = z.object({
   year: z.number().int(),
   month: z.number().int().min(1).max(12),
   pndOneAmount: z.number().min(0),
+  withholdingTaxAmount: z.number().min(0),
   socialSecurityBase: z.number().min(0),
+  socialSecurityContribution: z.number().min(0),
 });
 
 export async function POST(req: NextRequest) {
@@ -176,13 +214,17 @@ export async function POST(req: NextRequest) {
       year,
       month,
       pndOneAmount: parsed.data.pndOneAmount,
+      withholdingTaxAmount: parsed.data.withholdingTaxAmount,
       socialSecurityBase: parsed.data.socialSecurityBase,
+      socialSecurityContribution: parsed.data.socialSecurityContribution,
       enteredByUserId: staff.accountId,
     },
     update: {
       employeeName: parsed.data.employeeName,
       pndOneAmount: parsed.data.pndOneAmount,
+      withholdingTaxAmount: parsed.data.withholdingTaxAmount,
       socialSecurityBase: parsed.data.socialSecurityBase,
+      socialSecurityContribution: parsed.data.socialSecurityContribution,
       enteredByUserId: staff.accountId,
     },
   });

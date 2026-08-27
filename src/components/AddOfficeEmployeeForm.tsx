@@ -12,6 +12,8 @@ export default function AddOfficeEmployeeForm() {
   const [position, setPosition] = useState("");
   const [salary, setSalary] = useState("");
   const [isFreelance, setIsFreelance] = useState(false);
+  const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
+  const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
   const [bankName, setBankName] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
@@ -34,6 +36,8 @@ export default function AddOfficeEmployeeForm() {
         position: position || undefined,
         salary: salary ? Number(salary) : undefined,
         isFreelance,
+        socialSecurityEnabled,
+        socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
         bankName: bankName || undefined,
         bankAccountNumber: bankAccountNumber || undefined,
         bankAccountName: bankAccountName || undefined,
@@ -53,6 +57,8 @@ export default function AddOfficeEmployeeForm() {
     setPosition("");
     setSalary("");
     setIsFreelance(false);
+    setSocialSecurityEnabled(false);
+    setSocialSecurityAmount("");
     setBankName("");
     setBankAccountNumber("");
     setBankAccountName("");
@@ -80,6 +86,21 @@ export default function AddOfficeEmployeeForm() {
         <input type="checkbox" checked={isFreelance} onChange={(e) => setIsFreelance(e.target.checked)} />
         Freelance (หัก ณ ที่จ่าย 3%)
       </label>
+      <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
+        <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
+        หักประกันสังคม
+      </label>
+      {socialSecurityEnabled && (
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="ยอดหักประกันสังคม/เดือน (บาท)"
+          value={socialSecurityAmount}
+          onChange={(e) => setSocialSecurityAmount(e.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+        />
+      )}
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

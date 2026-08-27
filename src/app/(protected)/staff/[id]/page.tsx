@@ -24,6 +24,9 @@ interface MonthSummary {
   minDaysOff: number;
   offDeficit: number;
   branches: BranchDay[];
+  /** Both branch periods for this month are closed — the figures shown are the
+   * frozen, actually-paid amounts, not a live estimate from today's salary. */
+  closed: boolean;
 }
 
 interface EmployeeInfo {
@@ -146,7 +149,14 @@ export default function EmployeeDetailPage() {
             <tbody>
               {data.map((m) => (
                 <tr key={m.month} className="border-t border-gray-100">
-                  <td className="px-4 py-2 font-bold text-gray-800">{m.month}</td>
+                  <td className="px-4 py-2 font-bold text-gray-800">
+                    {m.month}
+                    {m.closed && (
+                      <span className="ml-1 text-xs font-normal text-gray-400" title="ปิดรอบแล้ว — ตัวเลขคือยอดที่จ่ายจริง ไม่เปลี่ยนตามเงินเดือนปัจจุบัน">
+                        🔒
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2">
                     <div className="flex flex-wrap gap-1">
                       {m.branches.length === 0 ? (
