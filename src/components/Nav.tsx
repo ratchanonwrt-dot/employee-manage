@@ -109,21 +109,28 @@ const TONES = {
   },
 } as const;
 
-/** One work area. The heading carries a one-line hint of what the area is for,
- * because a title alone ("ออฟฟิส") doesn't tell someone whether the thing they
- * came to do lives inside it. */
+/** One work area, collapsed to just its heading until opened — seven groups'
+ * worth of links shown all at once is what actually reads as "เยอะมาก" here,
+ * not any one group on its own. The heading itself is the toggle, and the
+ * group holding the current page opens itself automatically (see the
+ * `openGroup` effect in Nav) so you're never hunting for where you already
+ * are. */
 function NavGroup({
   title,
   hint,
   tone = "slate",
   links,
   pathname,
+  open,
+  onToggle,
 }: {
   title?: string;
   hint?: string;
   tone?: Tone;
   links: NavLink[];
   pathname: string;
+  open: boolean;
+  onToggle: () => void;
 }) {
   if (links.length === 0) return null;
   const t = TONES[tone];
@@ -131,29 +138,37 @@ function NavGroup({
   return (
     <div className={clsx("mb-3 rounded-xl py-2 pl-2 pr-1", t.tab)}>
       {title && (
-        <div className="mb-1.5 flex items-center gap-2 px-1">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="mb-1.5 flex w-full items-center gap-2 px-1 text-left"
+          aria-expanded={open}
+        >
           <span className={clsx("h-6 w-1 shrink-0 rounded-full", t.bar)} />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className={clsx("text-xs font-extrabold tracking-wide", t.title)}>{title}</p>
-            {hint && <p className="text-[10px] font-medium text-gray-400">{hint}</p>}
+            {hint && <p className="truncate text-[10px] font-medium text-gray-400">{hint}</p>}
           </div>
+          <span className={clsx("shrink-0 text-[10px] transition-transform", t.title, open && "rotate-90")}>▸</span>
+        </button>
+      )}
+      {open && (
+        <div className="flex flex-col gap-0.5">
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={clsx(
+                "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                pathname === link.href ? clsx("font-bold shadow-sm", t.active) : clsx("font-medium", t.idle)
+              )}
+            >
+              <span>{link.icon}</span>
+              {link.label}
+            </Link>
+          ))}
         </div>
       )}
-      <div className="flex flex-col gap-0.5">
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={clsx(
-              "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
-              pathname === link.href ? clsx("font-bold shadow-sm", t.active) : clsx("font-medium", t.idle)
-            )}
-          >
-            <span>{link.icon}</span>
-            {link.label}
-          </Link>
-        ))}
-      </div>
     </div>
   );
 }
@@ -204,6 +219,27 @@ export default function Nav({
     ...(isMaster ? [{ href: "/permissions", label: "ตั้งค่าสิทธิ์", icon: "🛡️" }] : []),
   ];
 
+  // Titles double as the accordion's keys — each is already unique across the
+  // groups rendered below.
+  const groupDefs = [
+    { title: "ข้อมูลรวม", links: dataGroupLinks },
+    { title: "สาขา + Part-time", links: branchLinks },
+    { title: "Check-in", links: checkinLinks },
+    { title: "โรงงาน", links: factoryLinks },
+    { title: "ออฟฟิส", links: officeGroupLinks },
+    { title: "เงินเดือน", links: payrollGroupLinks },
+    { title: "ผู้ดูแลระบบ", links: adminLinks },
+  ];
+  const activeGroupTitle = groupDefs.find((g) => g.links.some((l) => l.href === pathname))?.title ?? null;
+  const [openGroup, setOpenGroup] = useState<string | null>(activeGroupTitle);
+
+  // Whichever group holds the page you just navigated to opens on its own —
+  // manually opening a different group in the meantime is still yours to do,
+  // this only fires again once the route itself changes.
+  useEffect(() => {
+    if (activeGroupTitle) setOpenGroup(activeGroupTitle);
+  }, [activeGroupTitle]);
+
   return (
     <>
       {/* Mobile top bar — the sidebar below is off-screen by default on small
@@ -249,6 +285,8 @@ export default function Nav({
             tone="slate"
             links={dataGroupLinks}
             pathname={pathname}
+            open={openGroup === "ข้อมูลรวม"}
+            onToggle={() => setOpenGroup((v) => (v === "ข้อมูลรวม" ? null : "ข้อมูลรวม"))}
           />
           <NavGroup
             title="สาขา + Part-time"
@@ -256,6 +294,8 @@ export default function Nav({
             tone="blue"
             links={branchLinks}
             pathname={pathname}
+            open={openGroup === "สาขา + Part-time"}
+            onToggle={() => setOpenGroup((v) => (v === "สาขา + Part-time" ? null : "สาขา + Part-time"))}
           />
           <NavGroup
             title="Check-in"
@@ -263,17 +303,44 @@ export default function Nav({
             tone="blue"
             links={checkinLinks}
             pathname={pathname}
+            open={openGroup === "Check-in"}
+            onToggle={() => setOpenGroup((v) => (v === "Check-in" ? null : "Check-in"))}
           />
-          <NavGroup title="โรงงาน" hint="เวลา ขาด ลา OT" tone="amber" links={factoryLinks} pathname={pathname} />
-          <NavGroup title="ออฟฟิส" hint="ลา OT เงินเดือน" tone="violet" links={officeGroupLinks} pathname={pathname} />
+          <NavGroup
+            title="โรงงาน"
+            hint="เวลา ขาด ลา OT"
+            tone="amber"
+            links={factoryLinks}
+            pathname={pathname}
+            open={openGroup === "โรงงาน"}
+            onToggle={() => setOpenGroup((v) => (v === "โรงงาน" ? null : "โรงงาน"))}
+          />
+          <NavGroup
+            title="ออฟฟิส"
+            hint="ลา OT เงินเดือน"
+            tone="violet"
+            links={officeGroupLinks}
+            pathname={pathname}
+            open={openGroup === "ออฟฟิส"}
+            onToggle={() => setOpenGroup((v) => (v === "ออฟฟิส" ? null : "ออฟฟิส"))}
+          />
           <NavGroup
             title="เงินเดือน"
             hint="ตรวจ → approve → คำนวณ → สลิป"
             tone="emerald"
             links={payrollGroupLinks}
             pathname={pathname}
+            open={openGroup === "เงินเดือน"}
+            onToggle={() => setOpenGroup((v) => (v === "เงินเดือน" ? null : "เงินเดือน"))}
           />
-          <NavGroup title="ผู้ดูแลระบบ" tone="rose" links={adminLinks} pathname={pathname} />
+          <NavGroup
+            title="ผู้ดูแลระบบ"
+            tone="rose"
+            links={adminLinks}
+            pathname={pathname}
+            open={openGroup === "ผู้ดูแลระบบ"}
+            onToggle={() => setOpenGroup((v) => (v === "ผู้ดูแลระบบ" ? null : "ผู้ดูแลระบบ"))}
+          />
         </nav>
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
