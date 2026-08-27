@@ -47,28 +47,29 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // paid fact, not an estimate — reading the frozen run lines instead of
   // recomputing from the employee's CURRENT salary is what stops a later
   // salary edit from silently rewriting what an already-closed month shows.
-  // PART_TIME employees are paid through the separate weekly PT system
-  // (periods that don't align to calendar months), so this page's PT figures
-  // stay the live estimate they always were — nothing to freeze against here.
+  // Looked up by CURRENT date range, not current employeeType — someone who is
+  // PART_TIME today may have been ROTATING/FIXED (and paid through real closed
+  // branch periods) in an earlier month, and gating this on their current type
+  // would skip real frozen data for exactly the employees whose type changed.
+  // A line only ever comes back for a month they were actually paid this way;
+  // a PART_TIME-only history simply produces no lines here, same as before.
   const closedByMonth = new Map<string, { period1: PayrollRunLine | null; period2: PayrollRunLine | null }>();
-  if (employee.employeeType !== "PART_TIME") {
-    const periodStarts = months.map((m) => ({
-      month: m,
-      period1: derivePeriodDates("BRANCH_PERIOD_1", { month: m }).periodStart,
-      period2: derivePeriodDates("BRANCH_PERIOD_2", { month: m }).periodStart,
-    }));
-    const runs = await prisma.payrollRun.findMany({
-      where: {
-        periodType: { in: ["BRANCH_PERIOD_1", "BRANCH_PERIOD_2"] },
-        periodStart: { in: periodStarts.flatMap((p) => [p.period1, p.period2]) },
-      },
-      include: { lines: { where: { employeeId: params.id } } },
-    });
-    for (const { month: m, period1, period2 } of periodStarts) {
-      const run1 = runs.find((r) => r.periodType === "BRANCH_PERIOD_1" && r.periodStart.getTime() === period1.getTime());
-      const run2 = runs.find((r) => r.periodType === "BRANCH_PERIOD_2" && r.periodStart.getTime() === period2.getTime());
-      closedByMonth.set(m, { period1: run1?.lines[0] ?? null, period2: run2?.lines[0] ?? null });
-    }
+  const periodStarts = months.map((m) => ({
+    month: m,
+    period1: derivePeriodDates("BRANCH_PERIOD_1", { month: m }).periodStart,
+    period2: derivePeriodDates("BRANCH_PERIOD_2", { month: m }).periodStart,
+  }));
+  const closedRuns = await prisma.payrollRun.findMany({
+    where: {
+      periodType: { in: ["BRANCH_PERIOD_1", "BRANCH_PERIOD_2"] },
+      periodStart: { in: periodStarts.flatMap((p) => [p.period1, p.period2]) },
+    },
+    include: { lines: { where: { employeeId: params.id } } },
+  });
+  for (const { month: m, period1, period2 } of periodStarts) {
+    const run1 = closedRuns.find((r) => r.periodType === "BRANCH_PERIOD_1" && r.periodStart.getTime() === period1.getTime());
+    const run2 = closedRuns.find((r) => r.periodType === "BRANCH_PERIOD_2" && r.periodStart.getTime() === period2.getTime());
+    closedByMonth.set(m, { period1: run1?.lines[0] ?? null, period2: run2?.lines[0] ?? null });
   }
 
   const results = months.map((month) => {
