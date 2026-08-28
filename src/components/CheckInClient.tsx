@@ -376,12 +376,22 @@ function CameraSheet({
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Once a browser has an explicit "denied" recorded for this site, no script
+  // can make it show the native camera prompt again — that block exists
+  // specifically so a page can't spam someone into allowing it. The one
+  // self-serve fix left is the browser's own site-permission control (the
+  // lock icon by the address bar), so this flags when to point at it.
+  const [permissionDenied, setPermissionDenied] = useState(false);
   // What a black screen with nothing on it actually means, in plain Thai —
   // "กล้องดำ" was reported as a totally blank screen with no clue whether the
   // camera never turned on, permission was denied, or something hung. This is
   // shown the whole time the video area would otherwise just be an empty
   // black box, so there's always SOMETHING readable on screen.
   const [stage, setStage] = useState<"requesting" | "opening">("requesting");
+  // Bumping this re-runs the whole camera-acquisition effect below, so
+  // someone who just fixed the permission in their browser's own settings can
+  // retry in place instead of reloading the page.
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ timeLabel: string; lateMinutes: number | null } | null>(null);
 
   useEffect(() => {
@@ -406,7 +416,7 @@ function CameraSheet({
       switch (name) {
         case "NotAllowedError":
         case "PermissionDeniedError":
-          return "ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาไปที่ตั้งค่าเบราว์เซอร์/เครื่อง แล้วอนุญาตกล้องสำหรับเว็บนี้ จากนั้นเปิดหน้านี้ใหม่";
+          return "ไม่ได้รับอนุญาตให้ใช้กล้อง";
         case "NotFoundError":
         case "DevicesNotFoundError":
           return "ไม่พบกล้องในอุปกรณ์นี้";
@@ -424,7 +434,14 @@ function CameraSheet({
       }
     }
 
+    function isDenied(err: unknown): boolean {
+      const name = err instanceof DOMException ? err.name : null;
+      return name === "NotAllowedError" || name === "PermissionDeniedError";
+    }
+
     async function start() {
+      setError(null);
+      setPermissionDenied(false);
       try {
         setStage("requesting");
         // getUserMedia can hang indefinitely on some devices — a permission
@@ -484,7 +501,10 @@ function CameraSheet({
         if (cancelled) return;
         setReady(true);
       } catch (err) {
-        if (!cancelled) setError(messageFor(err));
+        if (!cancelled) {
+          setError(messageFor(err));
+          setPermissionDenied(isDenied(err));
+        }
       }
     }
 
@@ -494,7 +514,7 @@ function CameraSheet({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, []);
+  }, [attempt]);
 
   async function capture() {
     const video = videoRef.current;
@@ -619,7 +639,34 @@ function CameraSheet({
               )}
             </div>
 
-            {error && <p className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+            {error && (
+              <div className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                <p>{error}</p>
+                {/* No script can re-trigger the native permission prompt once
+                    denied — that block is deliberate, to stop a page from
+                    spamming someone into allowing it. The browser's own
+                    site-permission control is the only self-serve fix left,
+                    so point at exactly where it lives instead of sending
+                    someone to hunt through phone settings. */}
+                {permissionDenied && (
+                  <>
+                    <ol className="mt-2 list-decimal space-y-1 pl-4">
+                      <li>แตะไอคอนรูปกุญแจ 🔒 (หรือ ⓘ) ข้างช่อง URL ด้านบนจอ</li>
+                      <li>เลือก &quot;สิทธิ์การเข้าถึง&quot; หรือ &quot;Permissions&quot; แล้วหา &quot;กล้อง / Camera&quot;</li>
+                      <li>เปลี่ยนเป็น &quot;อนุญาต / Allow&quot;</li>
+                      <li>กดปุ่ม &quot;ลองอีกครั้ง&quot; ด้านล่าง</li>
+                    </ol>
+                    <button
+                      type="button"
+                      onClick={() => setAttempt((a) => a + 1)}
+                      className="mt-3 w-full rounded-lg bg-red-600 px-4 py-2 font-semibold text-white"
+                    >
+                      ลองอีกครั้ง
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
 
             <button
               type="button"
