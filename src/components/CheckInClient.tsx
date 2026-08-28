@@ -376,6 +376,12 @@ function CameraSheet({
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What a black screen with nothing on it actually means, in plain Thai —
+  // "กล้องดำ" was reported as a totally blank screen with no clue whether the
+  // camera never turned on, permission was denied, or something hung. This is
+  // shown the whole time the video area would otherwise just be an empty
+  // black box, so there's always SOMETHING readable on screen.
+  const [stage, setStage] = useState<"requesting" | "opening">("requesting");
   const [result, setResult] = useState<{ timeLabel: string; lateMinutes: number | null } | null>(null);
 
   useEffect(() => {
@@ -391,16 +397,52 @@ function CameraSheet({
       return v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0;
     }
 
+    // getUserMedia's own DOMException names, translated to something a shop
+    // employee can act on instead of one generic "เปิดกล้องไม่ได้" for every
+    // cause — permission denied and "another app is using the camera" need
+    // completely different fixes from the person's side.
+    function messageFor(err: unknown): string {
+      const name = err instanceof DOMException ? err.name : null;
+      switch (name) {
+        case "NotAllowedError":
+        case "PermissionDeniedError":
+          return "ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาไปที่ตั้งค่าเบราว์เซอร์/เครื่อง แล้วอนุญาตกล้องสำหรับเว็บนี้ จากนั้นเปิดหน้านี้ใหม่";
+        case "NotFoundError":
+        case "DevicesNotFoundError":
+          return "ไม่พบกล้องในอุปกรณ์นี้";
+        case "NotReadableError":
+        case "TrackStartError":
+          return "กล้องกำลังถูกแอปอื่นใช้งานอยู่ ปิดแอปกล้อง/วิดีโอคอลอื่นแล้วลองใหม่";
+        case "OverconstrainedError":
+          return "กล้องของอุปกรณ์นี้ใช้กับระบบไม่ได้ ลองเครื่องอื่น";
+        case "SecurityError":
+          return "เปิดหน้านี้ผ่านลิงก์ที่ไม่ปลอดภัย (ต้องเป็น https)";
+        case "TIMEOUT":
+          return "ขอสิทธิ์ใช้กล้องนานเกินไป เช็คว่ามีข้อความขอสิทธิ์กล้องเด้งขึ้นมาไหม แล้วลองปิดเปิดหน้านี้ใหม่";
+        default:
+          return "เปิดกล้องไม่ได้ กรุณาอนุญาตให้เว็บใช้กล้อง แล้วลองใหม่";
+      }
+    }
+
     async function start() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
+        setStage("requesting");
+        // getUserMedia can hang indefinitely on some devices — a permission
+        // prompt that never surfaces, a WebView quirk — with nothing on
+        // screen to say so. A hard timeout turns that into a real error
+        // instead of a black screen forever.
+        const stream = await Promise.race([
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new DOMException("", "TIMEOUT")), 12000)),
+        ]);
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
+        setStage("opening");
         streamRef.current = stream;
         const video = videoRef.current;
         if (!video) return;
@@ -441,8 +483,8 @@ function CameraSheet({
         await new Promise((resolve) => setTimeout(resolve, 400));
         if (cancelled) return;
         setReady(true);
-      } catch {
-        setError("เปิดกล้องไม่ได้ กรุณาอนุญาตให้เว็บใช้กล้อง แล้วลองใหม่");
+      } catch (err) {
+        if (!cancelled) setError(messageFor(err));
       }
     }
 
@@ -563,6 +605,18 @@ function CameraSheet({
                 autoPlay
                 className="h-full w-full -scale-x-100 object-cover"
               />
+              {/* A bare black box with nothing on it is exactly what "กล้องดำ"
+                  reports looked like — no way to tell open-and-waiting apart
+                  from actually broken. This overlay disappears the moment a
+                  real frame exists, or gives way to the error message below. */}
+              {!ready && !error && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white">
+                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-white/30 border-t-white" />
+                  <p className="text-sm font-medium">
+                    {stage === "requesting" ? "กำลังขอสิทธิ์ใช้กล้อง..." : "กำลังเปิดกล้อง..."}
+                  </p>
+                </div>
+              )}
             </div>
 
             {error && <p className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
