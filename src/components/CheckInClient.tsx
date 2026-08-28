@@ -381,6 +381,16 @@ function CameraSheet({
   useEffect(() => {
     let cancelled = false;
 
+    // videoWidth/videoHeight come from loadedmetadata, which on some devices
+    // fires BEFORE a real frame has actually decoded — checking only the
+    // dimensions (as this used to) can see them already non-zero and skip
+    // straight to ready with nothing painted yet, the same black-frame race
+    // this is supposed to prevent. readyState >= HAVE_CURRENT_DATA is the
+    // actual "a frame exists" signal.
+    function hasFrame(v: HTMLVideoElement) {
+      return v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0;
+    }
+
     async function start() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -394,25 +404,42 @@ function CameraSheet({
         streamRef.current = stream;
         const video = videoRef.current;
         if (!video) return;
+        // If the camera hardware dies or another app grabs it mid-session,
+        // the video element otherwise just keeps showing its last (possibly
+        // black) frame with no signal anything went wrong.
+        stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+          if (!cancelled) setError("กล้องหลุดการเชื่อมต่อ กรุณาลองใหม่");
+        });
         video.srcObject = stream;
         await video.play().catch(() => undefined);
 
         // getUserMedia granting the camera, and even play() resolving, doesn't
         // mean a real frame has decoded yet — some tablets lag a beat behind
-        // both. Tapping "ถ่ายรูป" in that gap draws a 0×0 video onto the
+        // both. Tapping "ถ่ายรูป" in that gap draws a blank video onto the
         // canvas, which is exactly what a black/blank selfie is. Wait for an
         // actual frame (or give up after a timeout) instead of trusting play().
-        if (video.videoWidth === 0) {
+        if (!hasFrame(video)) {
           await Promise.race([
-            new Promise<void>((resolve) => video.addEventListener("loadeddata", () => resolve(), { once: true })),
+            new Promise<void>((resolve) => {
+              const check = () => hasFrame(video) && resolve();
+              video.addEventListener("loadeddata", check);
+              video.addEventListener("canplay", check);
+              check(); // in case it became ready while these listeners were being attached
+            }),
             new Promise<void>((resolve) => setTimeout(resolve, 8000)),
           ]);
         }
         if (cancelled) return;
-        if (video.videoWidth === 0 || video.videoHeight === 0) {
+        if (!hasFrame(video)) {
           setError("กล้องเปิดแล้วแต่ยังไม่มีภาพ ลองปิดแล้วเปิดหน้านี้ใหม่");
           return;
         }
+        // A frame existing isn't the same as a USABLE one — some front
+        // cameras take a moment of auto-exposure ramp-up after the very first
+        // frame, during which every draw is still genuinely near-black. A
+        // short settle window here is cheap insurance against that.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        if (cancelled) return;
         setReady(true);
       } catch {
         setError("เปิดกล้องไม่ได้ กรุณาอนุญาตให้เว็บใช้กล้อง แล้วลองใหม่");
@@ -430,7 +457,7 @@ function CameraSheet({
   async function capture() {
     const video = videoRef.current;
     if (!video || busy) return;
-    if (video.videoWidth === 0 || video.videoHeight === 0) {
+    if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
       setError("กล้องยังไม่มีภาพ กรุณารอสักครู่แล้วลองใหม่");
       return;
     }
@@ -451,6 +478,25 @@ function CameraSheet({
     // mirrored so it feels like a mirror, but the stored evidence should look
     // like the person, not like their reflection.
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Last line of defence against a black selfie, whatever the cause — a
+    // frame the browser insists is "ready" can still be solid black during a
+    // camera's auto-exposure ramp-up, or if the stream died the instant after
+    // the readiness check above. Reject on the actual pixels rather than
+    // trusting any readiness signal, and let the person just try again while
+    // the camera is still running.
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let sum = 0;
+    let samples = 0;
+    for (let i = 0; i < data.length; i += 4 * 7) {
+      sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+      samples++;
+    }
+    if (samples > 0 && sum / samples < 8) {
+      setError("ภาพมืดเกินไป กล้องอาจยังปรับแสงไม่เสร็จ กรุณาลองถ่ายใหม่อีกครั้ง");
+      setBusy(false);
+      return;
+    }
 
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", SELFIE_QUALITY)
