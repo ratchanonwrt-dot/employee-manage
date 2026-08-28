@@ -22,6 +22,7 @@ export default async function AttendancePage() {
       canManageDevices={hasPermission(permissions, "attendance.device.manage")}
       canGenerateAdjustments={hasPermission(permissions, "attendance.adjustment.generate")}
       canManageAllowedEmployees={hasPermission(permissions, "employee.edit.allowedBranches")}
+      canEditBranchLogins={hasPermission(permissions, "branch.edit.checkInTimes")}
     />
   );
 }

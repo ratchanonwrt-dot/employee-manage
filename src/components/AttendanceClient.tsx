@@ -127,13 +127,15 @@ export default function AttendanceClient({
   canManageDevices,
   canGenerateAdjustments,
   canManageAllowedEmployees,
+  canEditBranchLogins,
 }: {
   canEdit: boolean;
   canManageDevices: boolean;
   canGenerateAdjustments: boolean;
   canManageAllowedEmployees: boolean;
+  canEditBranchLogins: boolean;
 }) {
-  const [tab, setTab] = useState<"day" | "review" | "devices" | "allowed">("day");
+  const [tab, setTab] = useState<"day" | "review" | "devices" | "allowed" | "logins">("day");
   const [date, setDate] = useState(todayBangkok());
   const [branchId, setBranchId] = useState("");
   const [data, setData] = useState<DayResponse | null>(null);
@@ -182,6 +184,9 @@ export default function AttendanceClient({
         <TabButton active={tab === "allowed"} onClick={() => setTab("allowed")}>
           พนักงานที่เช็คอินได้
         </TabButton>
+        <TabButton active={tab === "logins"} onClick={() => setTab("logins")}>
+          ไอดีล็อกอินสาขา
+        </TabButton>
       </div>
 
       {tab === "devices" ? (
@@ -190,6 +195,8 @@ export default function AttendanceClient({
         <ReviewPanel canGenerate={canGenerateAdjustments} />
       ) : tab === "allowed" ? (
         <AllowedEmployeesPanel canManage={canManageAllowedEmployees} />
+      ) : tab === "logins" ? (
+        <BranchLoginsPanel canEdit={canEditBranchLogins} />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -1194,6 +1201,182 @@ function AllowedEmployeesPanel({ canManage }: { canManage: boolean }) {
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+interface BranchLoginRow {
+  id: string;
+  code: string;
+  name: string;
+  checkInLoginId: string | null;
+  phone: string | null;
+}
+
+/** A branch's checkInLoginId only ever gets typed on the tablet, so a wrong
+ * one on the wrong branch is invisible until someone happens to pair a
+ * device and lands in the wrong place — the exact incident this list exists
+ * to catch before it happens: every branch's login side by side, sorted so a
+ * duplicate or an out-of-sequence one stands out. */
+function BranchLoginsPanel({ canEdit }: { canEdit: boolean }) {
+  const [branches, setBranches] = useState<BranchLoginRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<"name" | "login">("login");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const res = await fetch("/api/branches", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
+    } else {
+      setBranches(data.branches);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const sorted = [...branches].sort((a, b) => {
+    if (sortBy === "name") return a.name.localeCompare(b.name, "th");
+    // Logins are "lamunn.saimai.grab.NN@gmail.com" — sorting the raw string
+    // still groups them in numeric-ish order and puts any blank ones last.
+    if (!a.checkInLoginId) return 1;
+    if (!b.checkInLoginId) return -1;
+    return a.checkInLoginId.localeCompare(b.checkInLoginId);
+  });
+
+  function startEdit(b: BranchLoginRow) {
+    setEditingId(b.id);
+    setEditValue(b.checkInLoginId ?? "");
+  }
+
+  async function save(b: BranchLoginRow) {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/branches/${b.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ checkInLoginId: editValue.trim() || null }),
+    });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error ?? "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setEditingId(null);
+    await load();
+  }
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-gray-500">
+        ไอดีล็อกอิน IMS/POS ของทุกสาขาในที่เดียว — พนักงานจับคู่เครื่องเช็คอินด้วยไอดีนี้ ถ้าไอดีสาขาไหนตรงกับของสาขาอื่นโดยไม่ได้ตั้งใจ
+        เครื่องจะจับคู่ผิดสาขาทันทีโดยไม่มีอะไรเตือน — เรียงตามไอดีเพื่อให้เห็นรายการที่ซ้ำหรือไม่ตรงลำดับง่ายขึ้น
+      </p>
+
+      <div className="mb-3 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setSortBy("login")}
+          className={`rounded-full px-3 py-1 text-xs font-bold ${sortBy === "login" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600"}`}
+        >
+          เรียงตามไอดี
+        </button>
+        <button
+          type="button"
+          onClick={() => setSortBy("name")}
+          className={`rounded-full px-3 py-1 text-xs font-bold ${sortBy === "name" ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600"}`}
+        >
+          เรียงตามชื่อสาขา
+        </button>
+      </div>
+
+      {error && (
+        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>
+      )}
+
+      {loading ? (
+        <p className="text-gray-400">กำลังโหลด...</p>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
+              <tr>
+                <th className="px-4 py-3">รหัสสาขา</th>
+                <th className="px-4 py-3">ชื่อสาขา</th>
+                <th className="px-4 py-3">ไอดีล็อกอิน (IMS/POS)</th>
+                {canEdit && <th className="px-4 py-3"></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((b) => (
+                <tr key={b.id} className="border-t border-gray-100">
+                  <td className="px-4 py-2 font-mono font-bold text-brand-700">{b.code}</td>
+                  <td className="px-4 py-2 font-bold text-gray-800">{b.name}</td>
+                  <td className="px-4 py-2">
+                    {editingId === b.id ? (
+                      <input
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="w-64 rounded border border-gray-300 px-2 py-1 text-sm"
+                      />
+                    ) : b.checkInLoginId ? (
+                      <span className="text-gray-700">{b.checkInLoginId}</span>
+                    ) : (
+                      <span className="font-bold text-amber-600" title="ยังไม่มีไอดีล็อกอิน ใช้รหัสสาขาแทนได้">
+                        ยังไม่มีไอดีล็อกอิน
+                      </span>
+                    )}
+                  </td>
+                  {canEdit && (
+                    <td className="whitespace-nowrap px-4 py-2 text-right">
+                      {editingId === b.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void save(b)}
+                            disabled={busy}
+                            className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {busy ? "..." : "บันทึก"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="ml-1 rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600"
+                          >
+                            ยกเลิก
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(b)}
+                          className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600"
+                        >
+                          แก้ไข
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

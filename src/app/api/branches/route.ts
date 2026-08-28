@@ -2,6 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
+import { requireStaff } from "@/lib/requireStaff";
+
+/** Every branch's check-in login ID in one place — a mismatch here (staff at
+ * one shop typing the login ID that's actually recorded against a different
+ * branch) silently pairs their tablet with the wrong branch's roster and
+ * confused HR once already. Viewing is open to any signed-in staff, same as
+ * the main branches page — only editing is permission-gated. */
+export async function GET() {
+  const staff = await requireStaff();
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const branches = await prisma.branch.findMany({
+    where: { isActive: true },
+    select: { id: true, code: true, name: true, checkInLoginId: true, phone: true },
+    orderBy: { name: "asc" },
+  });
+  return NextResponse.json({ branches });
+}
 
 const requirement = z.number().int().min(0).max(99);
 
