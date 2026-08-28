@@ -389,9 +389,26 @@ function CameraSheet({
           return;
         }
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play().catch(() => undefined);
+
+        // getUserMedia granting the camera, and even play() resolving, doesn't
+        // mean a real frame has decoded yet — some tablets lag a beat behind
+        // both. Tapping "ถ่ายรูป" in that gap draws a 0×0 video onto the
+        // canvas, which is exactly what a black/blank selfie is. Wait for an
+        // actual frame (or give up after a timeout) instead of trusting play().
+        if (video.videoWidth === 0) {
+          await Promise.race([
+            new Promise<void>((resolve) => video.addEventListener("loadeddata", () => resolve(), { once: true })),
+            new Promise<void>((resolve) => setTimeout(resolve, 8000)),
+          ]);
+        }
+        if (cancelled) return;
+        if (video.videoWidth === 0 || video.videoHeight === 0) {
+          setError("กล้องเปิดแล้วแต่ยังไม่มีภาพ ลองปิดแล้วเปิดหน้านี้ใหม่");
+          return;
         }
         setReady(true);
       } catch {
@@ -410,6 +427,10 @@ function CameraSheet({
   async function capture() {
     const video = videoRef.current;
     if (!video || busy) return;
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      setError("กล้องยังไม่มีภาพ กรุณารอสักครู่แล้วลองใหม่");
+      return;
+    }
     setBusy(true);
     setError(null);
 
@@ -630,8 +651,8 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
               {busy ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
             </button>
             <p className="mt-3 text-xs text-gray-400">
-              ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น แล้วเริ่มใช้งานได้ทันที
-              ถ้าไม่มีเบอร์ในระบบ เครื่องจะรอ HR อนุมัติก่อนถึงจะเช็คอินได้
+              ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น
+              และไม่ว่าทางไหน HR ต้องกดอนุมัติเครื่องนี้ก่อนถึงจะเช็คอินได้
             </p>
           </>
         ) : (
@@ -668,7 +689,7 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
             >
               ย้อนกลับ
             </button>
-            <p className="mt-3 text-xs text-gray-400">ยืนยันรหัสถูกต้องแล้วเริ่มเช็คอินได้ทันที ไม่ต้องรอ HR อนุมัติ</p>
+            <p className="mt-3 text-xs text-gray-400">หลังยืนยันแล้ว HR ต้องกดอนุมัติเครื่องนี้อีกครั้งก่อนถึงจะเช็คอินได้</p>
           </>
         )}
       </div>

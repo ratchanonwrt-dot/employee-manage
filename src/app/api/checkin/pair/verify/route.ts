@@ -8,11 +8,11 @@ import { createPairedDevice } from "@/lib/checkInDevice";
  * long-lived, branch-scoped cookie, so staff never see a login screen or an
  * OTP prompt again — until HR revokes the device.
  *
- * The device is created ALREADY APPROVED. Requesting this OTP in the first
- * place goes through the central kitchen, so a code correctly read off the
- * shop's phone is already the real gate — a separate HR approval afterward
- * would just be re-checking the same thing. HR still sees every device paired
- * this way on the devices page and can revoke it at any time. */
+ * The device still starts UNAPPROVED, same as the shared-password path —
+ * this used to auto-approve on the theory that requesting the OTP already
+ * goes through the central kitchen, but HR asked to require their own
+ * approval on every device again regardless of how it paired, so the OTP
+ * step only proves the phone, not the device. */
 
 const schema = z.object({
   branchCode: z.string().min(1).max(120),
@@ -39,13 +39,12 @@ export async function POST(req: NextRequest) {
   const { cookie } = await createPairedDevice(req, branch, {
     label: parsed.data.label,
     pairedPhone: result.phone ?? branch.phone,
-    approved: true,
   });
 
   const response = NextResponse.json({
     ok: true,
     branch: { id: branch.id, code: branch.code, name: branch.name },
-    approved: true,
+    approved: false,
   });
   response.cookies.set(cookie.name, cookie.value, cookie.options);
   return response;
