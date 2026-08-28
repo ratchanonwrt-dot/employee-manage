@@ -15,6 +15,15 @@ export function sharedPasswordConfigured(): boolean {
   return Boolean(process.env.CHECKIN_SHARED_PASSWORD);
 }
 
+/** Company-wide kill switch for the phone-OTP step, independent of any one
+ * branch's phone number. Off for now means every branch pairs on the shared
+ * password alone, exactly like a branch with no phone recorded already does —
+ * turning OTP back on later is deleting this one env var, not touching the
+ * OTP routes or UI, which stay in place untouched. */
+export function otpEnabled(): boolean {
+  return process.env.CHECKIN_OTP_ENABLED !== "false";
+}
+
 /** Constant-time comparison. Barely a secret, but leaking its length through
  * timing costs nothing to avoid. */
 export function verifySharedPassword(input: string): boolean {

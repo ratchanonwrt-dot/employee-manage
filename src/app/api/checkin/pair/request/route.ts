@@ -2,22 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { findBranchByTypedCode } from "@/lib/branchCode";
 import { requestBranchOtp } from "@/lib/branchOtp";
-import { verifySharedPassword } from "@/lib/checkInAuth";
+import { otpEnabled, verifySharedPassword } from "@/lib/checkInAuth";
 import { createPairedDevice } from "@/lib/checkInDevice";
 
 /** Step 1 of pairing a check-in device: the branch login and the shared
  * password.
  *
- * If the branch has a phone on file, that buys an OTP sent to THAT PHONE and
- * nowhere else — the destination never comes from the request. That is the
- * point: the password is a default everybody knows and proves nothing, while
- * reading a code off the shop's phone means being at the shop.
+ * If the branch has a phone on file AND OTP is currently switched on, that
+ * buys an OTP sent to THAT PHONE and nowhere else — the destination never
+ * comes from the request. That is the point: the password is a default
+ * everybody knows and proves nothing, while reading a code off the shop's
+ * phone means being at the shop.
  *
- * Branches whose phone hasn't been recorded yet pair on the password alone and
- * skip straight to a device. It's weaker, and it's the difference between the
- * system being usable now and waiting on thirty phone numbers — which is
- * affordable only because a paired device still records nothing until HR
- * approves it, with the handset and network shown next to the request.
+ * Branches whose phone hasn't been recorded yet — or every branch, while
+ * otpEnabled() is off — pair on the password alone and skip straight to a
+ * device. It's weaker, and it's affordable only because a paired device still
+ * records nothing until HR approves it, with the handset and network shown
+ * next to the request.
  *
  * Public on purpose: nobody at a branch has a UserAccount. */
 
@@ -51,9 +52,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "รหัสผ่านไม่ถูกต้อง" }, { status: 401 });
   }
 
-  // No phone recorded yet: nothing to send a code to, so the password is all
-  // there is. Pair immediately and let the approval step carry the weight.
-  if (!branch.phone) {
+  // No phone recorded yet, or OTP is switched off company-wide: pair
+  // immediately on the password alone and let the approval step carry the
+  // weight.
+  if (!branch.phone || !otpEnabled()) {
     const { cookie } = await createPairedDevice(req, branch, { label: parsed.data.label });
     const response = NextResponse.json({
       ok: true,

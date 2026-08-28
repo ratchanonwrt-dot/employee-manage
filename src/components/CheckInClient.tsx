@@ -40,6 +40,10 @@ interface Props {
   initialBranch: { code: string; name: string } | null;
   /** Paired, but HR hasn't approved this device yet. */
   initialPending: boolean;
+  /** Whether the phone-OTP step is switched on company-wide right now — see
+   * src/lib/checkInAuth.ts. When off, every branch pairs on the shared
+   * password alone regardless of whether it has a phone on file. */
+  otpEnabled: boolean;
 }
 
 /** Longest edge of the stored selfie. Big enough for HR to recognise a face,
@@ -64,7 +68,7 @@ const STATE_STYLE: Record<AttendanceState, { label: string; className: string }>
   OFF: { label: "ไม่มีในตารางวันนี้", className: "bg-blue-50 text-blue-700" },
 };
 
-export default function CheckInClient({ initialBranch, initialPending }: Props) {
+export default function CheckInClient({ initialBranch, initialPending, otpEnabled }: Props) {
   const [branch, setBranch] = useState(initialBranch);
   const [pending, setPending] = useState(initialPending);
   const [roster, setRoster] = useState<RosterResponse | null>(null);
@@ -116,10 +120,9 @@ export default function CheckInClient({ initialBranch, initialPending }: Props) 
   if (!branch) {
     return (
       <PairScreen
+        otpEnabled={otpEnabled}
         onPaired={(b) => {
           setBranch(b);
-          // OTP-verified pairing is approved immediately — no need to sit on
-          // the waiting screen for a poll to notice what's already true.
           setPending(!b.approved);
         }}
       />
@@ -545,7 +548,13 @@ function CameraSheet({
  *
  * Neither step grants anything by itself: the device that comes out of it is
  * unapproved until HR says otherwise. */
-function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: string; approved: boolean }) => void }) {
+function PairScreen({
+  otpEnabled,
+  onPaired,
+}: {
+  otpEnabled: boolean;
+  onPaired: (branch: { code: string; name: string; approved: boolean }) => void;
+}) {
   const [step, setStep] = useState<"login" | "otp">("login");
   const [branchCode, setBranchCode] = useState("");
   const [password, setPassword] = useState("");
@@ -651,8 +660,8 @@ function PairScreen({ onPaired }: { onPaired: (branch: { code: string; name: str
               {busy ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
             </button>
             <p className="mt-3 text-xs text-gray-400">
-              ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น
-              และไม่ว่าทางไหน HR ต้องกดอนุมัติเครื่องนี้ก่อนถึงจะเช็คอินได้
+              {otpEnabled && "ถ้าสาขามีเบอร์โทรร้านในระบบแล้ว จะมีรหัส OTP ส่งไปที่เบอร์นั้นให้กรอกต่ออีกขั้น "}
+              HR ต้องกดอนุมัติเครื่องนี้ก่อนถึงจะเช็คอินได้
             </p>
           </>
         ) : (
