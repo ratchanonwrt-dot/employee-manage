@@ -113,14 +113,18 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     });
   }
 
-  // OFFICE_MONTHLY — the only deduction is 3% withholding tax, freelance only
+  // OFFICE_MONTHLY — optional social security deduction, plus 3% withholding tax for freelance only
   return run.officeLines.map((l) => {
     const items: LineItem[] = [];
     const basePay = Number(l.basePay);
     const otPay = Number(l.otPay);
+    const otherIncomeAmount = Number(l.otherIncomeAmount);
+    const ss = Number(l.socialSecurityDeduction);
     const wht = Number(l.withholdingTax);
     if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
     if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+    if (otherIncomeAmount !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncomeAmount, sign: "+" });
+    if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
     if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
     return {
       employeeId: l.employeeId,

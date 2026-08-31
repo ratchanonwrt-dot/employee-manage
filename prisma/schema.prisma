@@ -772,6 +772,12 @@ model OfficeEmployee {
   socialSecurityEnabled Boolean  @default(false)
   socialSecurityAmount  Decimal? @db.Decimal(10, 2)
 
+  // Flat monthly allowance (transport/travel etc.) — a fixed figure on the
+  // employee record, not a per-trip/per-day calculation like branch's
+  // transportPerTrip, since OFFICE has no daily attendance to count trips
+  // against.
+  otherIncomeAmount Decimal? @db.Decimal(10, 2)
+
   bankName          String?
   bankAccountNumber String?
   bankAccountName   String?
@@ -866,6 +872,7 @@ model OfficePayrollRunLine {
   salary           Decimal @db.Decimal(10, 2)
   paidCalendarDays Int
   otPay            Decimal @db.Decimal(10, 2)
+  otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // flat monthly allowance, from the employee record
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts
   basePay          Decimal @db.Decimal(10, 2)
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount

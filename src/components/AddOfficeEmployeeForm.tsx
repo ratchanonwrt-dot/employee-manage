@@ -14,6 +14,7 @@ export default function AddOfficeEmployeeForm() {
   const [isFreelance, setIsFreelance] = useState(false);
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(false);
   const [socialSecurityAmount, setSocialSecurityAmount] = useState("");
+  const [otherIncomeAmount, setOtherIncomeAmount] = useState("");
   const [bankName, setBankName] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
@@ -38,6 +39,7 @@ export default function AddOfficeEmployeeForm() {
         isFreelance,
         socialSecurityEnabled,
         socialSecurityAmount: socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : undefined,
+        otherIncomeAmount: otherIncomeAmount ? Number(otherIncomeAmount) : undefined,
         bankName: bankName || undefined,
         bankAccountNumber: bankAccountNumber || undefined,
         bankAccountName: bankAccountName || undefined,
@@ -59,6 +61,7 @@ export default function AddOfficeEmployeeForm() {
     setIsFreelance(false);
     setSocialSecurityEnabled(false);
     setSocialSecurityAmount("");
+    setOtherIncomeAmount("");
     setBankName("");
     setBankAccountNumber("");
     setBankAccountName("");
@@ -101,6 +104,15 @@ export default function AddOfficeEmployeeForm() {
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
       )}
+      <input
+        type="number"
+        min={0}
+        step="0.01"
+        placeholder="รายได้อื่นๆ/เดือน (ค่ารถ/ค่าเดินทาง)"
+        value={otherIncomeAmount}
+        onChange={(e) => setOtherIncomeAmount(e.target.value)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+      />
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />

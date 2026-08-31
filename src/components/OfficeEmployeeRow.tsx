@@ -15,6 +15,7 @@ interface OfficeEmployee {
   isFreelance: boolean;
   socialSecurityEnabled: boolean;
   socialSecurityAmount: number | null;
+  otherIncomeAmount: number | null;
   bankName: string | null;
   bankAccountNumber: string | null;
   bankAccountName: string | null;
@@ -40,6 +41,7 @@ const changeFieldLabel: Record<string, string> = {
   isFreelance: "สถานะ Freelance",
   socialSecurityEnabled: "หักประกันสังคม",
   socialSecurityAmount: "ยอดหักประกันสังคม",
+  otherIncomeAmount: "รายได้อื่นๆ",
   bankName: "ธนาคาร",
   bankAccountNumber: "เลขบัญชี",
   bankAccountName: "ชื่อบัญชี",
@@ -67,6 +69,7 @@ const FIELD_PERMISSION: Record<string, string> = {
   isFreelance: "office.employee.edit.freelance",
   socialSecurityEnabled: "office.employee.edit.socialSecurity",
   socialSecurityAmount: "office.employee.edit.socialSecurity",
+  otherIncomeAmount: "office.employee.edit.otherIncome",
   notes: "office.employee.edit.notes",
   isActive: "office.employee.edit.status",
   bankName: "office.employee.edit.bankAccount",
@@ -99,6 +102,7 @@ export default function OfficeEmployeeRow({
   const [isFreelance, setIsFreelance] = useState(employee.isFreelance);
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
   const [socialSecurityAmount, setSocialSecurityAmount] = useState(employee.socialSecurityAmount != null ? String(employee.socialSecurityAmount) : "");
+  const [otherIncomeAmount, setOtherIncomeAmount] = useState(employee.otherIncomeAmount != null ? String(employee.otherIncomeAmount) : "");
   const [bankName, setBankName] = useState(employee.bankName ?? "");
   const [bankAccountNumber, setBankAccountNumber] = useState(employee.bankAccountNumber ?? "");
   const [bankAccountName, setBankAccountName] = useState(employee.bankAccountName ?? "");
@@ -130,6 +134,7 @@ export default function OfficeEmployeeRow({
     if (canEdit("isFreelance")) body.isFreelance = isFreelance;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
+    if (canEdit("otherIncomeAmount")) body.otherIncomeAmount = otherIncomeAmount ? Number(otherIncomeAmount) : null;
     if (canEdit("bankName")) body.bankName = bankName || null;
     if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
     if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
@@ -201,6 +206,9 @@ export default function OfficeEmployeeRow({
             <p className="text-[11px] text-gray-400">
               หัก ปกส. {employee.socialSecurityAmount != null ? `${Number(employee.socialSecurityAmount).toLocaleString()} บ.` : "-"}
             </p>
+          )}
+          {employee.otherIncomeAmount != null && Number(employee.otherIncomeAmount) > 0 && (
+            <p className="text-[11px] text-gray-400">รายได้อื่นๆ +{Number(employee.otherIncomeAmount).toLocaleString()} บ.</p>
           )}
         </td>
         <td className="whitespace-nowrap px-4 py-2">
@@ -309,6 +317,17 @@ export default function OfficeEmployeeRow({
                   placeholder="ยอดหักประกันสังคม/เดือน (บาท)"
                   value={socialSecurityAmount}
                   onChange={(e) => setSocialSecurityAmount(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              )}
+              {canEdit("otherIncomeAmount") && (
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="รายได้อื่นๆ/เดือน (ค่ารถ/ค่าเดินทาง)"
+                  value={otherIncomeAmount}
+                  onChange={(e) => setOtherIncomeAmount(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
               )}

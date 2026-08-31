@@ -88,6 +88,7 @@ export default async function OfficeEmployeesPage({ searchParams }: { searchPara
                     ...e,
                     salary: e.salary != null ? Number(e.salary) : null,
                     socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null,
+                    otherIncomeAmount: e.otherIncomeAmount != null ? Number(e.otherIncomeAmount) : null,
                   }}
                   permissions={permissions}
                   showResigned={showResigned}

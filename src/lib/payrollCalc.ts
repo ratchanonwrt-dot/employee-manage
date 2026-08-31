@@ -643,6 +643,7 @@ export interface OfficePayrollRow {
   leaveDays: number;
   basePay: number;
   otPay: number;
+  otherIncomeAmount: number;
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
@@ -662,6 +663,8 @@ export interface OfficeEmployeeInput {
   // to divide it across, unlike branch/factory.
   socialSecurityEnabled: boolean;
   socialSecurityAmount: number | null;
+  // Flat monthly allowance (transport/travel etc.) from the employee record.
+  otherIncomeAmount: number | null;
 }
 
 export interface ComputeOfficePayrollParams {
@@ -691,7 +694,8 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     const leaveDays = adj?.leaveCount ?? 0;
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
     const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
-    const totalPay = basePay + otPay - socialSecurityDeduction - withholdingTax;
+    const otherIncomeAmount = roundMoney(e.otherIncomeAmount ?? 0);
+    const totalPay = basePay + otPay + otherIncomeAmount - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -702,6 +706,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       leaveDays,
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),
+      otherIncomeAmount,
       socialSecurityDeduction,
       withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),

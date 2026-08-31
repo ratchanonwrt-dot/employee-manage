@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
         leaveDays: l.leaveCount,
         basePay: Number(l.basePay),
         otPay: Number(l.otPay),
+        otherIncomeAmount: Number(l.otherIncomeAmount),
         socialSecurityDeduction: Number(l.socialSecurityDeduction),
         withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),
@@ -63,6 +64,7 @@ export async function GET(req: NextRequest) {
         isFreelance: true,
         socialSecurityEnabled: true,
         socialSecurityAmount: true,
+        otherIncomeAmount: true,
       },
       orderBy: { name: "asc" },
     }),
@@ -83,6 +85,7 @@ export async function GET(req: NextRequest) {
       isFreelance: e.isFreelance,
       socialSecurityEnabled: e.socialSecurityEnabled,
       socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null,
+      otherIncomeAmount: e.otherIncomeAmount != null ? Number(e.otherIncomeAmount) : null,
     })),
     adjustments,
   });

@@ -12,6 +12,8 @@ interface PayrollRow {
   leaveDays: number;
   basePay: number;
   otPay: number;
+  otherIncomeAmount: number;
+  socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
 }
@@ -111,8 +113,8 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เงินเดือนพนักงานออฟฟิส</h1>
       <p className="mb-4 text-sm text-gray-500">
-        จ่ายเดือนละครั้งเต็มเดือน ไม่มีประกันสังคม — พนักงาน Freelance หักภาษี ณ ที่จ่าย 3% ให้อัตโนมัติ ที่เหลือไม่มีการหักเงินใดๆ —
-        บันทึก OT/ลา ได้ที่หน้า &quot;OT/ลา&quot;
+        จ่ายเดือนละครั้งเต็มเดือน หักประกันสังคมตามยอดที่ตั้งไว้ในข้อมูลพนักงาน — พนักงาน Freelance หักภาษี ณ ที่จ่าย 3% เพิ่มให้อัตโนมัติ —
+        บันทึก OT/ลา ได้ที่หน้า &quot;OT/ลา&quot; แก้ไขประกันสังคม/รายได้อื่นๆ ได้ที่ข้อมูลพนักงาน
         {payDate && (
           <>
             {" "}
@@ -173,6 +175,8 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
                 <SortableHeader label="จ่ายตามวัน (/30)" sortKeyFor="workDays" className="px-3 py-3 text-center" />
                 <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
                 <SortableHeader label="OT" sortKeyFor="otPay" className="px-3 py-3 text-right" />
+                <th className="px-3 py-3 text-right">รายได้อื่นๆ</th>
+                <th className="px-3 py-3 text-right">หักประกันสังคม</th>
                 <th className="px-3 py-3 text-right">หัก 3%</th>
                 <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
               </tr>
@@ -180,7 +184,7 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานออฟฟิส
                   </td>
                 </tr>
@@ -201,6 +205,8 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
                     </td>
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     <td className="px-3 py-2 text-right font-medium text-purple-700">{r.otPay > 0 ? `${r.otPay.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium text-green-700">{r.otherIncomeAmount > 0 ? `+${r.otherIncomeAmount.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium text-red-600">{r.socialSecurityDeduction > 0 ? `-${r.socialSecurityDeduction.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-red-600">{r.withholdingTax > 0 ? `-${r.withholdingTax.toLocaleString()} ฿` : "-"}</td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
@@ -210,7 +216,7 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={6} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={8} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

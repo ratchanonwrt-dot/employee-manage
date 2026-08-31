@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
         isFreelance: true,
         socialSecurityEnabled: true,
         socialSecurityAmount: true,
+        otherIncomeAmount: true,
       },
       orderBy: { name: "asc" },
     }),
@@ -86,6 +87,7 @@ export async function POST(req: NextRequest) {
       isFreelance: e.isFreelance,
       socialSecurityEnabled: e.socialSecurityEnabled,
       socialSecurityAmount: e.socialSecurityAmount != null ? Number(e.socialSecurityAmount) : null,
+      otherIncomeAmount: e.otherIncomeAmount != null ? Number(e.otherIncomeAmount) : null,
     })),
     adjustments,
   });
