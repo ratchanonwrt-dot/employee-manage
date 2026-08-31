@@ -24,6 +24,19 @@ function pad(n: number) {
 function sumRows(rows: Row[]) {
   return rows.reduce((sum, r) => sum + r.totalPay, 0);
 }
+/** PT runs weekly (Mon-Sun), not by calendar month, so a week is counted
+ * toward whichever month its Monday falls in — the same week a branch
+ * would see it close. Returns each Monday date (YYYY-MM-DD) in that month. */
+function mondaysInMonth(month: string): string[] {
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const last = new Date(Date.UTC(y, m, 0));
+  const mondays: string[] = [];
+  for (let d = first; d <= last; d = new Date(d.getTime() + 86400000)) {
+    if (d.getUTCDay() === 1) mondays.push(d.toISOString().slice(0, 10));
+  }
+  return mondays;
+}
 
 function SimpleTable({ title, rows, loading, accentClass }: { title: string; rows: Row[]; loading: boolean; accentClass: string }) {
   const subtotal = sumRows(rows);
@@ -99,6 +112,10 @@ export default function PayrollSummaryClient({
   const [factoryP1Rows, setFactoryP1Rows] = useState<Row[]>([]);
   const [factoryP2Rows, setFactoryP2Rows] = useState<Row[]>([]);
   const [officeRows, setOfficeRows] = useState<Row[]>([]);
+  // PT is aggregated across every Monday-starting week in the month (see
+  // mondaysInMonth) and merged per employee, so it can sit alongside the
+  // other categories as one "whole month" figure.
+  const [ptRows, setPtRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,12 +139,33 @@ export default function PayrollSummaryClient({
         if (res.ok) setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay })));
         else setError((prev) => prev ?? data.error ?? fallbackError);
       };
+      // PT closes weekly, not by period, so every Monday-starting week landing
+      // in this month is fetched separately and merged per employee.
+      const ptWeekStarts = canViewBranch ? mondaysInMonth(month) : [];
+      const ptResPromise = Promise.all(ptWeekStarts.map((w) => fetch(`/api/payroll/pt-weekly?weekStart=${w}`)));
+
       await Promise.all([
         readRows(branchP1Res, setBranchP1Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ"),
         readRows(branchP2Res, setBranchP2Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ"),
         readRows(factoryP1Res, setFactoryP1Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ"),
         readRows(factoryP2Res, setFactoryP2Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ"),
         readRows(officeRes, setOfficeRows, "โหลดข้อมูลเงินเดือนออฟฟิสไม่สำเร็จ"),
+        (async () => {
+          const ptResponses = await ptResPromise;
+          const ptMap = new Map<string, Row>();
+          for (const res of ptResponses) {
+            const data = await res.json();
+            if (res.ok) {
+              for (const r of data.rows as Row[]) {
+                const existing = ptMap.get(r.id);
+                ptMap.set(r.id, { id: r.id, name: r.name, totalPay: (existing?.totalPay ?? 0) + r.totalPay });
+              }
+            } else {
+              setError((prev) => prev ?? data.error ?? "โหลดข้อมูลเงินเดือน PT ไม่สำเร็จ");
+            }
+          }
+          setPtRows(Array.from(ptMap.values()));
+        })(),
       ]);
     } finally {
       setLoading(false);
@@ -144,12 +182,15 @@ export default function PayrollSummaryClient({
   const branchMonthTotal = sumRows(branchP1Rows) + sumRows(branchP2Rows);
   const factoryMonthTotal = sumRows(factoryP1Rows) + sumRows(factoryP2Rows);
   const officeMonthTotal = sumRows(officeRows);
-  const grandMonthTotal = branchMonthTotal + factoryMonthTotal + officeMonthTotal;
+  const ptMonthTotal = sumRows(ptRows);
+  const grandMonthTotal = branchMonthTotal + factoryMonthTotal + officeMonthTotal + ptMonthTotal;
 
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">สรุปเงินเดือนรวม</h1>
-      <p className="mb-4 text-sm text-gray-500">ค่าใช้จ่ายพนักงานทั้งเดือน แยกตามหมวด — ไม่รวม PT รายสัปดาห์ (ดูแยกได้ที่หน้า &quot;เงินเดือน PT&quot;)</p>
+      <p className="mb-4 text-sm text-gray-500">
+        ค่าใช้จ่ายพนักงานทั้งเดือน แยกตามหมวด รวม PT รายสัปดาห์ด้วย (นับสัปดาห์ที่วันจันทร์ตกอยู่ในเดือนนี้ — ดูแยกได้ที่หน้า &quot;เงินเดือน PT&quot;)
+      </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">เดือน</label>
@@ -164,10 +205,11 @@ export default function PayrollSummaryClient({
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
       <p className="mb-2 text-sm font-extrabold text-gray-700">สรุปทั้งเดือน — จ่ายเท่าไหร่ แยกตามหมวด</p>
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-5">
         {canViewBranch && <StatCard label="สาขา (ทั้งเดือน)" value={branchMonthTotal} />}
         {canViewFactory && <StatCard label="โรงงาน (ทั้งเดือน)" value={factoryMonthTotal} />}
         {canViewOffice && <StatCard label="ออฟฟิส (ทั้งเดือน)" value={officeMonthTotal} />}
+        {canViewBranch && <StatCard label="PT รายสัปดาห์ (ทั้งเดือน)" value={ptMonthTotal} />}
         <StatCard label="รวมค่าพนักงานทั้งเดือน" value={grandMonthTotal} accent />
       </div>
 
@@ -197,9 +239,10 @@ export default function PayrollSummaryClient({
         </>
       )}
 
-      {canViewOffice && (
-        <div className="mt-6 grid grid-cols-1 gap-4">
-          <SimpleTable title="พนักงานออฟฟิส (รวมทั้งเดือน)" rows={officeRows} loading={loading} accentClass="bg-amber-600" />
+      {(canViewOffice || canViewBranch) && (
+        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {canViewOffice && <SimpleTable title="พนักงานออฟฟิส (รวมทั้งเดือน)" rows={officeRows} loading={loading} accentClass="bg-amber-600" />}
+          {canViewBranch && <SimpleTable title="พนักงาน Part-time (รวมทั้งเดือน)" rows={ptRows} loading={loading} accentClass="bg-purple-600" />}
         </div>
       )}
     </div>
