@@ -24,9 +24,6 @@ function pad(n: number) {
 function sumRows(rows: Row[]) {
   return rows.reduce((sum, r) => sum + r.totalPay, 0);
 }
-/** PT runs weekly (Mon-Sun), not by calendar month, so a week is counted
- * toward whichever month its Monday falls in — the same week a branch
- * would see it close. Returns each Monday date (YYYY-MM-DD) in that month. */
 function mondaysInMonth(month: string): string[] {
   const [y, m] = month.split("-").map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
@@ -36,6 +33,16 @@ function mondaysInMonth(month: string): string[] {
     if (d.getUTCDay() === 1) mondays.push(d.toISOString().slice(0, 10));
   }
   return mondays;
+}
+/** PT cuts off every Sunday and pays the following Monday — a "month's cost"
+ * here means whichever weeks actually get TRANSFERRED within that month, not
+ * whichever weeks start in it. So: find every Monday (a payday) landing in
+ * this month, then step back 7 days to get that payday's week-start param. */
+function ptWeekStartsPaidInMonth(month: string): string[] {
+  return mondaysInMonth(month).map((payDateStr) => {
+    const payDate = new Date(`${payDateStr}T00:00:00.000Z`);
+    return new Date(payDate.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+  });
 }
 
 function SimpleTable({ title, rows, loading, accentClass }: { title: string; rows: Row[]; loading: boolean; accentClass: string }) {
@@ -139,9 +146,9 @@ export default function PayrollSummaryClient({
         if (res.ok) setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay })));
         else setError((prev) => prev ?? data.error ?? fallbackError);
       };
-      // PT closes weekly, not by period, so every Monday-starting week landing
-      // in this month is fetched separately and merged per employee.
-      const ptWeekStarts = canViewBranch ? mondaysInMonth(month) : [];
+      // PT closes weekly, not by period — only weeks that actually pay out
+      // within this month are fetched, then merged per employee.
+      const ptWeekStarts = canViewBranch ? ptWeekStartsPaidInMonth(month) : [];
       const ptResPromise = Promise.all(ptWeekStarts.map((w) => fetch(`/api/payroll/pt-weekly?weekStart=${w}`)));
 
       await Promise.all([
@@ -189,7 +196,7 @@ export default function PayrollSummaryClient({
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">สรุปเงินเดือนรวม</h1>
       <p className="mb-4 text-sm text-gray-500">
-        ค่าใช้จ่ายพนักงานทั้งเดือน แยกตามหมวด รวม PT รายสัปดาห์ด้วย (นับสัปดาห์ที่วันจันทร์ตกอยู่ในเดือนนี้ — ดูแยกได้ที่หน้า &quot;เงินเดือน PT&quot;)
+        ค่าใช้จ่ายพนักงานทั้งเดือน แยกตามหมวด รวม PT รายสัปดาห์ด้วย (เอาเฉพาะรอบที่โอนเงินภายในเดือนนี้ — ดูแยกได้ที่หน้า &quot;เงินเดือน PT&quot;)
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
