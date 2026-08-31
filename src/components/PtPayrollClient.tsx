@@ -125,7 +125,7 @@ export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
         )}
         {closed && payrollRunId && canClose && (
           <a href={`/api/payroll/periods/${payrollRunId}/export`} className="rounded-full bg-brand-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-brand-700">
-            ⬇️ Export CSV ส่งบัญชี
+            ⬇️ Export Excel ส่งบัญชี
           </a>
         )}
         {closed && payrollRunId && (
