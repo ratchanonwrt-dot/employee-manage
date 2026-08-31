@@ -12,6 +12,7 @@ interface BranchConfirmationRow {
   confirmed: boolean;
   confirmedByName: string | null;
   confirmedAt: string | null;
+  note: string | null;
 }
 
 interface RosterEmployee {
@@ -176,7 +177,10 @@ export default function PayrollReviewClient() {
             <div key={b.branchId} className={clsx("rounded-2xl border-2 p-5 shadow-sm", b.confirmed ? "border-green-300 bg-green-50" : "border-gray-200 bg-white")}>
               <p className="mb-3 text-xl font-extrabold text-gray-800">{b.name}</p>
               {b.confirmed ? (
-                <div className="mb-3 rounded-full bg-green-500 px-4 py-2 text-center text-base font-extrabold text-white">✅ ยืนยันแล้ว โดย {b.confirmedByName}</div>
+                <div className="mb-3">
+                  <div className="rounded-full bg-green-500 px-4 py-2 text-center text-base font-extrabold text-white">✅ ยืนยันแล้ว โดย {b.confirmedByName}</div>
+                  {b.note && <p className="mt-1 text-center text-xs text-gray-400">{b.note}</p>}
+                </div>
               ) : (
                 <div className="mb-3 rounded-full bg-gray-200 px-4 py-2 text-center text-base font-extrabold text-gray-600">ยังไม่ตรวจสอบ</div>
               )}

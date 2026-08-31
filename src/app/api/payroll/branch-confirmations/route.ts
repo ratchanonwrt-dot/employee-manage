@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
       confirmed: !!c,
       confirmedByName: c?.confirmedByUser.name ?? null,
       confirmedAt: c?.confirmedAt ?? null,
+      note: c?.note ?? null,
     };
   });
 
@@ -95,6 +96,41 @@ export async function POST(req: NextRequest) {
 
   const periodEnd = derivePeriodDates(parsed.data.periodType, { month: parsed.data.month, weekStart: parsed.data.weekStart }).periodEnd;
 
+  // A branch-period confirmation (Period 1/2) is a review of every day in
+  // that range, and any PT weekly week that fits entirely inside it was
+  // reviewed as part of the same pass — making someone confirm that week
+  // again separately would just be re-checking data already vouched for.
+  // Only Mon-Sun weeks fully contained in [periodStart, periodEnd] qualify;
+  // a week that spills over the period boundary was NOT fully covered by
+  // this confirmation and still needs its own.
+  const overlappingWeekStarts: Date[] = [];
+  if (parsed.data.periodType === "BRANCH_PERIOD_1" || parsed.data.periodType === "BRANCH_PERIOD_2") {
+    for (let d = new Date(periodStart); d <= periodEnd; d = new Date(d.getTime() + 86_400_000)) {
+      const weekEnd = new Date(d.getTime() + 6 * 86_400_000);
+      if (d.getUTCDay() === 1 && weekEnd <= periodEnd) overlappingWeekStarts.push(d);
+    }
+  }
+
+  const ptWeeksNeedingBranch = await Promise.all(
+    overlappingWeekStarts.map(async (weekStart) => {
+      const weekEnd = new Date(weekStart.getTime() + 6 * 86_400_000);
+      // Same relevance check the review list and the close-period gate use —
+      // no point auto-confirming a week this branch had no PT call-in for.
+      const hasPtCallIn = await prisma.dailyShiftOverride.findFirst({
+        where: {
+          branchId: parsed.data.branchId,
+          date: { gte: weekStart, lte: weekEnd },
+          status: "WORKING",
+          employee: { employeeType: "PART_TIME" },
+        },
+        select: { id: true },
+      });
+      return hasPtCallIn ? weekStart : null;
+    })
+  );
+
+  const periodLabel = parsed.data.periodType === "BRANCH_PERIOD_1" ? "งวดที่ 1" : "งวดที่ 2";
+
   const [confirmation] = await prisma.$transaction([
     prisma.branchPeriodConfirmation.upsert({
       where: { branchId_periodType_periodStart: { branchId: parsed.data.branchId, periodType: parsed.data.periodType, periodStart } },
@@ -114,6 +150,21 @@ export async function POST(req: NextRequest) {
       where: { branchId: parsed.data.branchId, date: { gte: periodStart, lte: periodEnd }, approvedAt: null },
       data: { approvedByUserId: staff.accountId, approvedAt: new Date() },
     }),
+    ...ptWeeksNeedingBranch
+      .filter((weekStart): weekStart is Date => weekStart !== null)
+      .map((weekStart) =>
+        prisma.branchPeriodConfirmation.upsert({
+          where: { branchId_periodType_periodStart: { branchId: parsed.data.branchId, periodType: "PART_TIME_WEEKLY" as const, periodStart: weekStart } },
+          create: {
+            branchId: parsed.data.branchId,
+            periodType: "PART_TIME_WEEKLY",
+            periodStart: weekStart,
+            confirmedByUserId: staff.accountId,
+            note: `ยืนยันอัตโนมัติจากการยืนยัน${periodLabel}`,
+          },
+          update: {},
+        })
+      ),
   ]);
 
   return NextResponse.json({ ok: true, confirmation });
