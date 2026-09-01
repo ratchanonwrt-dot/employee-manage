@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -79,7 +80,7 @@ export async function GET(req: NextRequest) {
           monthlyWorkDays: 0,
           rangeWorkDays: l.rangeWorkDays,
           rangeOffDays: 0,
-          paidCalendarDays: l.paidCalendarDays,
+          paidCalendarDays: Number(l.paidCalendarDays),
           leaveDays: 0,
           otHours: Number(l.otHours),
           otDays: 0,
@@ -161,6 +162,10 @@ export async function GET(req: NextRequest) {
     attendanceByEmployee.set(a.employeeId, list);
   }
 
+  // A raise typed after this range already ended must not bounce its pay.
+  const postRangeLogs = await loadPostRangeChangeLogs("factory", rangeEnd);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, rangeEnd, "salary");
+
   const rows = computeFactoryPayrollRows({
     monthDates,
     rangeStart,
@@ -169,7 +174,7 @@ export async function GET(req: NextRequest) {
       id: e.id,
       name: e.name,
       position: e.position,
-      salary: e.salary != null ? Number(e.salary) : 0,
+      salary: salaryAsOf.has(e.id) ? (salaryAsOf.get(e.id) ?? 0) : e.salary != null ? Number(e.salary) : 0,
       roomId: e.roomId,
       hireDate: e.hireDate,
       resignDate: e.resignDate,

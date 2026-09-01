@@ -20,6 +20,70 @@ export function roundMoney(amount: number): number {
   return Math.round(amount);
 }
 
+/** How many days of the flat 30-day standard month a payroll range is "worth":
+ * each half-period is worth exactly 15 no matter its real calendar length
+ * (งวดที่ 2 of a 31-day month spans 16 real days, of February only 13-14) and a
+ * whole month is worth exactly 30 — so a fully-employed month always pays
+ * exactly one full salary, and absences only ever dock pay via explicit ledger
+ * deductions, never via the calendar. Odd custom ranges keep their raw day
+ * count (capped at 30), preserving the legacy behavior for them. */
+export function standardRangeDays(monthDates: Date[], rangeStart: Date, rangeEnd: Date): number {
+  const monthFirst = monthDates[0];
+  const monthLast = monthDates[monthDates.length - 1];
+  const startsDay1 = rangeStart.getTime() === monthFirst.getTime();
+  const startsDay16 = rangeStart.getUTCDate() === 16;
+  const endsDay15 = rangeEnd.getUTCDate() === 15;
+  const endsMonthEnd = rangeEnd.getTime() === monthLast.getTime();
+  if (startsDay1 && endsDay15) return STANDARD_MONTH_DAYS / 2; // งวดที่ 1
+  if (startsDay16 && endsMonthEnd) return STANDARD_MONTH_DAYS / 2; // งวดที่ 2
+  if (startsDay1 && endsMonthEnd) return STANDARD_MONTH_DAYS; // whole month
+  let days = 0;
+  for (const d of monthDates) if (d >= rangeStart && d <= rangeEnd) days++;
+  return Math.min(days, STANDARD_MONTH_DAYS);
+}
+
+/** The จ่ายตามวัน numerator (out of STANDARD_MONTH_DAYS): full employment
+ * across the range earns the range's full standard worth; a mid-range
+ * hire/resignation prorates proportionally within it (2-decimal precision). */
+export function standardPaidDays(paidCalendarDays: number, rangeCalendarDays: number, rangeStandardDays: number): number {
+  if (rangeCalendarDays <= 0 || paidCalendarDays <= 0) return 0;
+  if (paidCalendarDays >= rangeCalendarDays) return rangeStandardDays;
+  return Math.round((paidCalendarDays / rangeCalendarDays) * rangeStandardDays * 100) / 100;
+}
+
+export interface EmployeeChangeLogLike {
+  employeeId: string;
+  createdAt: Date;
+  changes: unknown;
+}
+
+/** Calendar dates are stored as UTC midnight; a period is only really over at
+ * the end of its last day in Thai time (UTC+7) = rangeEnd + 24h - 7h. */
+export function rangeEndCutoffTime(rangeEnd: Date): Date {
+  return new Date(rangeEnd.getTime() + 17 * 60 * 60 * 1000);
+}
+
+/** A raise typed AFTER a period has already ended must not change that
+ * period's pay — it's a base adjustment going forward, not a retroactive one.
+ * Reconstructs each employee's value of `field` as it stood at the end of
+ * rangeEnd by walking UPDATE change-log entries recorded after that moment:
+ * the OLDEST post-cutoff change to the field carries the then-current value in
+ * its `from`. Employees absent from the map had no post-cutoff change — use
+ * their current value. Pass UPDATE-action logs only (a CREATE's from-null is
+ * "the record didn't exist", not "the salary was null"). */
+export function fieldValueAsOfRangeEnd(logs: EmployeeChangeLogLike[], rangeEnd: Date, field: string): Map<string, number | null> {
+  const cutoff = rangeEndCutoffTime(rangeEnd);
+  const asOf = new Map<string, number | null>();
+  const sorted = [...logs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  for (const log of sorted) {
+    if (log.createdAt <= cutoff || asOf.has(log.employeeId)) continue;
+    const change = (log.changes as Record<string, { from: unknown; to: unknown }> | null)?.[field];
+    if (!change) continue;
+    asOf.set(log.employeeId, change.from == null ? null : Number(change.from));
+  }
+  return asOf;
+}
+
 /** Groups raw adjustment rows (already filtered to the date range being
  * priced) by employeeId into the {otAmount, deductionAmount, ...} shape
  * computeBranchPayrollRows/the factory payroll route expect. Shared because
@@ -219,7 +283,7 @@ export interface BranchPayrollRow {
   monthlyWorkDays: number;
   rangeWorkDays: number;
   rangeOffDays: number;
-  paidCalendarDays: number; // calendar days actually employed in range — the real basePay numerator for FIXED/ROTATING (out of STANDARD_MONTH_DAYS)
+  paidCalendarDays: number; // standard-days employed in range (out of STANDARD_MONTH_DAYS) — the FIXED/ROTATING basePay numerator; a full half-period is always 15, a full month always 30
   otDays: number; // count of OT-type adjustment entries in range (informational; otPay is the actual sum)
   holidayDays: number; // count of HOLIDAY-type adjustment entries in range (informational; holidayPay is the actual sum)
   leaveDays: number; // count of LEAVE-type adjustment entries in range (informational)
@@ -273,11 +337,14 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let specialDays = 0;
     let specialPayTotal = 0;
     // Calendar days actually employed within this period (clipped by
-    // hireDate/resignDate) — the FIXED/ROTATING basePay numerator. Counts
-    // every day regardless of WORKING/OFF status, since rest days are paid.
+    // hireDate/resignDate) — normalized below into the FIXED/ROTATING basePay
+    // numerator. Counts every day regardless of WORKING/OFF status, since rest
+    // days are paid.
     let paidCalendarDays = 0;
+    let rangeCalendarDays = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
+      rangeCalendarDays++;
       if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
       paidCalendarDays++;
       const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
@@ -295,6 +362,11 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
+    // A full half-period is always worth exactly 15/30 and a full month 30/30,
+    // regardless of the real calendar length (16-31 Aug, 16-28 Feb) — see
+    // standardRangeDays. Partial employment prorates within the range.
+    const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
+
     const salary = s.salary;
     let basePay: number;
     if (s.employeeType === "PART_TIME") {
@@ -309,9 +381,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       // the normal FIXED/ROTATING model. Rate is manually typed, never derived.
       basePay = (s.dailyRateAmount ?? 0) * rangeWorkDays;
     } else {
-      // Never pay out more than one full month even when the range spans a
-      // 31-day month — the month is always treated as 30 days, never 31/30.
-      basePay = salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
+      basePay = salary * (paidStandardDays / STANDARD_MONTH_DAYS);
     }
     // OT/holiday/transport/other-income/absence/leave/late are all
     // manager-recorded adjustments (see the dedicated "OT/ขาด/ลา/เบิก" page) —
@@ -355,7 +425,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
-      paidCalendarDays,
+      paidCalendarDays: paidStandardDays,
       otDays,
       holidayDays,
       leaveDays,
@@ -565,17 +635,21 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     const leaveDays = adj?.leaveCount ?? 0;
 
     // Everyone is assumed employed the full month by default — basePay is
-    // calendar days actually employed in this range over a flat 30-day month,
-    // same as branch payroll.
+    // standard-days employed in this range over a flat 30-day month, same as
+    // branch payroll: a full half-period is always exactly 15/30 regardless of
+    // real calendar length (see standardRangeDays).
     let paidCalendarDays = 0;
+    let rangeCalendarDays = 0;
     for (const d of monthDates) {
       if (d < rangeStart || d > rangeEnd) continue;
+      rangeCalendarDays++;
       if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
       paidCalendarDays++;
     }
+    const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
 
     const salary = e.salary;
-    const basePay = salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
+    const basePay = salary * (paidStandardDays / STANDARD_MONTH_DAYS);
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -614,7 +688,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       monthlyWorkDays,
       rangeWorkDays,
       rangeOffDays,
-      paidCalendarDays,
+      paidCalendarDays: paidStandardDays,
       leaveDays,
       otHours: otHoursInRange,
       otDays,
@@ -686,9 +760,11 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       paidCalendarDays++;
     }
 
-    // Never pay out more than one full month — a 31-day month is treated as
-    // 30 days, not 31/30, so paidCalendarDays never pushes basePay past salary.
-    const basePay = e.salary * (Math.min(paidCalendarDays, STANDARD_MONTH_DAYS) / STANDARD_MONTH_DAYS);
+    // A fully-employed month is always exactly 30/30 of salary no matter its
+    // real calendar length (31-day months never overpay, February never
+    // underpays); partial employment prorates within the month.
+    const paidStandardDays = standardPaidDays(paidCalendarDays, monthDates.length, STANDARD_MONTH_DAYS);
+    const basePay = e.salary * (paidStandardDays / STANDARD_MONTH_DAYS);
     const adj = adjustments.get(e.id);
     const otPay = adj?.otAmount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
@@ -702,7 +778,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       name: e.name,
       position: e.position,
       salary: e.salary,
-      paidCalendarDays,
+      paidCalendarDays: paidStandardDays,
       leaveDays,
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),

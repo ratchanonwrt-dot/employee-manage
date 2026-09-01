@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfWeek, getWeekday, dateKey } from "@/lib/shiftCoverage";
-import { computePtWeeklyPayrollRows, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
+import { computePtWeeklyPayrollRows, fieldValueAsOfRangeEnd, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -81,11 +82,14 @@ export async function GET(req: NextRequest) {
       { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
     ])
   );
+  // A rate raise typed after the week already ended must not bounce its pay.
+  const postRangeLogs = await loadPostRangeChangeLogs("branch", weekDates[6]);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, weekDates[6], "salary");
   const staffInputs = staffList.map((s) => ({
     id: s.id,
     name: s.name,
     employeeType: s.employeeType,
-    salary: s.salary != null ? Number(s.salary) : 0,
+    salary: salaryAsOf.has(s.id) ? (salaryAsOf.get(s.id) ?? 0) : s.salary != null ? Number(s.salary) : 0,
     roomId: s.roomId,
     hireDate: s.hireDate,
     resignDate: s.resignDate,

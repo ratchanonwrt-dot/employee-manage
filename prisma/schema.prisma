@@ -842,7 +842,9 @@ model FactoryPayrollRunLine {
   employeeName String
 
   salary              Decimal @db.Decimal(10, 2)
-  paidCalendarDays     Int
+  // Standard-days (out of a flat 30-day month) — fractional for mid-period
+  // hires/resignations, since a full half-period is normalized to exactly 15.
+  paidCalendarDays     Decimal @db.Decimal(5, 2)
   rangeWorkDays        Int // informational, from FactoryDailyAttendance
   otHours              Decimal @db.Decimal(4, 1) // informational
   otPay                Decimal @db.Decimal(10, 2)
@@ -870,7 +872,9 @@ model OfficePayrollRunLine {
   employeeName String
 
   salary           Decimal @db.Decimal(10, 2)
-  paidCalendarDays Int
+  // Standard-days (out of a flat 30-day month) — a fully-employed month is
+  // always exactly 30; fractional for mid-month hires/resignations.
+  paidCalendarDays Decimal @db.Decimal(5, 2)
   otPay            Decimal @db.Decimal(10, 2)
   otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // flat monthly allowance, from the employee record
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts

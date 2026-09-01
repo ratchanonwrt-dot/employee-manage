@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, derivePeriodDates, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, derivePeriodDates, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import type { PayrollPeriodType } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -111,6 +112,11 @@ export async function POST(req: NextRequest) {
     attendanceByEmployee.set(a.employeeId, list);
   }
 
+  // A raise typed after this period already ended (closing happens days after
+  // the period's last day) must not bounce the frozen amounts.
+  const postRangeLogs = await loadPostRangeChangeLogs("factory", periodEnd);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, periodEnd, "salary");
+
   const rows = computeFactoryPayrollRows({
     monthDates,
     rangeStart: periodStart,
@@ -119,7 +125,7 @@ export async function POST(req: NextRequest) {
       id: e.id,
       name: e.name,
       position: e.position,
-      salary: e.salary != null ? Number(e.salary) : 0,
+      salary: salaryAsOf.has(e.id) ? (salaryAsOf.get(e.id) ?? 0) : e.salary != null ? Number(e.salary) : 0,
       roomId: e.roomId,
       hireDate: e.hireDate,
       resignDate: e.resignDate,

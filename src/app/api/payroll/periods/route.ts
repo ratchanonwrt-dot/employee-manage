@@ -9,10 +9,12 @@ import {
   derivePeriodDates,
   buildAdjustmentMap,
   selectAdjustmentRowsForPeriod,
+  fieldValueAsOfRangeEnd,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -173,11 +175,15 @@ export async function POST(req: NextRequest) {
         { status: o.status, branchId: o.branchId, shiftLength: o.shiftLength, specialRateAmount: o.specialRateAmount != null ? Number(o.specialRateAmount) : null },
       ])
     );
+    // A rate raise typed after the week already ended (it closes the following
+    // Monday or later) must not bounce that week's pay.
+    const postRangeLogs = await loadPostRangeChangeLogs("branch", periodEnd);
+    const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, periodEnd, "salary");
     const staffInputs = staffList.map((s) => ({
       id: s.id,
       name: s.name,
       employeeType: s.employeeType,
-      salary: s.salary != null ? Number(s.salary) : 0,
+      salary: salaryAsOf.has(s.id) ? (salaryAsOf.get(s.id) ?? 0) : s.salary != null ? Number(s.salary) : 0,
       roomId: s.roomId,
       hireDate: s.hireDate,
       resignDate: s.resignDate,
@@ -266,16 +272,22 @@ export async function POST(req: NextRequest) {
     const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
     const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
     const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
+    // A raise typed after this period already ended (closing happens days
+    // after the period's last day) must not bounce the frozen amounts — pay
+    // with the salary/daily-rate as it stood at the period's end.
+    const postRangeLogs = await loadPostRangeChangeLogs("branch", periodEnd);
+    const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, periodEnd, "salary");
+    const dailyRateAsOf = fieldValueAsOfRangeEnd(postRangeLogs, periodEnd, "dailyRateAmount");
     const staffInputs = staffList.map((s) => ({
       id: s.id,
       name: s.name,
       employeeType: s.employeeType,
-      salary: s.salary != null ? Number(s.salary) : 0,
+      salary: salaryAsOf.has(s.id) ? (salaryAsOf.get(s.id) ?? 0) : s.salary != null ? Number(s.salary) : 0,
       roomId: s.roomId,
       hireDate: s.hireDate,
       resignDate: s.resignDate,
       isDailyRate: s.isDailyRate,
-      dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
+      dailyRateAmount: dailyRateAsOf.has(s.id) ? dailyRateAsOf.get(s.id)! : s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
       socialSecurityEnabled: s.socialSecurityEnabled,
       socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
       socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,

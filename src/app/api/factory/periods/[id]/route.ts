@@ -34,7 +34,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       id: l.employeeId,
       name: l.employeeName,
       salary: Number(l.salary),
-      paidCalendarDays: l.paidCalendarDays,
+      paidCalendarDays: Number(l.paidCalendarDays),
       rangeWorkDays: l.rangeWorkDays,
       otHours: Number(l.otHours),
       basePay: Number(l.basePay),

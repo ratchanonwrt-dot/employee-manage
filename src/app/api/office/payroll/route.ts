@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
         name: l.employeeName,
         position: null,
         salary: Number(l.salary),
-        paidCalendarDays: l.paidCalendarDays,
+        paidCalendarDays: Number(l.paidCalendarDays),
         leaveDays: l.leaveCount,
         basePay: Number(l.basePay),
         otPay: Number(l.otPay),
@@ -73,13 +74,17 @@ export async function GET(req: NextRequest) {
 
   const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
+  // A raise typed after this month already ended must not bounce its pay.
+  const postRangeLogs = await loadPostRangeChangeLogs("office", last);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, last, "salary");
+
   const rows = computeOfficePayrollRows({
     monthDates,
     employees: employees.map((e) => ({
       id: e.id,
       name: e.name,
       position: e.position,
-      salary: e.salary != null ? Number(e.salary) : 0,
+      salary: salaryAsOf.has(e.id) ? (salaryAsOf.get(e.id) ?? 0) : e.salary != null ? Number(e.salary) : 0,
       hireDate: e.hireDate,
       resignDate: e.resignDate,
       isFreelance: e.isFreelance,

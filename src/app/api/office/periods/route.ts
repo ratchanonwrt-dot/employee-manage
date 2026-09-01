@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, computeOfficePayrollRows, derivePeriodDates } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, computeOfficePayrollRows, derivePeriodDates, fieldValueAsOfRangeEnd } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 export async function GET() {
   const staff = await requirePermission("report.officePayroll.view");
@@ -75,13 +76,18 @@ export async function POST(req: NextRequest) {
   ]);
   const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
+  // A raise typed after this month already ended (closing happens on/after
+  // the 1st of the next month) must not bounce the frozen amounts.
+  const postRangeLogs = await loadPostRangeChangeLogs("office", periodEnd);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, periodEnd, "salary");
+
   const rows = computeOfficePayrollRows({
     monthDates,
     employees: employees.map((e) => ({
       id: e.id,
       name: e.name,
       position: e.position,
-      salary: e.salary != null ? Number(e.salary) : 0,
+      salary: salaryAsOf.has(e.id) ? (salaryAsOf.get(e.id) ?? 0) : e.salary != null ? Number(e.salary) : 0,
       hireDate: e.hireDate,
       resignDate: e.resignDate,
       isFreelance: e.isFreelance,

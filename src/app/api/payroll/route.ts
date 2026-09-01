@@ -6,10 +6,12 @@ import {
   computeBranchPayrollRows,
   buildAdjustmentMap,
   selectAdjustmentRowsForPeriod,
+  fieldValueAsOfRangeEnd,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
+import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -165,16 +167,21 @@ export async function GET(req: NextRequest) {
   const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
   const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
   const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
+  // A raise typed after this range already ended must not bounce its pay —
+  // use each employee's salary/daily-rate as it stood at the range's end.
+  const postRangeLogs = await loadPostRangeChangeLogs("branch", rangeEnd);
+  const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, rangeEnd, "salary");
+  const dailyRateAsOf = fieldValueAsOfRangeEnd(postRangeLogs, rangeEnd, "dailyRateAmount");
   const staffInputs = staffList.map((s) => ({
     id: s.id,
     name: s.name,
     employeeType: s.employeeType,
-    salary: s.salary != null ? Number(s.salary) : 0,
+    salary: salaryAsOf.has(s.id) ? (salaryAsOf.get(s.id) ?? 0) : s.salary != null ? Number(s.salary) : 0,
     roomId: s.roomId,
     hireDate: s.hireDate,
     resignDate: s.resignDate,
     isDailyRate: s.isDailyRate,
-    dailyRateAmount: s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
+    dailyRateAmount: dailyRateAsOf.has(s.id) ? dailyRateAsOf.get(s.id)! : s.dailyRateAmount != null ? Number(s.dailyRateAmount) : null,
     socialSecurityEnabled: s.socialSecurityEnabled,
     socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
     socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
