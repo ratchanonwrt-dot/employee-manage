@@ -14,7 +14,7 @@ const roleLabel: Record<string, string> = {
   OFFICER: "Officer",
 };
 
-// Links visible to everyone, regardless of role — every role sees every branch,
+// Links visible to everyone above OFFICER — every such role sees every branch,
 // permissions only gate specific actions. Grouped by employee population
 // (branch front-line staff vs. factory workers) so the two parallel systems
 // (rooms/payroll/etc. exist for both) don't read as one flat, ambiguous list.
@@ -23,40 +23,64 @@ const roleLabel: Record<string, string> = {
 // one under branches, one under the factory, one under the office, one loose —
 // so "where do I go to run payroll" had four possible answers and none of them
 // looked like the place. Each area below is one job someone actually has.
-const dataLinks = [
-  { href: "/dashboard", label: "ภาพรวม", icon: "📊" },
-  { href: "/staff", label: "พนักงานสาขา", icon: "👥" },
-  { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷" },
-  { href: "/office/employees", label: "พนักงานออฟฟิส", icon: "💼" },
-  { href: "/staff/log", label: "ประวัติย้ายสาขา", icon: "🧾" },
-  { href: "/branches", label: "ตั้งค่าสาขา", icon: "🏬" },
+//
+// OFFICER is different on purpose: those accounts exist for one narrow task
+// (e.g. a live-seller who only ever types their own TikTok commission), not
+// general HR/ops browsing, so `officerGate` says what actual permission
+// justifies showing it to that role — `null` means "never for OFFICER, no
+// permission makes this page theirs to browse." Every other role ignores
+// `officerGate` entirely and keeps seeing all of these unconditionally.
+interface NavLink {
+  href: string;
+  label: string;
+  icon: string;
+  // Omitted entirely (as on every link that's already conditionally added
+  // based on a real granted permission, e.g. the employment-dates or TikTok
+  // extras below) means "already gated by the caller, no further check
+  // needed" — it's shown to OFFICER too. Only the base "everyone sees this"
+  // lists above set it explicitly: null = never for OFFICER.
+  officerGate?: string | string[] | null;
+}
+
+const dataLinks: NavLink[] = [
+  { href: "/dashboard", label: "ภาพรวม", icon: "📊", officerGate: null },
+  { href: "/staff", label: "พนักงานสาขา", icon: "👥", officerGate: "employee." },
+  { href: "/factory/employees", label: "พนักงานโรงงาน", icon: "👷", officerGate: "factory.employee." },
+  { href: "/office/employees", label: "พนักงานออฟฟิส", icon: "💼", officerGate: "office.employee." },
+  { href: "/staff/log", label: "ประวัติย้ายสาขา", icon: "🧾", officerGate: null },
+  { href: "/branches", label: "ตั้งค่าสาขา", icon: "🏬", officerGate: "branch." },
 ];
 
-const branchLinks = [
-  { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️" },
-  { href: "/shifts", label: "ตารางเวร", icon: "🗂️" },
-  { href: "/pt-schedule", label: "จัดกะ Part-time", icon: "🧑‍💼" },
-  { href: "/adjustments/branch", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
-  { href: "/housing", label: "ที่พักพนักงาน (หอ)", icon: "🛏️" },
+const branchLinks: NavLink[] = [
+  { href: "/today", label: "วันนี้ / ปฏิทิน / สรุปเดือน", icon: "☀️", officerGate: "today.override.edit" },
+  { href: "/shifts", label: "ตารางเวร", icon: "🗂️", officerGate: "shift.edit" },
+  { href: "/pt-schedule", label: "จัดกะ Part-time", icon: "🧑‍💼", officerGate: "today.override.edit" },
+  { href: "/adjustments/branch", label: "OT/ขาด/ลา/เบิก", icon: "📝", officerGate: "today.override.edit" },
+  { href: "/housing", label: "ที่พักพนักงาน (หอ)", icon: "🛏️", officerGate: ["housing.", "employee.edit.room"] },
 ];
 
 // Its own area rather than a line item under branches — check-in has grown
 // from "one attendance page" into daily review, device pairing, and now
 // per-branch allowed-employee management, enough to deserve its own heading.
-const checkinLinks = [{ href: "/attendance", label: "เวลาเข้า-ออกงาน / ตั้งค่า", icon: "📸" }];
+const checkinLinks: NavLink[] = [{ href: "/attendance", label: "เวลาเข้า-ออกงาน / ตั้งค่า", icon: "📸", officerGate: "attendance.view" }];
 
-const factoryLinks = [
-  { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒" },
-  { href: "/adjustments/factory", label: "OT/ขาด/ลา/เบิก", icon: "📝" },
-  { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠" },
+const factoryLinks: NavLink[] = [
+  { href: "/factory/attendance", label: "เวลา/OT โรงงาน", icon: "🕒", officerGate: "factory.attendance.edit" },
+  { href: "/adjustments/factory", label: "OT/ขาด/ลา/เบิก", icon: "📝", officerGate: "factory.attendance.edit" },
+  { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠", officerGate: ["factory.room.", "factory.employee.edit.room"] },
 ];
 
-const officeLinks = [{ href: "/adjustments/office", label: "OT/ลา", icon: "📝" }];
+const officeLinks: NavLink[] = [{ href: "/adjustments/office", label: "OT/ลา", icon: "📝", officerGate: "office.attendance.edit" }];
 
-interface NavLink {
-  href: string;
-  label: string;
-  icon: string;
+/** Does this role actually justify seeing the link? Every role but OFFICER
+ * always does (see the comment above dataLinks). For OFFICER, `officerGate`
+ * decides: null never passes; a string matches an exact permission key OR is
+ * treated as a category prefix (any granted key starting with it) when it
+ * ends in "."; an array passes if any entry does. */
+function canSeeLink(link: NavLink, role: string, permissions: Record<string, boolean>): boolean {
+  if (role !== "OFFICER" || link.officerGate === undefined) return true;
+  const gates = link.officerGate === null ? [] : Array.isArray(link.officerGate) ? link.officerGate : [link.officerGate];
+  return gates.some((gate) => (gate.endsWith(".") ? Object.keys(permissions).some((k) => k.startsWith(gate) && permissions[k]) : permissions[gate]));
 }
 
 /** One colour per work area, so which block you're in is obvious before you
@@ -191,14 +215,16 @@ export default function Nav({
     setMobileOpen(false);
   }, [pathname]);
 
+  const seeable = (links: NavLink[]) => links.filter((l) => canSeeLink(l, role, permissions));
+
   const dataGroupLinks = [
-    ...dataLinks,
+    ...seeable(dataLinks),
     ...(permissions["employee.edit.employmentDates"] || permissions["factory.employee.edit.employmentDates"]
       ? [{ href: "/employment-dates", label: "เริ่มงาน/ลาออกไม่เต็มเดือน", icon: "📆" }]
       : []),
   ];
   const officeGroupLinks = [
-    ...officeLinks,
+    ...seeable(officeLinks),
     ...(permissions["office.tiktok.record"] || permissions["office.tiktok.approve"]
       ? [{ href: "/office/tiktok", label: "ค่าคอม TikTok", icon: "📱" }]
       : []),
@@ -295,7 +321,7 @@ export default function Nav({
             title="สาขา + Part-time"
             hint="จัดคน ตารางเวร"
             tone="blue"
-            links={branchLinks}
+            links={seeable(branchLinks)}
             pathname={pathname}
             open={openGroup === "สาขา + Part-time"}
             onToggle={() => setOpenGroup((v) => (v === "สาขา + Part-time" ? null : "สาขา + Part-time"))}
@@ -304,7 +330,7 @@ export default function Nav({
             title="Check-in"
             hint="เช็คอิน ตั้งค่า พนักงาน อุปกรณ์"
             tone="blue"
-            links={checkinLinks}
+            links={seeable(checkinLinks)}
             pathname={pathname}
             open={openGroup === "Check-in"}
             onToggle={() => setOpenGroup((v) => (v === "Check-in" ? null : "Check-in"))}
@@ -313,7 +339,7 @@ export default function Nav({
             title="โรงงาน"
             hint="เวลา ขาด ลา OT"
             tone="amber"
-            links={factoryLinks}
+            links={seeable(factoryLinks)}
             pathname={pathname}
             open={openGroup === "โรงงาน"}
             onToggle={() => setOpenGroup((v) => (v === "โรงงาน" ? null : "โรงงาน"))}
