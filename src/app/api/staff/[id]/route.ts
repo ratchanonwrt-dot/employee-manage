@@ -20,6 +20,7 @@ const schema = z.object({
   employeeType: z.enum(["ROTATING", "FIXED", "PART_TIME"]).optional(),
   canWorkAlone: z.boolean().optional(),
   hasOwnVehicle: z.boolean().optional(),
+  salaryEffectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), // first pay period the salary/daily-rate change applies to
   salary: z.number().min(0).nullable().optional(),
   isDailyRate: z.boolean().optional(),
   dailyRateAmount: z.number().min(0).nullable().optional(),
@@ -141,12 +142,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       }
     }
     if (Object.keys(changes).length) {
+      // Only a pay-figure change carries an effective period — for anything
+      // else the field is meaningless and stays null.
+      const paysChanged = "salary" in changes || "dailyRateAmount" in changes;
       await tx.employeeChangeLog.create({
         data: {
           employeeId: params.id,
           changedByUserId: staff.accountId,
           action,
           changes: changes as Prisma.InputJsonValue,
+          effectiveFrom: paysChanged && parsed.data.salaryEffectiveFrom ? new Date(`${parsed.data.salaryEffectiveFrom}T00:00:00.000Z`) : null,
         },
       });
     }

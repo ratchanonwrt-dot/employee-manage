@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { hasPermission } from "@/lib/rolePermissions";
+import EffectiveFromSelect from "@/components/EffectiveFromSelect";
+import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 
 interface BranchOption {
   id: string;
@@ -64,6 +66,7 @@ interface ChangeLogEntry {
   action: "CREATE" | "UPDATE" | "RESIGN" | "RESTORE";
   changes: Record<string, { from: unknown; to: unknown }>;
   changedByUser: { name: string };
+  effectiveFrom: string | null;
 }
 
 const changeFieldLabel: Record<string, string> = {
@@ -173,6 +176,7 @@ export default function StaffRow({
   const [canWorkAlone, setCanWorkAlone] = useState(staff.canWorkAlone);
   const [hasOwnVehicle, setHasOwnVehicle] = useState(staff.hasOwnVehicle);
   const [salary, setSalary] = useState(staff.salary != null ? String(staff.salary) : "");
+  const [salaryEffectiveFrom, setSalaryEffectiveFrom] = useState(currentPayPeriodStart("half"));
   const [isDailyRate, setIsDailyRate] = useState(staff.isDailyRate);
   const [dailyRateAmount, setDailyRateAmount] = useState(staff.dailyRateAmount != null ? String(staff.dailyRateAmount) : "");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(staff.socialSecurityEnabled);
@@ -229,6 +233,7 @@ export default function StaffRow({
     if (canEdit("canWorkAlone")) body.canWorkAlone = canWorkAlone;
     if (canEdit("hasOwnVehicle")) body.hasOwnVehicle = hasOwnVehicle;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    body.salaryEffectiveFrom = salaryEffectiveFrom;
     if (canEdit("isDailyRate")) body.isDailyRate = isDailyRate;
     if (canEdit("isDailyRate")) body.dailyRateAmount = isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
@@ -398,6 +403,7 @@ export default function StaffRow({
                   <li key={h.id}>
                     <span className="font-bold text-gray-700">
                       {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                      {h.effectiveFrom && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">มีผลตั้งแต่{payPeriodLabel(h.effectiveFrom)}</span>}
                     </span>
                     {Object.keys(h.changes).length > 0 && (
                       <ul className="ml-4 mt-1 list-disc space-y-0.5">
@@ -478,6 +484,10 @@ export default function StaffRow({
                   onChange={(e) => setDailyRateAmount(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {((canEdit("salary") && (salary ? Number(salary) : null) !== (staff.salary ?? null)) ||
+                (canEdit("isDailyRate") && (isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null) !== (staff.dailyRateAmount ?? null))) && (
+                <EffectiveFromSelect kind="half" value={salaryEffectiveFrom} onChange={setSalaryEffectiveFrom} />
               )}
               {canEdit("socialSecurityEnabled") && (
                 <label className="flex items-center gap-2 text-sm text-gray-600">

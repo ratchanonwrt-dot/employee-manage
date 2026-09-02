@@ -306,6 +306,10 @@ model EmployeeChangeLog {
   changedByUser   UserAccount @relation("EmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
   action          String // CREATE | UPDATE | RESIGN | RESTORE
   changes         Json // { fieldName: { from, to } }
+  // For a salary / daily-rate change: the first pay period this applies to
+  // (its start date), chosen by whoever typed it. Payroll for any period
+  // ending before this keeps the previous figure. Null = effective when typed.
+  effectiveFrom   DateTime?   @db.Date
   createdAt       DateTime    @default(now())
 
   @@index([employeeId])
@@ -517,6 +521,10 @@ model FactoryEmployeeChangeLog {
   changedByUser   UserAccount     @relation("FactoryEmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
   action          String // CREATE | UPDATE | RESIGN | RESTORE
   changes         Json
+  // For a salary / daily-rate change: the first pay period this applies to
+  // (its start date), chosen by whoever typed it. Payroll for any period
+  // ending before this keeps the previous figure. Null = effective when typed.
+  effectiveFrom   DateTime?   @db.Date
   createdAt       DateTime        @default(now())
 
   @@index([employeeId])
@@ -840,6 +848,10 @@ model OfficeEmployeeChangeLog {
   changedByUser   UserAccount    @relation("OfficeEmployeeChangeRecordedBy", fields: [changedByUserId], references: [id])
   action          String // CREATE | UPDATE | RESIGN | RESTORE
   changes         Json
+  // For a salary / daily-rate change: the first pay period this applies to
+  // (its start date), chosen by whoever typed it. Payroll for any period
+  // ending before this keeps the previous figure. Null = effective when typed.
+  effectiveFrom   DateTime?   @db.Date
   createdAt       DateTime       @default(now())
 
   @@index([employeeId])

@@ -16,6 +16,7 @@ const schema = z.object({
   nationalId: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
   position: z.string().nullable().optional(),
+  salaryEffectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), // first pay period the salary/daily-rate change applies to
   salary: z.number().min(0).nullable().optional(),
   isFreelance: z.boolean().optional(),
   socialSecurityEnabled: z.boolean().optional(),
@@ -87,6 +88,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           changedByUserId: staff.accountId,
           action,
           changes: changes as Prisma.InputJsonValue,
+          // Only a salary change carries an effective period.
+          effectiveFrom: "salary" in changes && parsed.data.salaryEffectiveFrom ? new Date(`${parsed.data.salaryEffectiveFrom}T00:00:00.000Z`) : null,
         },
       });
     }

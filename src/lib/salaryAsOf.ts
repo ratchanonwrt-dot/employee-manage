@@ -1,19 +1,34 @@
 import { prisma } from "@/lib/prisma";
 import { rangeEndCutoffTime, type EmployeeChangeLogLike } from "@/lib/payrollCalc";
 
-/** Loads the change-log rows needed to reconstruct salaries as they stood at
- * the end of a payroll range's last day (see fieldValueAsOfRangeEnd) — a raise
- * typed after a period already ended is a base adjustment going forward and
- * must not bounce that period's not-yet-closed pay. Returns [] for a range
- * that hasn't ended yet: nothing can have been typed "after" it. UPDATE-action
- * logs only — a CREATE's from-null means "record didn't exist", not "salary
- * was null". */
-export async function loadPostRangeChangeLogs(model: "branch" | "factory" | "office", rangeEnd: Date): Promise<EmployeeChangeLogLike[]> {
+type Model = "branch" | "factory" | "office";
+
+/** Loads the change-log rows fieldValueAsOfRangeEnd needs to price a period
+ * ending on rangeEnd at the right salary.
+ *
+ * Only employees with at least one change NOT yet in force for that period
+ * need reconstructing (everyone else's current figure is correct), so this is
+ * two cheap queries: find those employees — anyone with a change typed after
+ * the period ended, or one explicitly aimed at a later งวด — then pull their
+ * full UPDATE history so the "latest change in force" can be found. UPDATE
+ * only: a CREATE's from-null means "the record didn't exist", not "salary was
+ * null". Returns [] for a period that hasn't ended yet. */
+export async function loadPostRangeChangeLogs(model: Model, rangeEnd: Date): Promise<EmployeeChangeLogLike[]> {
   const cutoff = rangeEndCutoffTime(rangeEnd);
   if (cutoff >= new Date()) return [];
-  const where = { action: "UPDATE", createdAt: { gt: cutoff } };
-  const select = { employeeId: true, createdAt: true, changes: true };
-  if (model === "factory") return prisma.factoryEmployeeChangeLog.findMany({ where, select });
-  if (model === "office") return prisma.officeEmployeeChangeLog.findMany({ where, select });
-  return prisma.employeeChangeLog.findMany({ where, select });
+  const delegate =
+    model === "factory" ? prisma.factoryEmployeeChangeLog : model === "office" ? prisma.officeEmployeeChangeLog : prisma.employeeChangeLog;
+  const select = { employeeId: true, createdAt: true, changes: true, effectiveFrom: true };
+
+  const pending = await (delegate as typeof prisma.employeeChangeLog).findMany({
+    where: { action: "UPDATE", OR: [{ createdAt: { gt: cutoff } }, { effectiveFrom: { gt: rangeEnd } }] },
+    select: { employeeId: true },
+    distinct: ["employeeId"],
+  });
+  if (pending.length === 0) return [];
+
+  return (delegate as typeof prisma.employeeChangeLog).findMany({
+    where: { action: "UPDATE", employeeId: { in: pending.map((p) => p.employeeId) } },
+    select,
+  });
 }

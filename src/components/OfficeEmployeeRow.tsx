@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { hasPermission } from "@/lib/rolePermissions";
+import EffectiveFromSelect from "@/components/EffectiveFromSelect";
+import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 
 interface OfficeEmployee {
   id: string;
@@ -29,6 +31,7 @@ interface ChangeLogEntry {
   action: "CREATE" | "UPDATE" | "RESIGN" | "RESTORE";
   changes: Record<string, { from: unknown; to: unknown }>;
   changedByUser: { name: string };
+  effectiveFrom: string | null;
 }
 
 const changeFieldLabel: Record<string, string> = {
@@ -99,6 +102,7 @@ export default function OfficeEmployeeRow({
   const [address, setAddress] = useState(employee.address ?? "");
   const [position, setPosition] = useState(employee.position ?? "");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
+  const [salaryEffectiveFrom, setSalaryEffectiveFrom] = useState(currentPayPeriodStart("month"));
   const [isFreelance, setIsFreelance] = useState(employee.isFreelance);
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
   const [socialSecurityAmount, setSocialSecurityAmount] = useState(employee.socialSecurityAmount != null ? String(employee.socialSecurityAmount) : "");
@@ -131,6 +135,7 @@ export default function OfficeEmployeeRow({
     if (canEdit("address")) body.address = address || null;
     if (canEdit("position")) body.position = position || null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    body.salaryEffectiveFrom = salaryEffectiveFrom;
     if (canEdit("isFreelance")) body.isFreelance = isFreelance;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmount = socialSecurityEnabled && socialSecurityAmount ? Number(socialSecurityAmount) : null;
@@ -250,6 +255,7 @@ export default function OfficeEmployeeRow({
                   <li key={h.id}>
                     <span className="font-bold text-gray-700">
                       {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                      {h.effectiveFrom && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">มีผลตั้งแต่{payPeriodLabel(h.effectiveFrom)}</span>}
                     </span>
                     {Object.keys(h.changes).length > 0 && (
                       <ul className="ml-4 mt-1 list-disc space-y-0.5">
@@ -296,6 +302,9 @@ export default function OfficeEmployeeRow({
                   onChange={(e) => setSalary(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {canEdit("salary") && (salary ? Number(salary) : null) !== (employee.salary ?? null) && (
+                <EffectiveFromSelect kind="month" value={salaryEffectiveFrom} onChange={setSalaryEffectiveFrom} />
               )}
               {canEdit("isFreelance") && (
                 <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">

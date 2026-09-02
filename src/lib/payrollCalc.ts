@@ -57,6 +57,9 @@ export interface EmployeeChangeLogLike {
   employeeId: string;
   createdAt: Date;
   changes: unknown;
+  // First pay period the change applies to (a UTC-midnight date), when the
+  // person typing it said so; null = effective the moment it was typed.
+  effectiveFrom?: Date | null;
 }
 
 /** Calendar dates are stored as UTC midnight; a period is only really over at
@@ -65,23 +68,46 @@ export function rangeEndCutoffTime(rangeEnd: Date): Date {
   return new Date(rangeEnd.getTime() + 17 * 60 * 60 * 1000);
 }
 
-/** A raise typed AFTER a period has already ended must not change that
- * period's pay — it's a base adjustment going forward, not a retroactive one.
- * Reconstructs each employee's value of `field` as it stood at the end of
- * rangeEnd by walking UPDATE change-log entries recorded after that moment:
- * the OLDEST post-cutoff change to the field carries the then-current value in
- * its `from`. Employees absent from the map had no post-cutoff change — use
- * their current value. Pass UPDATE-action logs only (a CREATE's from-null is
- * "the record didn't exist", not "the salary was null"). */
+/** Is this change already in force for a period ending on rangeEnd? One that
+ * names its own effective period counts from that period's first day; one
+ * that doesn't counts from the moment it was typed (Thai time). */
+export function changeInEffectFor(log: EmployeeChangeLogLike, rangeEnd: Date): boolean {
+  if (log.effectiveFrom) return log.effectiveFrom <= rangeEnd;
+  return log.createdAt <= rangeEndCutoffTime(rangeEnd);
+}
+
+/** The value of `field` that a period ending on rangeEnd should be paid at.
+ *
+ * A raise typed AFTER a period ended must not bounce that period — unless
+ * whoever typed it said it applies from an earlier งวด (effectiveFrom), in
+ * which case it must. So: of all the changes to `field` that ARE in force for
+ * this period, the most recently typed one wins and its `to` is the answer;
+ * if none is in force yet, the answer is the `from` of the earliest change
+ * (the figure before anyone touched it). Later-typed changes that are not in
+ * force for this period are simply ignored, however many of them there are.
+ *
+ * Only employees who have at least one not-yet-in-force change appear in the
+ * map — for everyone else the current value is already the right one. Pass
+ * every UPDATE-action log for those employees, not just recent ones. */
 export function fieldValueAsOfRangeEnd(logs: EmployeeChangeLogLike[], rangeEnd: Date, field: string): Map<string, number | null> {
-  const cutoff = rangeEndCutoffTime(rangeEnd);
-  const asOf = new Map<string, number | null>();
-  const sorted = [...logs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  for (const log of sorted) {
-    if (log.createdAt <= cutoff || asOf.has(log.employeeId)) continue;
+  type FieldChange = { log: EmployeeChangeLogLike; from: unknown; to: unknown };
+  const byEmployee = new Map<string, FieldChange[]>();
+  for (const log of logs) {
     const change = (log.changes as Record<string, { from: unknown; to: unknown }> | null)?.[field];
     if (!change) continue;
-    asOf.set(log.employeeId, change.from == null ? null : Number(change.from));
+    const list = byEmployee.get(log.employeeId) ?? [];
+    list.push({ log, from: change.from, to: change.to });
+    byEmployee.set(log.employeeId, list);
+  }
+
+  const toNumber = (v: unknown) => (v == null ? null : Number(v));
+  const asOf = new Map<string, number | null>();
+  for (const [employeeId, changes] of byEmployee) {
+    changes.sort((a, b) => a.log.createdAt.getTime() - b.log.createdAt.getTime());
+    const pending = changes.filter((c) => !changeInEffectFor(c.log, rangeEnd));
+    if (pending.length === 0) continue; // nothing typed "for later" — current value stands
+    const inForce = changes.filter((c) => changeInEffectFor(c.log, rangeEnd));
+    asOf.set(employeeId, inForce.length > 0 ? toNumber(inForce[inForce.length - 1].to) : toNumber(changes[0].from));
   }
   return asOf;
 }

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { hasPermission } from "@/lib/rolePermissions";
+import EffectiveFromSelect from "@/components/EffectiveFromSelect";
+import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 import { teamBadgeClass } from "@/lib/teamColors";
 
 interface RoomOption {
@@ -51,6 +53,7 @@ interface ChangeLogEntry {
   action: "CREATE" | "UPDATE" | "RESIGN" | "RESTORE";
   changes: Record<string, { from: unknown; to: unknown }>;
   changedByUser: { name: string };
+  effectiveFrom: string | null;
 }
 
 const positionLabel: Record<Position, string> = {
@@ -135,6 +138,7 @@ export default function FactoryEmployeeRow({
   const [address, setAddress] = useState(employee.address ?? "");
   const [position, setPosition] = useState<Position>(employee.position ?? "PACKING");
   const [salary, setSalary] = useState(employee.salary != null ? String(employee.salary) : "");
+  const [salaryEffectiveFrom, setSalaryEffectiveFrom] = useState(currentPayPeriodStart("half"));
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(employee.socialSecurityEnabled);
   const [socialSecurityAmountPeriod1, setSocialSecurityAmountPeriod1] = useState(employee.socialSecurityAmountPeriod1 != null ? String(employee.socialSecurityAmountPeriod1) : "");
   const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState(employee.socialSecurityAmountPeriod2 != null ? String(employee.socialSecurityAmountPeriod2) : "");
@@ -177,6 +181,7 @@ export default function FactoryEmployeeRow({
     if (canEdit("address")) body.address = address || null;
     if (canEdit("position")) body.position = isCrepeTeam ? position : null;
     if (canEdit("salary")) body.salary = salary ? Number(salary) : null;
+    body.salaryEffectiveFrom = salaryEffectiveFrom;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod1 = socialSecurityEnabled && socialSecurityAmountPeriod1 ? Number(socialSecurityAmountPeriod1) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod2 = socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : null;
@@ -301,6 +306,7 @@ export default function FactoryEmployeeRow({
                   <li key={h.id}>
                     <span className="font-bold text-gray-700">
                       {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                      {h.effectiveFrom && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">มีผลตั้งแต่{payPeriodLabel(h.effectiveFrom)}</span>}
                     </span>
                     {Object.keys(h.changes).length > 0 && (
                       <ul className="ml-4 mt-1 list-disc space-y-0.5">
@@ -373,6 +379,9 @@ export default function FactoryEmployeeRow({
                   onChange={(e) => setSalary(e.target.value)}
                   className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              )}
+              {canEdit("salary") && (salary ? Number(salary) : null) !== (employee.salary ?? null) && (
+                <EffectiveFromSelect kind="half" value={salaryEffectiveFrom} onChange={setSalaryEffectiveFrom} />
               )}
               {canEdit("otHourlyRate") && (
                 <input
