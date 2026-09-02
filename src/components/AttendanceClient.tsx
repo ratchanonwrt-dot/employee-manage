@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
  * the whole point — "มา/สาย/ขาด" is only worth reading if you can click it and
  * see the person. */
 
-type AttendanceState = "PRESENT" | "LATE" | "ABSENT" | "MISSING_OUT" | "OFF";
+type AttendanceState = "PRESENT" | "LATE" | "ABSENT" | "MISSING_OUT" | "EXEMPT" | "OFF";
 
 interface PunchView {
   id: string;
@@ -86,6 +86,7 @@ const STATE_STYLE: Record<AttendanceState, { label: string; className: string }>
   LATE: { label: "สาย", className: "bg-amber-100 text-amber-800" },
   ABSENT: { label: "ขาด", className: "bg-red-100 text-red-700" },
   MISSING_OUT: { label: "ไม่ได้สแกนออก", className: "bg-orange-100 text-orange-700" },
+  EXEMPT: { label: "ไม่ต้องเช็คอิน", className: "bg-gray-100 text-gray-600" },
   OFF: { label: "นอกตาราง", className: "bg-blue-50 text-blue-700" },
 };
 
@@ -293,6 +294,7 @@ function Totals({ totals }: { totals: Record<AttendanceState, number> }) {
     { state: "LATE", label: "สาย" },
     { state: "ABSENT", label: "ขาด" },
     { state: "MISSING_OUT", label: "ไม่ได้สแกนออก" },
+    { state: "EXEMPT", label: "ไม่ต้องเช็คอิน" },
     { state: "OFF", label: "นอกตาราง" },
   ];
   return (

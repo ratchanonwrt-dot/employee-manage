@@ -111,6 +111,7 @@ export async function loadAttendanceDay(
     LATE: 0,
     ABSENT: 0,
     MISSING_OUT: 0,
+    EXEMPT: 0,
     OFF: 0,
   };
 
@@ -133,7 +134,7 @@ export async function loadAttendanceDay(
     const own = punchesByEmployee.get(employee.id) ?? [];
     const day = summarizeDay(own);
     const { end } = shiftWindowMinutes(branch, shiftLength);
-    const state = attendanceState(scheduled, day, shiftHasEnded(date, end, now));
+    const state = attendanceState(scheduled, day, shiftHasEnded(date, end, now), branch.checkInEnabled);
     totals[state] += 1;
 
     return {
@@ -283,6 +284,9 @@ export async function loadAttendanceFindings(start: Date, end: Date, now: Date =
       if (resolved.status !== "WORKING" || !resolved.branchId) continue;
       const branch = branchById.get(resolved.branchId);
       if (!branch) continue;
+      // No check-in at this branch means no evidence either way — never turn
+      // that into a ขาด/สาย line someone might deduct for.
+      if (!branch.checkInEnabled) continue;
 
       const day = summarizeDay(punchesByKey.get(`${e.id}|${key}`) ?? []);
       const base = {

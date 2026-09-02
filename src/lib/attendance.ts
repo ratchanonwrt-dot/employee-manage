@@ -213,6 +213,7 @@ export type AttendanceState =
   | "LATE" // punched in past the grace period
   | "ABSENT" // scheduled to work, no IN punch at all
   | "MISSING_OUT" // punched in, shift is over, never punched out
+  | "EXEMPT" // scheduled at a branch that doesn't do check-in — working, nothing to scan
   | "OFF"; // not scheduled today — nothing to expect
 
 export const ATTENDANCE_STATE_LABEL: Record<AttendanceState, string> = {
@@ -220,6 +221,7 @@ export const ATTENDANCE_STATE_LABEL: Record<AttendanceState, string> = {
   LATE: "สาย",
   ABSENT: "ขาด",
   MISSING_OUT: "ไม่ได้สแกนออก",
+  EXEMPT: "ไม่ต้องเช็คอิน",
   OFF: "หยุด/ไม่เข้ากะ",
 };
 
@@ -232,10 +234,20 @@ interface DayPunches {
  * `shiftEnded` is what makes MISSING_OUT safe to report: while a shift is still
  * running there is nothing wrong with having no OUT punch yet. Use
  * shiftHasEnded() to compute it — a past date has always ended, whatever the
- * clock says right now. */
-export function attendanceState(scheduled: boolean, punches: DayPunches, shiftEnded: boolean): AttendanceState {
-  if (!punches.firstIn) return scheduled ? "ABSENT" : "OFF";
-  if (!punches.lastOut && shiftEnded) return "MISSING_OUT";
+ * clock says right now.
+ *
+ * `checkInRequired` is false for a branch that doesn't do check-in at all
+ * (Branch.checkInEnabled off): missing punches there mean nothing was ever
+ * expected, not that anyone failed to show up. Real punches still win — if
+ * someone did scan, report what actually happened. */
+export function attendanceState(
+  scheduled: boolean,
+  punches: DayPunches,
+  shiftEnded: boolean,
+  checkInRequired = true
+): AttendanceState {
+  if (!punches.firstIn) return scheduled ? (checkInRequired ? "ABSENT" : "EXEMPT") : "OFF";
+  if (!punches.lastOut && shiftEnded) return checkInRequired ? "MISSING_OUT" : "EXEMPT";
   return (punches.firstIn.lateMinutes ?? 0) > 0 ? "LATE" : "PRESENT";
 }
 
