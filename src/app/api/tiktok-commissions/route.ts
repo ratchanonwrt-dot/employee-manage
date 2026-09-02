@@ -53,6 +53,7 @@ export async function GET(req: NextRequest) {
       salesAmount: Number(e.salesAmount),
       commissionAmount: Number(e.commissionAmount),
       note: e.note,
+      groupId: e.groupId,
       recordedByName: e.recordedByUser.name,
       approved: !!e.approvedAt,
       approvedByName: e.approvedByUser?.name ?? null,
@@ -62,7 +63,10 @@ export async function GET(req: NextRequest) {
 }
 
 const postSchema = z.object({
-  employeeId: z.string(),
+  // Almost always one person; two-plus when they went live together off one
+  // shared sales figure — each still gets their own full-3% row (see below),
+  // never a split share.
+  employeeIds: z.array(z.string()).min(1),
   date: z.string().regex(DATE_RE),
   salesAmount: z.number().min(0),
   note: z.string().optional(),
@@ -76,19 +80,31 @@ export async function POST(req: NextRequest) {
   const parsed = postSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
 
-  const target = await prisma.officeEmployee.findUnique({ where: { id: parsed.data.employeeId } });
-  if (!target) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
+  const employeeIds = [...new Set(parsed.data.employeeIds)];
+  const targets = await prisma.officeEmployee.findMany({ where: { id: { in: employeeIds } } });
+  if (targets.length !== employeeIds.length) return NextResponse.json({ error: "ไม่พบพนักงาน" }, { status: 404 });
 
-  const entry = await prisma.tiktokCommission.create({
-    data: {
-      employeeId: parsed.data.employeeId,
-      date: new Date(`${parsed.data.date}T00:00:00.000Z`),
-      salesAmount: parsed.data.salesAmount,
-      commissionAmount: computeCommission(parsed.data.salesAmount),
-      note: parsed.data.note,
-      recordedByUserId: staff.accountId,
-    },
-  });
+  const date = new Date(`${parsed.data.date}T00:00:00.000Z`);
+  const commissionAmount = computeCommission(parsed.data.salesAmount);
+  // A shared groupId only for a genuine co-live (2+ people) — a solo entry
+  // keeps groupId null, matching every row created before this existed.
+  const groupId = employeeIds.length > 1 ? crypto.randomUUID() : null;
 
-  return NextResponse.json({ ok: true, entry: { id: entry.id, commissionAmount: Number(entry.commissionAmount) } });
+  const created = await prisma.$transaction(
+    employeeIds.map((employeeId) =>
+      prisma.tiktokCommission.create({
+        data: {
+          employeeId,
+          date,
+          salesAmount: parsed.data.salesAmount,
+          commissionAmount,
+          note: parsed.data.note,
+          groupId,
+          recordedByUserId: staff.accountId,
+        },
+      })
+    )
+  );
+
+  return NextResponse.json({ ok: true, entries: created.map((e) => ({ id: e.id, commissionAmount: Number(e.commissionAmount) })) });
 }

@@ -825,8 +825,14 @@ model TiktokCommission {
   employee         OfficeEmployee @relation(fields: [employeeId], references: [id])
   date             DateTime       @db.Date
   salesAmount      Decimal        @db.Decimal(12, 2)
-  commissionAmount Decimal        @db.Decimal(10, 2) // roundMoney(salesAmount * 0.8 * 0.03)
+  commissionAmount Decimal        @db.Decimal(10, 2) // roundMoney(salesAmount * 0.8 * 0.03) — full 3% per person, never split
   note             String?
+  // Two-plus people live together off ONE shared sale: each still gets their
+  // own full-3% row (never split), but all rows from that session share this
+  // tag so the UI can show them as one live instead of what would otherwise
+  // look like two separate lives at the same sales figure. Null for a normal
+  // solo live.
+  groupId          String?
   recordedByUserId String
   recordedByUser   UserAccount    @relation("TiktokCommissionRecordedBy", fields: [recordedByUserId], references: [id])
   createdAt        DateTime       @default(now())
@@ -836,6 +842,7 @@ model TiktokCommission {
 
   @@index([employeeId, date])
   @@index([date])
+  @@index([groupId])
   @@map("tiktok_commissions")
 }
 
