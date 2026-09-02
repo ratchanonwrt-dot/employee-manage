@@ -76,6 +76,17 @@ export async function POST(req: NextRequest) {
   ]);
   const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
+  // Only APPROVED commissions ever reach payroll, and this frozen amount can
+  // never be revisited after close — an approval that lands after this month
+  // is closed needs the same kind of manual correction any other late-typed
+  // entry does.
+  const approvedCommissions = await prisma.tiktokCommission.groupBy({
+    by: ["employeeId"],
+    where: { date: { gte: periodStart, lte: periodEnd }, approvedAt: { not: null } },
+    _sum: { commissionAmount: true },
+  });
+  const tiktokCommissionByEmployee = new Map(approvedCommissions.map((c) => [c.employeeId, Number(c._sum.commissionAmount ?? 0)]));
+
   // A raise typed after this month already ended (closing happens on/after
   // the 1st of the next month) must not bounce the frozen amounts.
   const postRangeLogs = await loadPostRangeChangeLogs("office", periodEnd);
@@ -96,6 +107,7 @@ export async function POST(req: NextRequest) {
       otherIncomeAmount: e.otherIncomeAmount != null ? Number(e.otherIncomeAmount) : null,
     })),
     adjustments,
+    tiktokCommissionByEmployee,
   });
 
   try {
@@ -119,6 +131,9 @@ export async function POST(req: NextRequest) {
           salary: r.salary,
           paidCalendarDays: r.paidCalendarDays,
           otPay: r.otPay,
+          otherIncomeAmount: r.otherIncomeAmount,
+          advanceAmount: r.advanceAmount,
+          tiktokCommission: r.tiktokCommission,
           leaveCount: r.leaveDays,
           basePay: r.basePay,
           socialSecurityDeduction: r.socialSecurityDeduction,

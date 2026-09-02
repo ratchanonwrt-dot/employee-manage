@@ -119,11 +119,13 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     const basePay = Number(l.basePay);
     const otPay = Number(l.otPay);
     const otherIncomeAmount = Number(l.otherIncomeAmount);
+    const tiktokCommission = Number(l.tiktokCommission);
     const ss = Number(l.socialSecurityDeduction);
     const wht = Number(l.withholdingTax);
     if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
     if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
     if (otherIncomeAmount !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncomeAmount, sign: "+" });
+    if (tiktokCommission !== 0) items.push({ label: "ค่าคอม TikTok", amount: tiktokCommission, sign: "+" });
     if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
     if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
     return {

@@ -787,6 +787,7 @@ export interface OfficePayrollRow {
   otPay: number;
   otherIncomeAmount: number;
   advanceAmount: number; // เงินเดือนล่วงหน้า — ADVANCE ledger entries in the month
+  tiktokCommission: number; // sum of this employee's APPROVED TikTok commissions dated within the month
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
@@ -814,14 +815,19 @@ export interface ComputeOfficePayrollParams {
   monthDates: Date[];
   employees: OfficeEmployeeInput[];
   adjustments: AdjustmentMap;
+  // employeeId -> sum of APPROVED TiktokCommission rows dated within the month.
+  tiktokCommissionByEmployee: Map<string, number>;
 }
 
 /** OFFICE has no period split and no shift schedule — basePay is calendar-day
  * proration over a flat 30-day month, otPay is the manual OT ledger sum.
  * Deductions: a manager-typed flat social security amount (optional, like
- * branch/factory), and 3% withholding tax for freelance workers only. */
+ * branch/factory), and 3% withholding tax for freelance workers only.
+ * Approved TikTok commission is additive, same as otherIncomeAmount — it's
+ * real earned pay once someone has vouched for it, unapproved rows never
+ * reach here at all (the caller only sums approvedAt-not-null rows). */
 export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): OfficePayrollRow[] {
-  const { monthDates, employees, adjustments } = params;
+  const { monthDates, employees, adjustments, tiktokCommissionByEmployee } = params;
   return employees.map((e) => {
     let paidCalendarDays = 0;
     for (const d of monthDates) {
@@ -841,7 +847,8 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
     const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
     const otherIncomeAmount = roundMoney(e.otherIncomeAmount ?? 0);
-    const totalPay = basePay + otPay + otherIncomeAmount - advanceAmount - socialSecurityDeduction - withholdingTax;
+    const tiktokCommission = roundMoney(tiktokCommissionByEmployee.get(e.id) ?? 0);
+    const totalPay = basePay + otPay + otherIncomeAmount + tiktokCommission - advanceAmount - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -854,6 +861,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       otPay: roundMoney(otPay),
       otherIncomeAmount,
       advanceAmount: roundMoney(advanceAmount),
+      tiktokCommission,
       socialSecurityDeduction,
       withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),

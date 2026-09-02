@@ -45,8 +45,8 @@ export async function GET(req: NextRequest) {
         basePay: Number(l.basePay),
         otPay: Number(l.otPay),
         otherIncomeAmount: Number(l.otherIncomeAmount),
-        // Not a stored column — a closed run's advance is already baked into totalPay.
-        advanceAmount: 0,
+        advanceAmount: Number(l.advanceAmount),
+        tiktokCommission: Number(l.tiktokCommission),
         socialSecurityDeduction: Number(l.socialSecurityDeduction),
         withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),
@@ -76,6 +76,15 @@ export async function GET(req: NextRequest) {
 
   const adjustments = buildAdjustmentMap(adjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
 
+  // Only APPROVED commissions ever reach payroll — an unvouched entry is just
+  // a claim, same reasoning as every other approval gate in this app.
+  const approvedCommissions = await prisma.tiktokCommission.groupBy({
+    by: ["employeeId"],
+    where: { date: { gte: first, lte: last }, approvedAt: { not: null } },
+    _sum: { commissionAmount: true },
+  });
+  const tiktokCommissionByEmployee = new Map(approvedCommissions.map((c) => [c.employeeId, Number(c._sum.commissionAmount ?? 0)]));
+
   // A raise typed after this month already ended must not bounce its pay.
   const postRangeLogs = await loadPostRangeChangeLogs("office", last);
   const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, last, "salary");
@@ -95,6 +104,7 @@ export async function GET(req: NextRequest) {
       otherIncomeAmount: e.otherIncomeAmount != null ? Number(e.otherIncomeAmount) : null,
     })),
     adjustments,
+    tiktokCommissionByEmployee,
   });
 
   return NextResponse.json({ month, payDate, closed: false, rows });

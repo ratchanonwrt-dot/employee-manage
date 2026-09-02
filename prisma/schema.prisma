@@ -934,6 +934,11 @@ model OfficePayrollRunLine {
   paidCalendarDays Decimal @db.Decimal(5, 2)
   otPay            Decimal @db.Decimal(10, 2)
   otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // flat monthly allowance, from the employee record
+  advanceAmount    Decimal @default(0) @db.Decimal(10, 2) // เงินเดือนล่วงหน้า — ADVANCE ledger entries in the month
+  // Sum of this employee's APPROVED TiktokCommission rows dated within the
+  // month — unapproved ones never reach payroll, matching how every other
+  // ledger entry here only counts once someone has vouched for it.
+  tiktokCommission Decimal @default(0) @db.Decimal(10, 2)
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts
   basePay          Decimal @db.Decimal(10, 2)
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount

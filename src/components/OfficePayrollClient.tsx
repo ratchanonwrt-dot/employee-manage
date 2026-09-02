@@ -15,6 +15,7 @@ interface PayrollRow {
   otPay: number;
   otherIncomeAmount: number;
   advanceAmount: number;
+  tiktokCommission: number;
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
@@ -119,7 +120,7 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เงินเดือนพนักงานออฟฟิส</h1>
       <p className="mb-4 text-sm text-gray-500">
         จ่ายเดือนละครั้งเต็มเดือน หักประกันสังคมตามยอดที่ตั้งไว้ในข้อมูลพนักงาน — พนักงาน Freelance หักภาษี ณ ที่จ่าย 3% เพิ่มให้อัตโนมัติ —
-        บันทึก OT/ลา ได้ที่หน้า &quot;OT/ลา&quot; แก้ไขประกันสังคม/รายได้อื่นๆ ได้ที่ข้อมูลพนักงาน
+        บันทึก OT/ลา ได้ที่หน้า &quot;OT/ลา&quot; แก้ไขประกันสังคม/รายได้อื่นๆ ได้ที่ข้อมูลพนักงาน — ค่าคอม TikTok ที่ approve แล้วภายในเดือนนี้รวมเข้ามาให้อัตโนมัติ
         {payDate && (
           <>
             {" "}
@@ -181,6 +182,7 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
                 <SortableHeader label="ค่าแรงพื้นฐาน" sortKeyFor="basePay" className="px-3 py-3 text-right" />
                 <SortableHeader label="OT" sortKeyFor="otPay" className="px-3 py-3 text-right" />
                 <th className="px-3 py-3 text-right">รายได้อื่นๆ</th>
+                <th className="px-3 py-3 text-right">ค่าคอม TikTok</th>
                 <th className="px-3 py-3 text-right">หักประกันสังคม</th>
                 <th className="px-3 py-3 text-right">เงินเดือนล่วงหน้า</th>
                 <th className="px-3 py-3 text-right">หัก 3%</th>
@@ -190,7 +192,7 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={11} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานออฟฟิส
                   </td>
                 </tr>
@@ -212,6 +214,7 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
                     <td className="px-3 py-2 text-right font-medium text-gray-700">{r.basePay.toLocaleString()} ฿</td>
                     <td className="px-3 py-2 text-right font-medium text-purple-700">{r.otPay > 0 ? `${r.otPay.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-green-700">{r.otherIncomeAmount > 0 ? `+${r.otherIncomeAmount.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium text-violet-700">{r.tiktokCommission > 0 ? `+${r.tiktokCommission.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-red-600">{r.socialSecurityDeduction > 0 ? `-${r.socialSecurityDeduction.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium">
                       <AdvanceCell
@@ -232,7 +235,7 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={9} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={10} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>
