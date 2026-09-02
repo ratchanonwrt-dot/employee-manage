@@ -45,6 +45,8 @@ export async function GET(req: NextRequest) {
         basePay: Number(l.basePay),
         otPay: Number(l.otPay),
         otherIncomeAmount: Number(l.otherIncomeAmount),
+        // Not a stored column — a closed run's advance is already baked into totalPay.
+        advanceAmount: 0,
         socialSecurityDeduction: Number(l.socialSecurityDeduction),
         withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),

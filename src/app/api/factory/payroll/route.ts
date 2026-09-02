@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, buildUtilityShares, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 function parseDate(s: string) {
@@ -144,8 +144,10 @@ export async function GET(req: NextRequest) {
     prisma.factoryPayrollAdjustment.findMany({ where: { date: { gte: first, lte: last } } }),
   ]);
 
-  const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, location: r.location, occupantCount: r.occupants.length }]));
-  const billByRoomId = new Map(bills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
+  const utilityShares = buildUtilityShares(
+    rooms.map((r) => ({ id: r.id, occupantIds: r.occupants.map((o) => o.id), chargeable: r.location === "OUTSIDE_FACTORY" })),
+    bills.map((b) => ({ roomId: b.roomId, totalBill: Number(b.totalBill), occupantIds: b.occupantIds }))
+  );
   const relevantAdjustmentRows = selectAdjustmentRowsForPeriod(adjustmentRows, {
     periodType: syntheticPeriodType,
     rangeStart,
@@ -185,8 +187,7 @@ export async function GET(req: NextRequest) {
     })),
     attendanceByEmployee,
     adjustments,
-    roomById,
-    billByRoomId,
+    utilityShares,
     applyUtilityDeduction,
     isSecondHalf,
   });

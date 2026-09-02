@@ -27,7 +27,7 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-export default function PayrollClient({ canClose }: { canClose: boolean }) {
+export default function PayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
   const [mode, setMode] = useState<Mode>("period1");
   const [month, setMonth] = useState(currentMonth());
   const [startDay, setStartDay] = useState(1);
@@ -44,6 +44,8 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
 
   const totalMonthDays = daysInMonth(month);
   const periodType = mode === "period1" ? "BRANCH_PERIOD_1" : mode === "period2" ? "BRANCH_PERIOD_2" : null;
+  const rangeEnd =
+    mode === "period1" ? `${month}-15` : mode === "period2" ? `${month}-${pad(totalMonthDays)}` : `${month}-${pad(Math.min(endDay, totalMonthDays))}`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -205,7 +207,15 @@ export default function PayrollClient({ canClose }: { canClose: boolean }) {
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
-      {!initialized ? <p className="text-gray-400">กำลังโหลด...</p> : <PayrollResultsTable rows={rows} mode="branch" />}
+      {!initialized ? (
+        <p className="text-gray-400">กำลังโหลด...</p>
+      ) : (
+        <PayrollResultsTable
+          rows={rows}
+          mode="branch"
+          advanceContext={{ rangeEnd, editable: canEditAdvance && !closed, onSaved: load }}
+        />
+      )}
     </div>
   );
 }

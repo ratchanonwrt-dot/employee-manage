@@ -552,6 +552,11 @@ model FactoryRoomUtilityBill {
   room      FactoryRoom @relation(fields: [roomId], references: [id])
   month     String // "YYYY-MM"
   totalBill Decimal     @db.Decimal(10, 2)
+  // Who lived in the room when this bill was typed — the split is frozen to
+  // these people so a later move-in/move-out never re-prices an old month.
+  // Empty on rows created before this snapshot existed (falls back to the
+  // room's current occupants, the old behavior).
+  occupantIds String[] @default([])
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
@@ -595,6 +600,11 @@ model StaffRoomUtilityBill {
   room      StaffRoom @relation(fields: [roomId], references: [id])
   month     String // "YYYY-MM"
   totalBill Decimal   @db.Decimal(10, 2)
+  // Who lived in the room when this bill was typed — the split is frozen to
+  // these people so a later move-in/move-out never re-prices an old month.
+  // Empty on rows created before this snapshot existed (falls back to the
+  // room's current occupants, the old behavior).
+  occupantIds String[] @default([])
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 

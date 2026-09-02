@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import AdvanceCell from "@/components/AdvanceCell";
 
 interface PayrollRow {
   id: string;
@@ -13,6 +14,7 @@ interface PayrollRow {
   basePay: number;
   otPay: number;
   otherIncomeAmount: number;
+  advanceAmount: number;
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
@@ -44,7 +46,7 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
   }
 }
 
-export default function OfficePayrollClient({ canClose }: { canClose: boolean }) {
+export default function OfficePayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
   const [month, setMonth] = useState(currentMonth());
   const [payDate, setPayDate] = useState<string | null>(null);
   const [rows, setRows] = useState<PayrollRow[]>([]);
@@ -81,6 +83,9 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
   }, [load]);
 
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
+  // OFFICE pays the whole month at once, so an advance always belongs to the
+  // month's last day.
+  const monthEnd = `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}`;
 
   const sortedRows = [...rows].sort((a, b) => {
     const va = sortValue(a, sortKey);
@@ -177,6 +182,7 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
                 <SortableHeader label="OT" sortKeyFor="otPay" className="px-3 py-3 text-right" />
                 <th className="px-3 py-3 text-right">รายได้อื่นๆ</th>
                 <th className="px-3 py-3 text-right">หักประกันสังคม</th>
+                <th className="px-3 py-3 text-right">เงินเดือนล่วงหน้า</th>
                 <th className="px-3 py-3 text-right">หัก 3%</th>
                 <SortableHeader label="รวมจ่าย" sortKeyFor="totalPay" className="bg-brand-50 px-3 py-3 text-right text-brand-700" />
               </tr>
@@ -184,7 +190,7 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานออฟฟิส
                   </td>
                 </tr>
@@ -207,6 +213,16 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
                     <td className="px-3 py-2 text-right font-medium text-purple-700">{r.otPay > 0 ? `${r.otPay.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-green-700">{r.otherIncomeAmount > 0 ? `+${r.otherIncomeAmount.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-red-600">{r.socialSecurityDeduction > 0 ? `-${r.socialSecurityDeduction.toLocaleString()} ฿` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      <AdvanceCell
+                        category="office"
+                        employeeId={r.id}
+                        rangeEnd={monthEnd}
+                        amount={r.advanceAmount ?? 0}
+                        editable={canEditAdvance && !closed}
+                        onSaved={load}
+                      />
+                    </td>
                     <td className="px-3 py-2 text-right font-medium text-red-600">{r.withholdingTax > 0 ? `-${r.withholdingTax.toLocaleString()} ฿` : "-"}</td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
@@ -216,7 +232,7 @@ export default function OfficePayrollClient({ canClose }: { canClose: boolean })
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={8} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={9} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

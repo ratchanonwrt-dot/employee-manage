@@ -8,5 +8,10 @@ export default async function FactoryPayrollPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  return <FactoryPayrollClient canClose={hasPermission(permissions, "payroll.period.close")} />;
+  return (
+    <FactoryPayrollClient
+      canClose={hasPermission(permissions, "payroll.period.close")}
+      canEditAdvance={hasPermission(permissions, "factory.attendance.edit")}
+    />
+  );
 }

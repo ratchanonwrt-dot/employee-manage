@@ -44,11 +44,13 @@ export function standardRangeDays(monthDates: Date[], rangeStart: Date, rangeEnd
 
 /** The จ่ายตามวัน numerator (out of STANDARD_MONTH_DAYS): full employment
  * across the range earns the range's full standard worth; a mid-range
- * hire/resignation prorates proportionally within it (2-decimal precision). */
+ * hire/resignation prorates proportionally within it, then rounds UP to a
+ * whole day (13.13 → 14) — fractions always favor the employee and the
+ * displayed X/30 stays a clean integer. */
 export function standardPaidDays(paidCalendarDays: number, rangeCalendarDays: number, rangeStandardDays: number): number {
   if (rangeCalendarDays <= 0 || paidCalendarDays <= 0) return 0;
   if (paidCalendarDays >= rangeCalendarDays) return rangeStandardDays;
-  return Math.round((paidCalendarDays / rangeCalendarDays) * rangeStandardDays * 100) / 100;
+  return Math.ceil((paidCalendarDays / rangeCalendarDays) * rangeStandardDays);
 }
 
 export interface EmployeeChangeLogLike {
@@ -92,7 +94,8 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
   const map: AdjustmentMap = new Map();
   for (const r of rows) {
     const totals =
-      map.get(r.employeeId) ?? { otAmount: 0, holidayAmount: 0, transportPay: 0, otherIncomeAmount: 0, deductionAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
+      map.get(r.employeeId) ??
+      { otAmount: 0, holidayAmount: 0, transportPay: 0, otherIncomeAmount: 0, deductionAmount: 0, advanceAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
     switch (r.type) {
       case "OT":
         totals.otAmount += r.amount;
@@ -111,6 +114,7 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
         break;
       default: // ABSENCE, LEAVE, LATE, ADVANCE, OTHER_DEDUCTION
         totals.deductionAmount += r.amount;
+        if (r.type === "ADVANCE") totals.advanceAmount += r.amount;
         if (r.type === "LEAVE") totals.leaveCount += 1;
     }
     map.set(r.employeeId, totals);
@@ -263,7 +267,8 @@ export interface AdjustmentTotals {
   holidayAmount: number; // HOLIDAY (ค่าทำงานวันหยุด) — additive like OT, but never deferred to month-end
   transportPay: number; // TRANSPORT_ADVANCE + TRANSPORT_REPAY combined — manual ledger entries, additive, never deferred
   otherIncomeAmount: number; // OTHER_INCOME — additive, never deferred
-  deductionAmount: number; // ABSENCE + LEAVE + LATE + OTHER_DEDUCTION combined
+  deductionAmount: number; // ABSENCE + LEAVE + LATE + ADVANCE + OTHER_DEDUCTION combined
+  advanceAmount: number; // ADVANCE alone (also included in deductionAmount) — shown/edited as its own เงินเดือนล่วงหน้า column
   otCount: number;
   holidayCount: number;
   leaveCount: number;
@@ -273,6 +278,49 @@ export type AdjustmentMap = Map<string, AdjustmentTotals>; // employeeId -> tota
 export interface RoomLike {
   id: string;
   occupantCount: number;
+}
+
+export interface UtilityShare {
+  amount: number;
+  billEntered: boolean;
+}
+
+export interface UtilityRoomInput {
+  id: string;
+  occupantIds: string[]; // CURRENT members — only used for rooms whose bill isn't in yet
+  chargeable: boolean; // false = company covers it entirely (INSIDE_FACTORY rooms)
+}
+
+export interface UtilityBillInput {
+  roomId: string;
+  totalBill: number;
+  occupantIds: string[]; // who lived there when the bill was typed — [] for legacy rows
+}
+
+/** Per-employee share of a room's utility bill, split among whoever lived in
+ * the room AT THE MOMENT THE BILL WAS TYPED (occupantIds frozen on the bill).
+ * That snapshot is what keeps an already-paid month from silently changing
+ * when someone moves in or out later — the divisor and the payer list are both
+ * fixed at entry time. Legacy bills stored before the snapshot existed fall
+ * back to the room's current membership, which is the old behavior. */
+export function buildUtilityShares(rooms: UtilityRoomInput[], bills: UtilityBillInput[]): Map<string, UtilityShare> {
+  const billByRoomId = new Map(bills.map((b) => [b.roomId, b]));
+  const shares = new Map<string, UtilityShare>();
+  for (const room of rooms) {
+    if (!room.chargeable) continue;
+    const bill = billByRoomId.get(room.id);
+    if (!bill) {
+      // No bill typed yet — flag the people currently living there so the
+      // payroll table can warn "ยังไม่กรอกบิล" instead of silently charging 0.
+      for (const employeeId of room.occupantIds) shares.set(employeeId, { amount: 0, billEntered: false });
+      continue;
+    }
+    const payers = bill.occupantIds.length > 0 ? bill.occupantIds : room.occupantIds;
+    if (payers.length === 0) continue;
+    const perPerson = Math.max(0, bill.totalBill - COMPANY_UTILITY_ALLOWANCE) / payers.length;
+    for (const employeeId of payers) shares.set(employeeId, { amount: perPerson, billEntered: true });
+  }
+  return shares;
 }
 
 export interface BranchPayrollRow {
@@ -294,7 +342,8 @@ export interface BranchPayrollRow {
   holidayPay: number; // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
   transportPay: number; // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range — manual ledger entries, never deferred
   otherIncomeAmount: number; // sum of OTHER_INCOME adjustment amounts in range
-  adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
+  adjustmentDeduction: number; // sum of ABSENCE + LEAVE + LATE + ADVANCE + OTHER_DEDUCTION adjustment amounts in range
+  advanceAmount: number; // the ADVANCE (เงินเดือนล่วงหน้า) slice of adjustmentDeduction — surfaced as its own editable column
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number; // manager-typed flat amount; once-a-month, same gate as utilityDeduction
@@ -310,13 +359,12 @@ export interface ComputeBranchPayrollParams {
   weeklyByStaff: WeeklyPatternMap;
   overrideByKey: OverrideMap; // key: `${employeeId}:${dateKey}`
   adjustments: AdjustmentMap; // employeeId -> totals already scoped to [rangeStart, rangeEnd]
-  roomById: Map<string, RoomLike>;
-  billByRoomId: Map<string, { totalBill: number }>;
+  utilityShares: Map<string, UtilityShare>; // employeeId -> frozen split, from buildUtilityShares
   applyUtilityDeduction: boolean;
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, roomById, billByRoomId, applyUtilityDeduction } = params;
+  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, utilityShares, applyUtilityDeduction } = params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -393,6 +441,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     const transportPay = adj?.transportPay ?? 0;
     const otherIncomeAmount = adj?.otherIncomeAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
+    const advanceAmount = adj?.advanceAmount ?? 0;
     const otDays = adj?.otCount ?? 0;
     const holidayDays = adj?.holidayCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
@@ -400,15 +449,10 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     let utilityDeduction = 0;
     let utilityBillEntered = true;
     if (applyUtilityDeduction) {
-      const room = s.roomId ? roomById.get(s.roomId) : null;
-      if (room) {
-        const bill = billByRoomId.get(room.id);
-        const occupantCount = room.occupantCount;
-        if (bill && occupantCount > 0) {
-          utilityDeduction = Math.max(0, Number(bill.totalBill) - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
-        } else {
-          utilityBillEntered = false;
-        }
+      const share = utilityShares.get(s.id);
+      if (share) {
+        utilityDeduction = share.amount;
+        utilityBillEntered = share.billEntered;
       }
     }
 
@@ -437,6 +481,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       transportPay: roundMoney(transportPay),
       otherIncomeAmount: roundMoney(otherIncomeAmount),
       adjustmentDeduction: roundMoney(adjustmentDeduction),
+      advanceAmount: roundMoney(advanceAmount),
       utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
@@ -546,6 +591,7 @@ export interface FactoryPayrollRow {
   transportPay: number;
   otherIncomeAmount: number;
   adjustmentDeduction: number;
+  advanceAmount: number;
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number;
@@ -586,8 +632,7 @@ export interface ComputeFactoryPayrollParams {
   employees: FactoryEmployeeInput[];
   attendanceByEmployee: Map<string, FactoryAttendanceRecord[]>;
   adjustments: AdjustmentMap;
-  roomById: Map<string, FactoryRoomLike>;
-  billByRoomId: Map<string, { totalBill: number }>;
+  utilityShares: Map<string, UtilityShare>; // employeeId -> frozen split, from buildUtilityShares
   applyUtilityDeduction: boolean;
   isSecondHalf: boolean;
 }
@@ -598,7 +643,7 @@ export interface ComputeFactoryPayrollParams {
  * only applies to rooms located OUTSIDE_FACTORY (INSIDE_FACTORY rooms are a
  * flat company-covered lump sum, never charged to workers). */
 export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): FactoryPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, employees, attendanceByEmployee, adjustments, roomById, billByRoomId, applyUtilityDeduction, isSecondHalf } = params;
+  const { monthDates, rangeStart, rangeEnd, employees, attendanceByEmployee, adjustments, utilityShares, applyUtilityDeduction, isSecondHalf } = params;
 
   return employees.map((e) => {
     const records = attendanceByEmployee.get(e.id) ?? [];
@@ -630,6 +675,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     const transportPay = adj?.transportPay ?? 0;
     const otherIncomeAmount = adj?.otherIncomeAmount ?? 0;
     const adjustmentDeduction = adj?.deductionAmount ?? 0;
+    const advanceAmount = adj?.advanceAmount ?? 0;
     const otDays = adj?.otCount ?? 0;
     const holidayDays = adj?.holidayCount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
@@ -654,15 +700,10 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
     if (applyUtilityDeduction) {
-      const room = e.roomId ? roomById.get(e.roomId) : null;
-      if (room && room.location === "OUTSIDE_FACTORY") {
-        const bill = billByRoomId.get(room.id);
-        const occupantCount = room.occupantCount;
-        if (bill && occupantCount > 0) {
-          utilityDeduction = Math.max(0, bill.totalBill - COMPANY_UTILITY_ALLOWANCE) / occupantCount;
-        } else {
-          utilityBillEntered = false;
-        }
+      const share = utilityShares.get(e.id);
+      if (share) {
+        utilityDeduction = share.amount;
+        utilityBillEntered = share.billEntered;
       }
     }
 
@@ -699,6 +740,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       transportPay: roundMoney(transportPay),
       otherIncomeAmount: roundMoney(otherIncomeAmount),
       adjustmentDeduction: roundMoney(adjustmentDeduction),
+      advanceAmount: roundMoney(advanceAmount),
       utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
@@ -718,6 +760,7 @@ export interface OfficePayrollRow {
   basePay: number;
   otPay: number;
   otherIncomeAmount: number;
+  advanceAmount: number; // เงินเดือนล่วงหน้า — ADVANCE ledger entries in the month
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
@@ -767,11 +810,12 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     const basePay = e.salary * (paidStandardDays / STANDARD_MONTH_DAYS);
     const adj = adjustments.get(e.id);
     const otPay = adj?.otAmount ?? 0;
+    const advanceAmount = adj?.advanceAmount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
     const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
     const otherIncomeAmount = roundMoney(e.otherIncomeAmount ?? 0);
-    const totalPay = basePay + otPay + otherIncomeAmount - socialSecurityDeduction - withholdingTax;
+    const totalPay = basePay + otPay + otherIncomeAmount - advanceAmount - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -783,6 +827,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),
       otherIncomeAmount,
+      advanceAmount: roundMoney(advanceAmount),
       socialSecurityDeduction,
       withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),

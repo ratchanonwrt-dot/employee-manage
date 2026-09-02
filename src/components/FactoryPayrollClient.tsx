@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import AdvanceCell from "@/components/AdvanceCell";
 
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
@@ -23,6 +24,7 @@ interface PayrollRow {
   transportPay: number;
   otherIncomeAmount: number;
   adjustmentDeduction: number;
+  advanceAmount: number;
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number;
@@ -90,7 +92,7 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
 
 type Period = "period1" | "period2";
 
-export default function FactoryPayrollClient({ canClose }: { canClose: boolean }) {
+export default function FactoryPayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
   const [month, setMonth] = useState(currentMonth());
   const [period, setPeriod] = useState<Period>("period1");
   const [rows, setRows] = useState<PayrollRow[]>([]);
@@ -104,6 +106,8 @@ export default function FactoryPayrollClient({ canClose }: { canClose: boolean }
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const periodType = period === "period1" ? "FACTORY_PERIOD_1" : "FACTORY_PERIOD_2";
+  const totalMonthDays = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const rangeEnd = period === "period1" ? `${month}-15` : `${month}-${String(totalMonthDays).padStart(2, "0")}`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -236,6 +240,7 @@ export default function FactoryPayrollClient({ canClose }: { canClose: boolean }
                 <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />
                 <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />
                 <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />
+                <th className="px-3 py-3 text-right">เงินเดือนล่วงหน้า</th>
                 <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />
                 <SortableHeader label="ประกันสังคม" sortKeyFor="socialSecurity" className="px-3 py-3 text-right" />
                 <SortableHeader label="หัก 3%" sortKeyFor="withholdingTax" className="px-3 py-3 text-right" />
@@ -245,7 +250,7 @@ export default function FactoryPayrollClient({ canClose }: { canClose: boolean }
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={15} className="px-4 py-6 text-center text-gray-400">
                     ไม่พบพนักงานโรงงาน
                   </td>
                 </tr>
@@ -286,6 +291,16 @@ export default function FactoryPayrollClient({ canClose }: { canClose: boolean }
                       {r.adjustmentDeduction > 0 ? <span className="text-red-600">-{r.adjustmentDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
+                      <AdvanceCell
+                        category="factory"
+                        employeeId={r.id}
+                        rangeEnd={rangeEnd}
+                        amount={r.advanceAmount ?? 0}
+                        editable={canEditAdvance && !closed}
+                        onSaved={load}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium">
                       {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                       {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
                     </td>
@@ -303,7 +318,7 @@ export default function FactoryPayrollClient({ canClose }: { canClose: boolean }
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={13} className="px-4 py-3 text-right font-bold text-gray-700">
+                  <td colSpan={14} className="px-4 py-3 text-right font-bold text-gray-700">
                     รวมทั้งหมด
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>

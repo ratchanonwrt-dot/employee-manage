@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfWeek, datesOfMonth, OT_RATE_PER_DAY, dateKey } from "@/lib/shiftCoverage";
 import {
   computeBranchPayrollRows,
+  buildUtilityShares,
   computePtWeeklyPayrollRows,
   derivePeriodDates,
   buildAdjustmentMap,
@@ -270,8 +271,10 @@ export async function POST(req: NextRequest) {
       monthEnd: last,
     });
     const adjustments: AdjustmentMap = buildAdjustmentMap(relevantAdjustmentRows.map((a) => ({ employeeId: a.employeeId, type: a.type, amount: Number(a.amount) })));
-    const roomById = new Map(rooms.map((r) => [r.id, { id: r.id, occupantCount: r.occupants.length }]));
-    const billByRoomId = new Map(utilityBills.map((b) => [b.roomId, { totalBill: Number(b.totalBill) }]));
+    const utilityShares = buildUtilityShares(
+      rooms.map((r) => ({ id: r.id, occupantIds: r.occupants.map((o) => o.id), chargeable: true })),
+      utilityBills.map((b) => ({ roomId: b.roomId, totalBill: Number(b.totalBill), occupantIds: b.occupantIds }))
+    );
     // A raise typed after this period already ended (closing happens days
     // after the period's last day) must not bounce the frozen amounts — pay
     // with the salary/daily-rate as it stood at the period's end.
@@ -302,8 +305,7 @@ export async function POST(req: NextRequest) {
       weeklyByStaff,
       overrideByKey,
       adjustments,
-      roomById,
-      billByRoomId,
+      utilityShares,
       applyUtilityDeduction: periodType === "BRANCH_PERIOD_2",
     });
     lines = rows.map((r) => ({

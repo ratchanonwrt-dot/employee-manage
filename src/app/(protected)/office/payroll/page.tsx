@@ -8,5 +8,10 @@ export default async function OfficePayrollPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  return <OfficePayrollClient canClose={hasPermission(permissions, "payroll.period.close")} />;
+  return (
+    <OfficePayrollClient
+      canClose={hasPermission(permissions, "payroll.period.close")}
+      canEditAdvance={hasPermission(permissions, "office.attendance.edit")}
+    />
+  );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AdvanceCell from "@/components/AdvanceCell";
 
 export interface PayrollDisplayRow {
   id: string;
@@ -21,6 +22,7 @@ export interface PayrollDisplayRow {
   transportPay?: number;
   otherIncomeAmount?: number;
   adjustmentDeduction?: number;
+  advanceAmount?: number;
   utilityDeduction?: number;
   utilityBillEntered?: boolean;
   socialSecurityDeduction?: number;
@@ -41,6 +43,7 @@ type SortKey =
   | "transport"
   | "otherIncome"
   | "deduction"
+  | "advance"
   | "utility"
   | "socialSecurity"
   | "withholdingTax"
@@ -68,6 +71,8 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
       return r.otherIncomeAmount ?? 0;
     case "deduction":
       return r.adjustmentDeduction ?? 0;
+    case "advance":
+      return r.advanceAmount ?? 0;
     case "utility":
       return r.utilityDeduction ?? 0;
     case "socialSecurity":
@@ -79,11 +84,21 @@ function sortValue(r: PayrollDisplayRow, key: SortKey): number | string {
   }
 }
 
-export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDisplayRow[]; mode: "branch" | "pt" }) {
+export default function PayrollResultsTable({
+  rows,
+  mode,
+  advanceContext,
+}: {
+  rows: PayrollDisplayRow[];
+  mode: "branch" | "pt";
+  // Omitted (or editable: false) when the period is closed or the viewer
+  // can't edit — the column then renders as plain text.
+  advanceContext?: { rangeEnd: string; editable: boolean; onSaved: () => void };
+}) {
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
-  const colCount = mode === "branch" ? 15 : 7;
+  const colCount = mode === "branch" ? 16 : 7;
 
   const sortedRows = [...rows].sort((a, b) => {
     const va = sortValue(a, sortKey);
@@ -128,6 +143,7 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
             {mode === "branch" && <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />}
+            {mode === "branch" && <SortableHeader label="เงินเดือนล่วงหน้า" sortKeyFor="advance" className="px-3 py-3 text-right" />}
             {mode === "branch" && <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />}
             <SortableHeader label="ประกันสังคม" sortKeyFor="socialSecurity" className="px-3 py-3 text-right" />
             <SortableHeader label="หัก 3%" sortKeyFor="withholdingTax" className="px-3 py-3 text-right" />
@@ -203,6 +219,18 @@ export default function PayrollResultsTable({ rows, mode }: { rows: PayrollDispl
                     {mode === "branch" && (
                       <td className="px-3 py-2 text-right font-medium">
                         {(r.adjustmentDeduction ?? 0) > 0 ? <span className="text-red-600">-{r.adjustmentDeduction!.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      </td>
+                    )}
+                    {mode === "branch" && (
+                      <td className="px-3 py-2 text-right font-medium">
+                        <AdvanceCell
+                          category="branch"
+                          employeeId={r.id}
+                          rangeEnd={advanceContext?.rangeEnd ?? ""}
+                          amount={r.advanceAmount ?? 0}
+                          editable={!!advanceContext?.editable}
+                          onSaved={advanceContext?.onSaved ?? (() => {})}
+                        />
                       </td>
                     )}
                     {mode === "branch" && (
