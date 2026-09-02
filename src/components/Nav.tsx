@@ -199,6 +199,9 @@ export default function Nav({
   ];
   const officeGroupLinks = [
     ...officeLinks,
+    ...(permissions["office.tiktok.record"] || permissions["office.tiktok.approve"]
+      ? [{ href: "/office/tiktok", label: "ค่าคอม TikTok", icon: "📱" }]
+      : []),
     ...(permissions["report.officePayroll.view"] ? [{ href: "/office/payroll", label: "เงินเดือนออฟฟิส", icon: "💰" }] : []),
   ];
   // Everything about paying people, in the order it actually gets done:

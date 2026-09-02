@@ -145,6 +145,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "office.employee.edit.bankAccount", label: "แก้ไขบัญชีธนาคารพนักงาน", category: "office" },
   { key: "office.employee.edit.employmentDates", label: "แก้ไขวันที่เริ่มงาน/ลาออก (ทำงานไม่เต็มเดือน)", category: "office" },
   { key: "office.attendance.edit", label: "บันทึก OT/ลา ออฟฟิส", category: "office" },
+  { key: "office.tiktok.record", label: "บันทึกยอด live TikTok (ค่าคอม)", category: "office" },
+  { key: "office.tiktok.approve", label: "Approve ยอด live TikTok (ยืนยัน live จริงยอดตรง)", category: "office" },
 
   // การจ่ายเงินเดือน
   { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },

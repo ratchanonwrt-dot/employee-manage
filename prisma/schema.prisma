@@ -191,6 +191,8 @@ model UserAccount {
   checkInDevicesApproved           BranchCheckInDevice[]     @relation("CheckInDeviceApprovedBy")
   factoryPunchesRecorded           FactoryPunch[]            @relation("FactoryPunchRecordedBy")
   accountingMonthlyEntriesRecorded AccountingMonthlyEntry[]  @relation("AccountingMonthlyEntryRecordedBy")
+  tiktokCommissionsRecorded        TiktokCommission[]        @relation("TiktokCommissionRecordedBy")
+  tiktokCommissionsApproved        TiktokCommission[]        @relation("TiktokCommissionApprovedBy")
 
   @@map("user_accounts")
 }
@@ -789,8 +791,34 @@ model OfficeEmployee {
   changeLogs         OfficeEmployeeChangeLog[]
   payrollAdjustments OfficePayrollAdjustment[]
   payrollRunLines    OfficePayrollRunLine[]
+  tiktokCommissions  TiktokCommission[]
 
   @@map("office_employees")
+}
+
+// TikTok live-selling commission: ยอดขาย minus the 20% export fee, times 3%
+// = ค่าคอม, frozen at entry time (a later formula change never bounces old
+// records). Entered by Manager/HR on the live seller's behalf, then approved
+// (single step) to vouch the live really happened and the amount matches.
+// Report-only for now — NOT folded into any payroll run.
+model TiktokCommission {
+  id               String         @id @default(cuid())
+  employeeId       String
+  employee         OfficeEmployee @relation(fields: [employeeId], references: [id])
+  date             DateTime       @db.Date
+  salesAmount      Decimal        @db.Decimal(12, 2)
+  commissionAmount Decimal        @db.Decimal(10, 2) // roundMoney(salesAmount * 0.8 * 0.03)
+  note             String?
+  recordedByUserId String
+  recordedByUser   UserAccount    @relation("TiktokCommissionRecordedBy", fields: [recordedByUserId], references: [id])
+  createdAt        DateTime       @default(now())
+  approvedByUserId String?
+  approvedByUser   UserAccount?   @relation("TiktokCommissionApprovedBy", fields: [approvedByUserId], references: [id])
+  approvedAt       DateTime?
+
+  @@index([employeeId, date])
+  @@index([date])
+  @@map("tiktok_commissions")
 }
 
 // Mirrors FactoryEmployeeChangeLog exactly.
