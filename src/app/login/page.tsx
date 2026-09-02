@@ -66,7 +66,14 @@ export default function LoginPage() {
         <div className="mb-6 text-center">
           <div className="mb-2 text-3xl">🗂️</div>
           <h1 className="text-2xl font-extrabold text-brand-700">เข้าสู่ระบบ</h1>
-          <p className="text-sm text-gray-500">Employee Manage — สำหรับ HR และผู้จัดการสาขา</p>
+          <p className="mt-1 text-sm font-bold text-gray-600">ระบบจัดการพนักงาน</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {["ข้อมูลพนักงาน", "Check-in", "คำนวณเงินเดือน", "ตารางสาขา", "ค่า Commission", "ห้องพักพนักงาน"].map((f) => (
+              <span key={f} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">
+                {f}
+              </span>
+            ))}
+          </div>
         </div>
         <Suspense>
           <LoginForm />
