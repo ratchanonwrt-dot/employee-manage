@@ -71,7 +71,13 @@ export async function GET(req: NextRequest) {
   if (periodType) {
     const existingRun = await prisma.payrollRun.findUnique({
       where: { periodType_periodStart: { periodType, periodStart: rangeStart } },
-      include: { lines: true, closedByUser: { select: { name: true } } },
+      include: {
+        // paymentChannel isn't frozen on the line (it's "how to pay", not part
+        // of the amount) — read the employee's CURRENT choice even for a
+        // closed run, so the transfer summary always matches who to pay today.
+        lines: { include: { employee: { select: { paymentChannel: true } } } },
+        closedByUser: { select: { name: true } },
+      },
     });
     if (existingRun) {
       return NextResponse.json({
@@ -106,6 +112,7 @@ export async function GET(req: NextRequest) {
           socialSecurityDeduction: Number(l.socialSecurityDeduction),
           withholdingTax: Number(l.withholdingTax),
           totalPay: Number(l.totalPay),
+          paymentChannel: l.employee.paymentChannel,
         })),
       });
     }
@@ -133,6 +140,7 @@ export async function GET(req: NextRequest) {
         socialSecurityAmountPeriod1: true,
         socialSecurityAmountPeriod2: true,
         withholdingTaxEnabled: true,
+        paymentChannel: true,
       },
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
@@ -189,6 +197,7 @@ export async function GET(req: NextRequest) {
     socialSecurityAmountPeriod1: s.socialSecurityAmountPeriod1 != null ? Number(s.socialSecurityAmountPeriod1) : null,
     socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
     withholdingTaxEnabled: s.withholdingTaxEnabled,
+    paymentChannel: s.paymentChannel,
   }));
 
   const rows = computeBranchPayrollRows({

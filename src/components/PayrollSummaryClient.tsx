@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
+import { PAYMENT_CHANNEL_OPTIONS } from "@/lib/paymentChannel";
+import type { PaymentChannel } from "@prisma/client";
 
 interface Row {
   id: string;
   name: string;
   totalPay: number;
+  // Only branch/factory rows carry this — office and PT aren't in scope for
+  // the transfer-by-channel breakdown below.
+  paymentChannel?: PaymentChannel;
 }
 
 type Period = "period1" | "period2";
@@ -91,6 +96,54 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
   );
 }
 
+/** สาขา + โรงงาน pay on the same two dates (20th / 5th), so combining both
+ * populations here answers the actual operational question: on this pay day,
+ * how much goes to each of the five shared accounts (or as cash), on top of
+ * everyone paid to their own account. OWN_ACCOUNT is still shown for a
+ * complete headcount/total, but it's not "one transfer" the way the others
+ * are — each of those people is still paid individually via the bank file. */
+function PaymentChannelSummary({ rows, loading }: { rows: Row[]; loading: boolean }) {
+  if (loading || rows.length === 0) return null;
+
+  const groups = new Map<PaymentChannel, { names: string[]; total: number }>();
+  for (const r of rows) {
+    const channel = r.paymentChannel ?? "OWN_ACCOUNT";
+    const g = groups.get(channel) ?? { names: [], total: 0 };
+    g.names.push(r.name);
+    g.total += r.totalPay;
+    groups.set(channel, g);
+  }
+
+  const entries = PAYMENT_CHANNEL_OPTIONS.map((o) => ({ ...o, ...(groups.get(o.value) ?? { names: [], total: 0 }) })).filter((g) => g.names.length > 0);
+  if (entries.length === 0) return null;
+
+  return (
+    <div className="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+      <div className="bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white">สรุปยอดโอนตามช่องทางรับเงิน (สาขา+โรงงาน งวดที่เลือก)</div>
+      <table className="w-full text-sm">
+        <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
+          <tr>
+            <th className="px-4 py-2">ช่องทาง</th>
+            <th className="px-3 py-2 text-center">จำนวนคน</th>
+            <th className="px-3 py-2">รายชื่อ</th>
+            <th className="px-3 py-2 text-right">ยอดรวมที่ต้องเตรียม</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((g) => (
+            <tr key={g.value} className={clsx("border-t border-gray-100", g.value === "OWN_ACCOUNT" && "bg-gray-50/60")}>
+              <td className="px-4 py-2 font-bold text-gray-800">{g.label}</td>
+              <td className="px-3 py-2 text-center text-gray-600">{g.names.length}</td>
+              <td className="px-3 py-2 text-xs text-gray-500">{g.value === "OWN_ACCOUNT" ? "(โอนแยกรายคนตามปกติ)" : g.names.join(", ")}</td>
+              <td className="px-3 py-2 text-right font-extrabold text-indigo-700">{g.total.toLocaleString()} ฿</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function StatCard({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
   return (
     <div className={clsx("rounded-2xl border p-4 shadow-sm", accent ? "border-2 border-brand-200 bg-brand-50" : "border-gray-200 bg-white")}>
@@ -143,7 +196,7 @@ export default function PayrollSummaryClient({
       const readRows = async (res: Response | null, setter: (rows: Row[]) => void, fallbackError: string) => {
         if (!res) return;
         const data = await res.json();
-        if (res.ok) setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay })));
+        if (res.ok) setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay, paymentChannel: r.paymentChannel })));
         else setError((prev) => prev ?? data.error ?? fallbackError);
       };
       // PT closes weekly, not by period — only weeks that actually pay out
@@ -238,6 +291,8 @@ export default function PayrollSummaryClient({
             {canViewBranch && <StatCard label={`ยอดรวมสาขา (งวดที่เลือก)`} value={sumRows(branchRows)} />}
             {canViewFactory && <StatCard label={`ยอดรวมโรงงาน (งวดที่เลือก)`} value={sumRows(factoryRows)} />}
           </div>
+
+          <PaymentChannelSummary rows={[...branchRows, ...factoryRows]} loading={loading} />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {canViewBranch && <SimpleTable title="พนักงานสาขา" rows={branchRows} loading={loading} accentClass="bg-brand-600" />}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, PaymentChannel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
@@ -30,6 +30,7 @@ const schema = z.object({
   roomId: z.string().nullable().optional(),
   teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
+  paymentChannel: z.nativeEnum(PaymentChannel).optional(),
   hireDate: z.string().regex(DATE_RE).nullable().optional(),
   resignDate: z.string().regex(DATE_RE).nullable().optional(),
 });
@@ -73,6 +74,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
   if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
+  if (parsed.data.paymentChannel !== undefined && canEdit("paymentChannel")) data.paymentChannel = parsed.data.paymentChannel;
   if (parsed.data.hireDate !== undefined && canEdit("hireDate")) data.hireDate = parsed.data.hireDate ? new Date(`${parsed.data.hireDate}T00:00:00.000Z`) : null;
   if (parsed.data.resignDate !== undefined && canEdit("resignDate")) data.resignDate = parsed.data.resignDate ? new Date(`${parsed.data.resignDate}T00:00:00.000Z`) : null;
 

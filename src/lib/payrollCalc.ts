@@ -1,7 +1,7 @@
 // Shared payroll math, extracted so the live-preview routes and the
 // close-period route run the exact same calculation — a closed period's
 // frozen numbers must always match what was last previewed before closing.
-import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType, PayrollAdjustmentType } from "@prisma/client";
+import type { Weekday, ShiftStatus, ShiftLength, EmployeeType, PayrollPeriodType, PayrollAdjustmentType, PaymentChannel } from "@prisma/client";
 import { resolveForDate, dateKey, datesOfMonth, HALF_DAY_RATE } from "@/lib/shiftCoverage";
 
 export const COMPANY_UTILITY_ALLOWANCE = 500;
@@ -238,6 +238,9 @@ export interface PayrollStaffInput {
   socialSecurityAmountPeriod1?: number | null;
   socialSecurityAmountPeriod2?: number | null;
   withholdingTaxEnabled?: boolean;
+  // Who actually receives this pay — informational passthrough only, never
+  // affects any amount here. See the PaymentChannel enum.
+  paymentChannel?: PaymentChannel;
 }
 
 /** Social security is two independent manager-typed flat baht amounts — one
@@ -375,6 +378,7 @@ export interface BranchPayrollRow {
   socialSecurityDeduction: number; // manager-typed flat amount; once-a-month, same gate as utilityDeduction
   withholdingTax: number; // 3% of (basePay + otPay), every period
   totalPay: number;
+  paymentChannel: PaymentChannel;
 }
 
 export interface ComputeBranchPayrollParams {
@@ -513,6 +517,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       socialSecurityDeduction,
       withholdingTax,
       totalPay: roundMoney(totalPay),
+      paymentChannel: s.paymentChannel ?? "OWN_ACCOUNT",
     };
   });
 }
@@ -623,6 +628,7 @@ export interface FactoryPayrollRow {
   socialSecurityDeduction: number;
   withholdingTax: number;
   totalPay: number;
+  paymentChannel: PaymentChannel;
 }
 
 export interface FactoryEmployeeInput {
@@ -637,6 +643,7 @@ export interface FactoryEmployeeInput {
   socialSecurityAmountPeriod1: number | null;
   socialSecurityAmountPeriod2: number | null;
   withholdingTaxEnabled: boolean;
+  paymentChannel?: PaymentChannel;
 }
 
 export interface FactoryAttendanceRecord {
@@ -772,6 +779,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       socialSecurityDeduction,
       withholdingTax,
       totalPay: roundMoney(totalPay),
+      paymentChannel: e.paymentChannel ?? "OWN_ACCOUNT",
     };
   });
 }
