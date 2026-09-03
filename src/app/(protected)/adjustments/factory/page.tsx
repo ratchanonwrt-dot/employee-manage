@@ -132,7 +132,7 @@ export default function FactoryAdjustmentsPage() {
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ขาด / ลา / เบิก (พนักงานโรงงาน)</h1>
       <p className="mb-4 text-sm text-gray-500">
-        บันทึกยอด OT (บวกเงินเดือน) หรือ ขาด/ลา/สาย/เบิกล่วงหน้า (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ
+        บันทึกยอด OT (บวกเงินเดือน) หรือ ขาด/ลา/สาย (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ · เงินเดือนล่วงหน้ากรอกที่หน้าคำนวณเงินเดือนโดยตรง
       </p>
 
       <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -164,7 +164,7 @@ export default function FactoryAdjustmentsPage() {
               <option value="ABSENCE">ขาดงาน (หักเงินเดือน)</option>
               <option value="LEAVE">ลา (หักเงินเดือน)</option>
               <option value="LATE">มาสาย (หักเงินเดือน)</option>
-              <option value="ADVANCE">เบิกล่วงหน้า (หักเงินเดือน)</option>
+              {/* เงินเดือนล่วงหน้า (ADVANCE) is entered only via the payroll table's own column — see AdvanceCell — never here, to avoid double entries. */}
               <option value="HOLIDAY">ค่าทำงานวันหยุด (บวกเงินเดือน)</option>
               <option value="TRANSPORT_ADVANCE">ค่ารถเบิกล่วงหน้า (บวกเงินเดือน)</option>
               <option value="TRANSPORT_REPAY">ค่ารถเบิกคืน (บวกเงินเดือน)</option>

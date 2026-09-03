@@ -51,7 +51,9 @@ const postSchema = z
   .object({
     employeeId: z.string(),
     date: z.string().regex(DATE_RE),
-    type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE", "ADVANCE", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME", "OTHER_DEDUCTION"]),
+    // ADVANCE excluded on purpose — it's entered only via POST /api/payroll/advance
+    // (the payroll table's own column), never this general ledger, to avoid double entries.
+    type: z.enum(["OT", "ABSENCE", "LEAVE", "LATE", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME", "OTHER_DEDUCTION"]),
     amount: z.number().min(0),
     note: z.string().optional(),
   })
