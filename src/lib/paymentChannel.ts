@@ -11,6 +11,7 @@ export const PAYMENT_CHANNEL_OPTIONS: { value: PaymentChannel; label: string }[]
   { value: "WAY", label: "บัญชี WAY (TUN WIN HLAING)" },
   { value: "YU", label: "บัญชี YU (YU YU NWAL)" },
   { value: "NAY", label: "บัญชี NAY (NAY LA)" },
+  { value: "CHO", label: "บัญชี Cho (CHO CHO WIN)" },
 ];
 
 export const PAYMENT_CHANNEL_LABEL: Record<PaymentChannel, string> = Object.fromEntries(

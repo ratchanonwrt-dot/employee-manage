@@ -90,12 +90,12 @@ enum PayrollPeriodType {
 }
 
 // Who actually receives this person's pay. CASH and OWN_ACCOUNT are the
-// ordinary cases; the five named values are real colleagues (a mix of branch
+// ordinary cases; the named values are real colleagues (a mix of branch
 // and factory staff) who receive on behalf of coworkers without their own
 // bank account — payroll summary totals these up per channel so whoever runs
 // the transfers knows one lump sum to send each of them, on top of their own
 // pay. A fixed list rather than a relation to another employee record: these
-// five people are known in advance and rarely change, and keeping it a plain
+// people are known in advance and rarely change, and keeping it a plain
 // enum means the summary never needs to resolve or trust a live FK across two
 // different employee tables (Employee and FactoryEmployee).
 enum PaymentChannel {
@@ -106,6 +106,7 @@ enum PaymentChannel {
   WAY // บัญชี WAY (TUN WIN HLAING — branch)
   YU // บัญชี YU (YU YU NWAL — branch)
   NAY // บัญชี NAY (NAY LA — factory)
+  CHO // บัญชี Cho (CHO CHO WIN)
 }
 
 // ---------- Models ----------
