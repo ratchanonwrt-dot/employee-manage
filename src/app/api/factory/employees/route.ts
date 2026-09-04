@@ -21,6 +21,9 @@ const schema = z.object({
   roomId: z.string().optional(),
   teamId: z.string().optional(),
   notes: z.string().optional(),
+  bankName: z.string().optional(),
+  bankAccountNumber: z.string().optional(),
+  bankAccountName: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -48,6 +51,9 @@ export async function POST(req: NextRequest) {
         roomId: parsed.data.roomId,
         teamId: parsed.data.teamId,
         notes: parsed.data.notes,
+        bankName: parsed.data.bankName,
+        bankAccountNumber: parsed.data.bankAccountNumber,
+        bankAccountName: parsed.data.bankAccountName,
       },
     });
     const changes = diffEmployeeFields({}, parsed.data);

@@ -5,6 +5,7 @@ import clsx from "clsx";
 import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/PayrollResultsTable";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
+import UnconfirmedBranchList from "@/components/UnconfirmedBranchList";
 
 type Mode = "period1" | "period2" | "custom";
 
@@ -27,7 +28,7 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-export default function PayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
+export default function PayrollClient({ canClose, canEditAdvance, canConfirmBranch }: { canClose: boolean; canEditAdvance: boolean; canConfirmBranch: boolean }) {
   const [mode, setMode] = useState<Mode>("period1");
   const [month, setMonth] = useState(currentMonth());
   const [startDay, setStartDay] = useState(1);
@@ -178,6 +179,15 @@ export default function PayrollClient({ canClose, canEditAdvance }: { canClose: 
                     load();
                     loadConfirmations();
                   }}
+                />
+              )}
+              {!allConfirmed && confirmations && (
+                <UnconfirmedBranchList
+                  rows={confirmations.rows}
+                  canConfirm={canConfirmBranch}
+                  periodType={periodType!}
+                  month={month}
+                  onConfirmed={loadConfirmations}
                 />
               )}
             </>

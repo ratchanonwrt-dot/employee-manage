@@ -31,6 +31,9 @@ const schema = z.object({
   teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   paymentChannel: z.nativeEnum(PaymentChannel).optional(),
+  bankName: z.string().nullable().optional(),
+  bankAccountNumber: z.string().nullable().optional(),
+  bankAccountName: z.string().nullable().optional(),
   hireDate: z.string().regex(DATE_RE).nullable().optional(),
   resignDate: z.string().regex(DATE_RE).nullable().optional(),
 });
@@ -75,6 +78,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
   if (parsed.data.paymentChannel !== undefined && canEdit("paymentChannel")) data.paymentChannel = parsed.data.paymentChannel;
+  if (parsed.data.bankName !== undefined && canEdit("bankName")) data.bankName = parsed.data.bankName;
+  if (parsed.data.bankAccountNumber !== undefined && canEdit("bankAccountNumber")) data.bankAccountNumber = parsed.data.bankAccountNumber;
+  if (parsed.data.bankAccountName !== undefined && canEdit("bankAccountName")) data.bankAccountName = parsed.data.bankAccountName;
   if (parsed.data.hireDate !== undefined && canEdit("hireDate")) data.hireDate = parsed.data.hireDate ? new Date(`${parsed.data.hireDate}T00:00:00.000Z`) : null;
   if (parsed.data.resignDate !== undefined && canEdit("resignDate")) data.resignDate = parsed.data.resignDate ? new Date(`${parsed.data.resignDate}T00:00:00.000Z`) : null;
 

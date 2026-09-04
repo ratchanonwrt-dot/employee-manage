@@ -513,9 +513,15 @@ model FactoryEmployee {
   shiftStartTime String?
   shiftEndTime   String?
   notes        String?
-  // Who actually gets paid — FactoryEmployee has no bank fields of its own, so
-  // for anyone not paid in cash this is what tells HR whose account the
-  // transfer actually goes to. See PaymentChannel.
+
+  // Bank details — same purpose as Employee's, added later once factory payroll
+  // started transferring straight to personal accounts instead of cash-only.
+  bankName          String?
+  bankAccountNumber String?
+  bankAccountName   String? // in case it differs from the employee's registered name
+  // Who actually gets paid — self, cash, or a named coworker's account, for the
+  // rare case someone without their own account (or bank details on file) gets
+  // paid through a colleague instead. See PaymentChannel.
   paymentChannel PaymentChannel @default(OWN_ACCOUNT)
 
   // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.

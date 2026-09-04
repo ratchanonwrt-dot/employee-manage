@@ -3,9 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { dateKey } from "@/lib/shiftCoverage";
 
-// FactoryEmployee has no bank-account fields (unlike Employee/OfficeEmployee),
-// so there's no bank-transfer summary to build here — this is a straight
-// read-back of the closed run's line items only.
+// No bank-transfer summary panel for factory yet (unlike branch's
+// ClosedPeriodBankPanel) even though FactoryEmployee now has bank fields —
+// this stays a straight read-back of the closed run's line items only.
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const staff = await requirePermission("report.factoryPayroll.view");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });

@@ -5,6 +5,7 @@ import clsx from "clsx";
 import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/PayrollResultsTable";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
+import UnconfirmedBranchList from "@/components/UnconfirmedBranchList";
 
 interface BranchConfirmationRow {
   branchId: string;
@@ -26,7 +27,7 @@ function currentWeekMonday(): string {
   return snapToMonday(new Date().toISOString().slice(0, 10));
 }
 
-export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
+export default function PtPayrollClient({ canClose, canConfirmBranch }: { canClose: boolean; canConfirmBranch: boolean }) {
   const [weekStart, setWeekStart] = useState(currentWeekMonday());
   const [weekEnd, setWeekEnd] = useState("");
   const [rows, setRows] = useState<PayrollDisplayRow[]>([]);
@@ -119,6 +120,15 @@ export default function PtPayrollClient({ canClose }: { canClose: boolean }) {
                   load();
                   loadConfirmations();
                 }}
+              />
+            )}
+            {!allConfirmed && confirmations && (
+              <UnconfirmedBranchList
+                rows={confirmations.rows}
+                canConfirm={canConfirmBranch}
+                periodType="PART_TIME_WEEKLY"
+                weekStart={weekStart}
+                onConfirmed={loadConfirmations}
               />
             )}
           </>

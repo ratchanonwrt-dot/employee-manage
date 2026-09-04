@@ -40,6 +40,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
   const [roomId, setRoomId] = useState("");
   const [teamId, setTeamId] = useState("");
   const [notes, setNotes] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankAccountName, setBankAccountName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -69,6 +72,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
         roomId: roomId || undefined,
         teamId: teamId || undefined,
         notes: notes || undefined,
+        bankName: bankName || undefined,
+        bankAccountNumber: bankAccountNumber || undefined,
+        bankAccountName: bankAccountName || undefined,
       }),
     });
     const data = await res.json();
@@ -88,6 +94,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
     setWithholdingTaxEnabled(false);
     setOtHourlyRate("");
     setNotes("");
+    setBankName("");
+    setBankAccountNumber("");
+    setBankAccountName("");
     router.refresh();
   }
 
@@ -141,6 +150,9 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
       />
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
+      <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+      <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <label className="flex items-center gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
         หักประกันสังคม

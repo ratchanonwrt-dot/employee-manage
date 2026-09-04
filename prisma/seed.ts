@@ -79,13 +79,14 @@ async function main() {
     OFFICER: false,
   };
   // Per-key overrides for keys where the blanket role default would defeat the
-  // point of the key (e.g. payroll separation of duties: the person who
-  // confirms a branch's data shouldn't also be the one closing the period).
-  // Only applied on first-seed (create); re-running never clobbers a value an
-  // admin already changed via the Permission Matrix, same as the blanket path.
+  // point of the key. Only applied on first-seed (create); re-running never
+  // clobbers a value an admin already changed via the Permission Matrix, same
+  // as the blanket path.
   const roleOverrides: Partial<Record<string, Partial<Record<keyof typeof roleDefaults, boolean>>>> = {
     "payroll.branchReview.confirm": { MANAGER: true, SUPERVISOR: true, HR: false },
-    "payroll.period.close": { MANAGER: false, SUPERVISOR: false, HR: true },
+    // Manager can both confirm a branch's data and close the period — HR too,
+    // Supervisor stays confirm-only.
+    "payroll.period.close": { MANAGER: true, SUPERVISOR: false, HR: true },
     "payroll.entryApproval.approve": { MANAGER: true, SUPERVISOR: true, HR: false },
   };
   for (const role of Object.keys(roleDefaults) as (keyof typeof roleDefaults)[]) {

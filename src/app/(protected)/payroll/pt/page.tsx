@@ -8,5 +8,10 @@ export default async function PtPayrollPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  return <PtPayrollClient canClose={hasPermission(permissions, "payroll.period.close")} />;
+  return (
+    <PtPayrollClient
+      canClose={hasPermission(permissions, "payroll.period.close")}
+      canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
+    />
+  );
 }

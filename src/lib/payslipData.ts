@@ -37,7 +37,7 @@ export async function loadPayrollRunForPayslips(runId: string) {
           },
         },
       },
-      factoryLines: { include: { employee: { select: { position: true, nationalId: true, address: true } } } },
+      factoryLines: { include: { employee: { select: { position: true, nationalId: true, address: true, bankAccountNumber: true } } } },
       officeLines: { include: { employee: { select: { position: true, nationalId: true, address: true, bankAccountNumber: true } } } },
     },
   });
@@ -103,7 +103,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       return {
         employeeId: l.employeeId,
         employeeName: l.employeeName,
-        bankAccountNumber: null, // FactoryEmployee has no bank fields
+        bankAccountNumber: l.employee.bankAccountNumber,
         nationalId: l.employee.nationalId,
         address: l.employee.address,
         branchOrPosition: l.employee.position,

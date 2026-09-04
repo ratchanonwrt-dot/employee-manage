@@ -46,6 +46,9 @@ interface FactoryEmployee {
   team: { name: string } | null;
   notes: string | null;
   paymentChannel: string;
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
   isActive: boolean;
 }
 
@@ -84,6 +87,9 @@ const changeFieldLabel: Record<string, string> = {
   teamId: "ทีมงาน",
   notes: "หมายเหตุ",
   paymentChannel: "ช่องทางการรับเงิน",
+  bankName: "ธนาคาร",
+  bankAccountNumber: "เลขบัญชี",
+  bankAccountName: "ชื่อบัญชี",
   isActive: "สถานะการทำงาน",
 };
 
@@ -113,6 +119,9 @@ const FIELD_PERMISSION: Record<string, string> = {
   teamId: "factory.employee.edit.team",
   notes: "factory.employee.edit.notes",
   paymentChannel: "factory.employee.edit.paymentChannel",
+  bankName: "factory.employee.edit.bankAccount",
+  bankAccountNumber: "factory.employee.edit.bankAccount",
+  bankAccountName: "factory.employee.edit.bankAccount",
   isActive: "factory.employee.edit.status",
 };
 
@@ -154,6 +163,9 @@ export default function FactoryEmployeeRow({
   const [teamId, setTeamId] = useState(employee.teamId ?? "");
   const [notes, setNotes] = useState(employee.notes ?? "");
   const [paymentChannel, setPaymentChannel] = useState(employee.paymentChannel);
+  const [bankName, setBankName] = useState(employee.bankName ?? "");
+  const [bankAccountNumber, setBankAccountNumber] = useState(employee.bankAccountNumber ?? "");
+  const [bankAccountName, setBankAccountName] = useState(employee.bankAccountName ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -202,6 +214,9 @@ export default function FactoryEmployeeRow({
     if (canEdit("teamId")) body.teamId = teamId || null;
     if (canEdit("notes")) body.notes = notes || null;
     if (canEdit("paymentChannel")) body.paymentChannel = paymentChannel;
+    if (canEdit("bankName")) body.bankName = bankName || null;
+    if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
+    if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
 
     const res = await fetch(`/api/factory/employees/${employee.id}`, {
       method: "PATCH",
@@ -432,6 +447,15 @@ export default function FactoryEmployeeRow({
               )}
               {canEdit("notes") && (
                 <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankName") && (
+                <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankAccountNumber") && (
+                <input placeholder="เลขบัญชี" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              )}
+              {canEdit("bankAccountName") && (
+                <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
               )}
               {canEdit("paymentChannel") && (
                 <select value={paymentChannel} onChange={(e) => setPaymentChannel(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">

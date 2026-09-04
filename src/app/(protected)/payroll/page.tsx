@@ -12,6 +12,7 @@ export default async function PayrollPage() {
     <PayrollClient
       canClose={hasPermission(permissions, "payroll.period.close")}
       canEditAdvance={hasPermission(permissions, "today.override.edit")}
+      canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
     />
   );
 }
