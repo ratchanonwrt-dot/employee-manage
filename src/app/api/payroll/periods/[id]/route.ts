@@ -76,3 +76,22 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     })),
   });
 }
+
+/** Undoes a permanent close ("ยกเลิกการปิดรอบ") — deletes the frozen run so the
+ * period goes back to a live, editable estimate. Manager-only (see
+ * payroll.period.reopen in seed.ts): HR can close a period but not undo one on
+ * its own, since the whole point of closing is that HR's job on it is done. */
+export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+  const staff = await requirePermission("payroll.period.reopen");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const run = await prisma.payrollRun.findUnique({ where: { id: params.id } });
+  if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
+
+  await prisma.$transaction([
+    prisma.payrollRunLine.deleteMany({ where: { payrollRunId: params.id } }),
+    prisma.payrollRun.delete({ where: { id: params.id } }),
+  ]);
+
+  return NextResponse.json({ ok: true });
+}

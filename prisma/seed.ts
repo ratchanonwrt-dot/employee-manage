@@ -87,6 +87,9 @@ async function main() {
     // Manager can both confirm a branch's data and close the period — HR too,
     // Supervisor stays confirm-only.
     "payroll.period.close": { MANAGER: true, SUPERVISOR: false, HR: true },
+    // Undoing a permanent close is Manager-only, on purpose — HR (who can also
+    // close) does not get to reopen one on their own.
+    "payroll.period.reopen": { MANAGER: true, SUPERVISOR: false, HR: false },
     "payroll.entryApproval.approve": { MANAGER: true, SUPERVISOR: true, HR: false },
   };
   for (const role of Object.keys(roleDefaults) as (keyof typeof roleDefaults)[]) {

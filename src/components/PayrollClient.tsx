@@ -6,6 +6,7 @@ import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/Payrol
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
 import UnconfirmedBranchList from "@/components/UnconfirmedBranchList";
+import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 
 type Mode = "period1" | "period2" | "custom";
 
@@ -28,7 +29,17 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-export default function PayrollClient({ canClose, canEditAdvance, canConfirmBranch }: { canClose: boolean; canEditAdvance: boolean; canConfirmBranch: boolean }) {
+export default function PayrollClient({
+  canClose,
+  canEditAdvance,
+  canConfirmBranch,
+  canReopen,
+}: {
+  canClose: boolean;
+  canEditAdvance: boolean;
+  canConfirmBranch: boolean;
+  canReopen: boolean;
+}) {
   const [mode, setMode] = useState<Mode>("period1");
   const [month, setMonth] = useState(currentMonth());
   const [startDay, setStartDay] = useState(1);
@@ -160,9 +171,14 @@ export default function PayrollClient({ canClose, canEditAdvance, canConfirmBran
       {mode !== "custom" && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
           {closed ? (
-            <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
-            </span>
+            <>
+              <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
+                🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+              </span>
+              {canReopen && payrollRunId && (
+                <ReopenPeriodButton payrollRunId={payrollRunId} onReopened={() => { load(); loadConfirmations(); }} />
+              )}
+            </>
           ) : (
             <>
               <span className={clsx("rounded-full px-4 py-2 text-sm font-extrabold text-white", allConfirmed ? "bg-green-500" : "bg-orange-500")}>

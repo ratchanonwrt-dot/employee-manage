@@ -154,6 +154,7 @@ export const PERMISSIONS: PermissionDef[] = [
   // การจ่ายเงินเดือน
   { key: "payroll.branchReview.confirm", label: "ยืนยันข้อมูลสาขาสำหรับปิดรอบ", category: "payroll" },
   { key: "payroll.period.close", label: "ปิดรอบจ่ายเงินเดือน + Export (ล็อกยอดถาวร)", category: "payroll" },
+  { key: "payroll.period.reopen", label: "ยกเลิกการปิดรอบ (ปลดล็อกยอดที่ปิดไปแล้วเพื่อแก้ไข)", category: "payroll" },
   { key: "payroll.entryApproval.approve", label: "Approve ตารางเข้าเวร/OT/ขาด/ลา/สาย รายรายการ", category: "payroll" },
 ];
 

@@ -12,6 +12,7 @@ export default async function FactoryPayrollPage() {
     <FactoryPayrollClient
       canClose={hasPermission(permissions, "payroll.period.close")}
       canEditAdvance={hasPermission(permissions, "factory.attendance.edit")}
+      canReopen={hasPermission(permissions, "payroll.period.reopen")}
     />
   );
 }

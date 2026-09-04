@@ -13,6 +13,7 @@ export default async function PayrollPage() {
       canClose={hasPermission(permissions, "payroll.period.close")}
       canEditAdvance={hasPermission(permissions, "today.override.edit")}
       canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
+      canReopen={hasPermission(permissions, "payroll.period.reopen")}
     />
   );
 }

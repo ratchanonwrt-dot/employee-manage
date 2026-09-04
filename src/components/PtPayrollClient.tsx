@@ -6,6 +6,7 @@ import PayrollResultsTable, { type PayrollDisplayRow } from "@/components/Payrol
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
 import UnconfirmedBranchList from "@/components/UnconfirmedBranchList";
+import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 
 interface BranchConfirmationRow {
   branchId: string;
@@ -27,7 +28,15 @@ function currentWeekMonday(): string {
   return snapToMonday(new Date().toISOString().slice(0, 10));
 }
 
-export default function PtPayrollClient({ canClose, canConfirmBranch }: { canClose: boolean; canConfirmBranch: boolean }) {
+export default function PtPayrollClient({
+  canClose,
+  canConfirmBranch,
+  canReopen,
+}: {
+  canClose: boolean;
+  canConfirmBranch: boolean;
+  canReopen: boolean;
+}) {
   const [weekStart, setWeekStart] = useState(currentWeekMonday());
   const [weekEnd, setWeekEnd] = useState("");
   const [rows, setRows] = useState<PayrollDisplayRow[]>([]);
@@ -101,9 +110,14 @@ export default function PtPayrollClient({ canClose, canConfirmBranch }: { canClo
 
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
         {closed ? (
-          <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-            🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
-          </span>
+          <>
+            <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
+              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+            </span>
+            {canReopen && payrollRunId && (
+              <ReopenPeriodButton payrollRunId={payrollRunId} onReopened={() => { load(); loadConfirmations(); }} />
+            )}
+          </>
         ) : (
           <>
             <span className={clsx("rounded-full px-4 py-2 text-sm font-extrabold text-white", allConfirmed ? "bg-green-500" : "bg-orange-500")}>

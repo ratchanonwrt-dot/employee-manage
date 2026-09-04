@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 
 type Kind = "schedule" | "branch-adjustments" | "factory-adjustments";
@@ -62,8 +63,13 @@ function firstOfMonthStr() {
   return `${todayStr().slice(0, 7)}-01`;
 }
 
+const TAB_KEYS: readonly Kind[] = ["schedule", "branch-adjustments", "factory-adjustments"];
+
 export default function ApprovalsClient({ canApprove }: { canApprove: boolean }) {
-  const [tab, setTab] = useState<Kind>("schedule");
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const initialTab = (TAB_KEYS as readonly string[]).includes(requestedTab ?? "") ? (requestedTab as Kind) : "schedule";
+  const [tab, setTab] = useState<Kind>(initialTab);
   const [start, setStart] = useState(firstOfMonthStr());
   const [end, setEnd] = useState(todayStr());
   const [scheduleEntries, setScheduleEntries] = useState<ScheduleEntry[]>([]);

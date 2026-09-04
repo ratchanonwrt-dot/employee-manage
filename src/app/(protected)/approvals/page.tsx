@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
@@ -8,5 +9,9 @@ export default async function ApprovalsPage() {
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
 
-  return <ApprovalsClient canApprove={hasPermission(permissions, "payroll.entryApproval.approve")} />;
+  return (
+    <Suspense>
+      <ApprovalsClient canApprove={hasPermission(permissions, "payroll.entryApproval.approve")} />
+    </Suspense>
+  );
 }

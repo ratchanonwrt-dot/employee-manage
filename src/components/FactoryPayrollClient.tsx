@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 import AdvanceCell from "@/components/AdvanceCell";
 
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
@@ -92,7 +93,15 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
 
 type Period = "period1" | "period2";
 
-export default function FactoryPayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
+export default function FactoryPayrollClient({
+  canClose,
+  canEditAdvance,
+  canReopen,
+}: {
+  canClose: boolean;
+  canEditAdvance: boolean;
+  canReopen: boolean;
+}) {
   const [month, setMonth] = useState(currentMonth());
   const [period, setPeriod] = useState<Period>("period1");
   const [rows, setRows] = useState<PayrollRow[]>([]);
@@ -100,6 +109,7 @@ export default function FactoryPayrollClient({ canClose, canEditAdvance }: { can
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
   const [closedByName, setClosedByName] = useState<string | null>(null);
+  const [unapprovedAdjustmentCount, setUnapprovedAdjustmentCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -120,6 +130,7 @@ export default function FactoryPayrollClient({ canClose, canEditAdvance }: { can
       setPayrollRunId(data.payrollRunId ?? null);
       setClosedAt(data.closedAt ?? null);
       setClosedByName(data.closedByName ?? null);
+      setUnapprovedAdjustmentCount(data.unapprovedAdjustmentCount ?? 0);
     } else {
       setError(data.error ?? "โหลดข้อมูลไม่สำเร็จ");
       setRows([]);
@@ -195,19 +206,36 @@ export default function FactoryPayrollClient({ canClose, canEditAdvance }: { can
 
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
         {closed ? (
-          <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-            🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
-          </span>
+          <>
+            <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
+              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+            </span>
+            {canReopen && payrollRunId && (
+              <ReopenPeriodButton payrollRunId={payrollRunId} endpoint="/api/factory/periods" onReopened={load} />
+            )}
+          </>
         ) : (
-          canClose && (
-            <ClosePeriodButton
-              periodType={periodType}
-              month={month}
-              endpoint="/api/factory/periods"
-              confirmLabel={period === "period1" ? "งวดที่ 1 โรงงาน" : "งวดที่ 2 โรงงาน"}
-              onClosed={load}
-            />
-          )
+          <>
+            <span className={clsx("rounded-full px-4 py-2 text-sm font-extrabold text-white", unapprovedAdjustmentCount === 0 ? "bg-green-500" : "bg-orange-500")}>
+              {unapprovedAdjustmentCount === 0 ? "✅ Approve ครบแล้ว" : `⏳ รอ Approve ${unapprovedAdjustmentCount} รายการ`}
+            </span>
+            {unapprovedAdjustmentCount > 0 && (
+              <a href="/approvals?tab=factory-adjustments" className="rounded-full bg-orange-600 px-3 py-1.5 text-xs font-bold text-white">
+                ไป Approve OT/ขาด/ลา →
+              </a>
+            )}
+            {canClose && (
+              <ClosePeriodButton
+                periodType={periodType}
+                month={month}
+                endpoint="/api/factory/periods"
+                disabled={unapprovedAdjustmentCount > 0}
+                disabledReason={unapprovedAdjustmentCount > 0 ? "ต้อง Approve OT/ขาด/ลา ให้ครบก่อนถึงจะปิดรอบได้" : undefined}
+                confirmLabel={period === "period1" ? "งวดที่ 1 โรงงาน" : "งวดที่ 2 โรงงาน"}
+                onClosed={load}
+              />
+            )}
+          </>
         )}
         {closed && payrollRunId && (
           <a

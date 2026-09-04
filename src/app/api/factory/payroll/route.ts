@@ -175,6 +175,13 @@ export async function GET(req: NextRequest) {
   const postRangeLogs = await loadPostRangeChangeLogs("factory", rangeEnd);
   const salaryAsOf = fieldValueAsOfRangeEnd(postRangeLogs, rangeEnd, "salary");
 
+  // Same gate the close route enforces (see POST /api/factory/periods) —
+  // surfaced here too so the payroll page can show a "รอ Approve" status up
+  // front instead of only failing once someone actually clicks close.
+  const unapprovedAdjustmentCount = await prisma.factoryPayrollAdjustment.count({
+    where: { date: { gte: rangeStart, lte: rangeEnd }, approvedAt: null },
+  });
+
   const rows = computeFactoryPayrollRows({
     monthDates,
     rangeStart,
@@ -200,5 +207,5 @@ export async function GET(req: NextRequest) {
     isSecondHalf,
   });
 
-  return NextResponse.json({ start: startStr, end: endStr, periodType, closed: false, rows });
+  return NextResponse.json({ start: startStr, end: endStr, periodType, closed: false, unapprovedAdjustmentCount, rows });
 }

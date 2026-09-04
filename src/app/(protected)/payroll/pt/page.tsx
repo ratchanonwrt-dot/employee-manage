@@ -12,6 +12,7 @@ export default async function PtPayrollPage() {
     <PtPayrollClient
       canClose={hasPermission(permissions, "payroll.period.close")}
       canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
+      canReopen={hasPermission(permissions, "payroll.period.reopen")}
     />
   );
 }

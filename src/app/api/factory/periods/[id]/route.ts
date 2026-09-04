@@ -48,3 +48,20 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     })),
   });
 }
+
+/** Undoes a permanent close — see the matching handler in
+ * /api/payroll/periods/[id]/route.ts (same Manager-only reasoning). */
+export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+  const staff = await requirePermission("payroll.period.reopen");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const run = await prisma.payrollRun.findUnique({ where: { id: params.id } });
+  if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
+
+  await prisma.$transaction([
+    prisma.factoryPayrollRunLine.deleteMany({ where: { payrollRunId: params.id } }),
+    prisma.payrollRun.delete({ where: { id: params.id } }),
+  ]);
+
+  return NextResponse.json({ ok: true });
+}
