@@ -20,5 +20,12 @@ export default async function PayrollSummaryPage() {
     );
   }
 
-  return <PayrollSummaryClient canViewBranch={canViewBranch} canViewFactory={canViewFactory} canViewOffice={canViewOffice} />;
+  return (
+    <PayrollSummaryClient
+      canViewBranch={canViewBranch}
+      canViewFactory={canViewFactory}
+      canViewOffice={canViewOffice}
+      canExportTransferSummary={hasPermission(permissions, "payroll.period.close")}
+    />
+  );
 }

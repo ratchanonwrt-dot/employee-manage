@@ -157,10 +157,12 @@ export default function PayrollSummaryClient({
   canViewBranch,
   canViewFactory,
   canViewOffice,
+  canExportTransferSummary,
 }: {
   canViewBranch: boolean;
   canViewFactory: boolean;
   canViewOffice: boolean;
+  canExportTransferSummary: boolean;
 }) {
   const [month, setMonth] = useState(currentMonth());
   const [period, setPeriod] = useState<Period>("period1");
@@ -171,6 +173,13 @@ export default function PayrollSummaryClient({
   const [branchP2Rows, setBranchP2Rows] = useState<Row[]>([]);
   const [factoryP1Rows, setFactoryP1Rows] = useState<Row[]>([]);
   const [factoryP2Rows, setFactoryP2Rows] = useState<Row[]>([]);
+  // Whether each period's numbers come from a closed run rather than a live
+  // estimate — the combined transfer-summary export only makes sense once
+  // BOTH categories are actually closed (see closedFor below).
+  const [branchP1Closed, setBranchP1Closed] = useState(false);
+  const [branchP2Closed, setBranchP2Closed] = useState(false);
+  const [factoryP1Closed, setFactoryP1Closed] = useState(false);
+  const [factoryP2Closed, setFactoryP2Closed] = useState(false);
   const [officeRows, setOfficeRows] = useState<Row[]>([]);
   // PT is aggregated across every Monday-starting week in the month (see
   // mondaysInMonth) and merged per employee, so it can sit alongside the
@@ -193,11 +202,20 @@ export default function PayrollSummaryClient({
         // OFFICE has no period1/period2 concept — always the whole month.
         canViewOffice ? fetch(`/api/office/payroll?month=${month}`) : null,
       ]);
-      const readRows = async (res: Response | null, setter: (rows: Row[]) => void, fallbackError: string) => {
+      const readRows = async (
+        res: Response | null,
+        setter: (rows: Row[]) => void,
+        fallbackError: string,
+        closedSetter?: (closed: boolean) => void
+      ) => {
         if (!res) return;
         const data = await res.json();
-        if (res.ok) setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay, paymentChannel: r.paymentChannel })));
-        else setError((prev) => prev ?? data.error ?? fallbackError);
+        if (res.ok) {
+          setter(data.rows.map((r: Row) => ({ id: r.id, name: r.name, totalPay: r.totalPay, paymentChannel: r.paymentChannel })));
+          closedSetter?.(data.closed ?? false);
+        } else {
+          setError((prev) => prev ?? data.error ?? fallbackError);
+        }
       };
       // PT closes weekly, not by period — only weeks that actually pay out
       // within this month are fetched, then merged per employee.
@@ -205,10 +223,10 @@ export default function PayrollSummaryClient({
       const ptResPromise = Promise.all(ptWeekStarts.map((w) => fetch(`/api/payroll/pt-weekly?weekStart=${w}`)));
 
       await Promise.all([
-        readRows(branchP1Res, setBranchP1Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ"),
-        readRows(branchP2Res, setBranchP2Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ"),
-        readRows(factoryP1Res, setFactoryP1Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ"),
-        readRows(factoryP2Res, setFactoryP2Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ"),
+        readRows(branchP1Res, setBranchP1Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ", setBranchP1Closed),
+        readRows(branchP2Res, setBranchP2Rows, "โหลดข้อมูลเงินเดือนสาขาไม่สำเร็จ", setBranchP2Closed),
+        readRows(factoryP1Res, setFactoryP1Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ", setFactoryP1Closed),
+        readRows(factoryP2Res, setFactoryP2Rows, "โหลดข้อมูลเงินเดือนโรงงานไม่สำเร็จ", setFactoryP2Closed),
         readRows(officeRes, setOfficeRows, "โหลดข้อมูลเงินเดือนออฟฟิสไม่สำเร็จ"),
         (async () => {
           const ptResponses = await ptResPromise;
@@ -238,6 +256,9 @@ export default function PayrollSummaryClient({
 
   const branchRows = period === "period1" ? branchP1Rows : branchP2Rows;
   const factoryRows = period === "period1" ? factoryP1Rows : factoryP2Rows;
+  const branchClosed = period === "period1" ? branchP1Closed : branchP2Closed;
+  const factoryClosed = period === "period1" ? factoryP1Closed : factoryP2Closed;
+  const bothClosed = branchClosed && factoryClosed;
 
   const branchMonthTotal = sumRows(branchP1Rows) + sumRows(branchP2Rows);
   const factoryMonthTotal = sumRows(factoryP1Rows) + sumRows(factoryP2Rows);
@@ -293,6 +314,23 @@ export default function PayrollSummaryClient({
           </div>
 
           <PaymentChannelSummary rows={[...branchRows, ...factoryRows]} loading={loading} />
+
+          {canExportTransferSummary && !loading && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
+              {bothClosed ? (
+                <a
+                  href={`/api/payroll/transfer-summary/export?month=${month}&period=${period === "period1" ? "1" : "2"}`}
+                  className="rounded-full bg-indigo-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-indigo-700"
+                >
+                  ⬇️ Export Excel รายชื่อโอนเงิน (สาขา+โรงงาน รวมไฟล์เดียว)
+                </a>
+              ) : (
+                <span className="rounded-full bg-orange-100 px-4 py-2 text-xs font-bold text-orange-700">
+                  ⚠ ต้องปิดรอบให้ครบก่อนถึง Export ไฟล์รวมได้ — {branchClosed ? "✅ สาขาปิดแล้ว" : "⏳ สาขายังไม่ปิด"} · {factoryClosed ? "✅ โรงงานปิดแล้ว" : "⏳ โรงงานยังไม่ปิด"}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {canViewBranch && <SimpleTable title="พนักงานสาขา" rows={branchRows} loading={loading} accentClass="bg-brand-600" />}
