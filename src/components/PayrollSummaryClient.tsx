@@ -19,6 +19,18 @@ type Period = "period1" | "period2";
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
 }
+/** งวด 2 (16-สิ้นเดือน) pays on the 5th of the FOLLOWING month, so the first
+ * few days of a new month are when last month's period 2 is actually being
+ * closed and exported — defaulting to "this calendar month, period 1" right
+ * then would land on a page with nothing closed yet, looking like a bug. */
+function defaultMonthAndPeriod(): { month: string; period: Period } {
+  const now = new Date();
+  if (now.getDate() <= 5) {
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return { month: `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}`, period: "period2" };
+  }
+  return { month: currentMonth(), period: "period1" };
+}
 function sumRows(rows: Row[]) {
   return rows.reduce((sum, r) => sum + r.totalPay, 0);
 }
@@ -157,8 +169,8 @@ export default function PayrollSummaryClient({
   canViewOffice: boolean;
   canExportTransferSummary: boolean;
 }) {
-  const [month, setMonth] = useState(currentMonth());
-  const [period, setPeriod] = useState<Period>("period1");
+  const [month, setMonth] = useState(() => defaultMonthAndPeriod().month);
+  const [period, setPeriod] = useState<Period>(() => defaultMonthAndPeriod().period);
   // Branch/factory are fetched for BOTH periods up front (not just the selected
   // one) so the monthly total below is always a true 1st-to-end-of-month sum,
   // and switching the period toggle doesn't need a refetch.
