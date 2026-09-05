@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ReopenPeriodButton from "@/components/ReopenPeriodButton";
@@ -102,8 +103,12 @@ export default function FactoryPayrollClient({
   canEditAdvance: boolean;
   canReopen: boolean;
 }) {
-  const [month, setMonth] = useState(currentMonth());
-  const [period, setPeriod] = useState<Period>("period1");
+  // A link from /payroll/summary's "ยังไม่ปิด" badge carries ?month=&period= so
+  // this page lands directly on the period that needs closing.
+  const searchParams = useSearchParams();
+  const initialPeriod = searchParams.get("period");
+  const [month, setMonth] = useState(searchParams.get("month") || currentMonth());
+  const [period, setPeriod] = useState<Period>(initialPeriod === "2" ? "period2" : "period1");
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [closed, setClosed] = useState(false);
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);

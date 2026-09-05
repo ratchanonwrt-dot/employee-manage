@@ -326,7 +326,22 @@ export default function PayrollSummaryClient({
                 </a>
               ) : (
                 <span className="rounded-full bg-orange-100 px-4 py-2 text-xs font-bold text-orange-700">
-                  ⚠ ต้องปิดรอบให้ครบก่อนถึง Export ไฟล์รวมได้ — {branchClosed ? "✅ สาขาปิดแล้ว" : "⏳ สาขายังไม่ปิด"} · {factoryClosed ? "✅ โรงงานปิดแล้ว" : "⏳ โรงงานยังไม่ปิด"}
+                  ⚠ ต้องปิดรอบให้ครบก่อนถึง Export ไฟล์รวมได้ —{" "}
+                  {branchClosed ? (
+                    "✅ สาขาปิดแล้ว"
+                  ) : (
+                    <a href={`/payroll?month=${month}&period=${period === "period1" ? "1" : "2"}`} className="underline hover:text-orange-900">
+                      ⏳ สาขายังไม่ปิด (กดเพื่อไปปิด)
+                    </a>
+                  )}
+                  {" · "}
+                  {factoryClosed ? (
+                    "✅ โรงงานปิดแล้ว"
+                  ) : (
+                    <a href={`/factory/payroll?month=${month}&period=${period === "period1" ? "1" : "2"}`} className="underline hover:text-orange-900">
+                      ⏳ โรงงานยังไม่ปิด (กดเพื่อไปปิด)
+                    </a>
+                  )}
                 </span>
               )}
             </div>

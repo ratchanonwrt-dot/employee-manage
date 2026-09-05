@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
@@ -9,11 +10,13 @@ export default async function PayrollPage() {
   const permissions = await getPermissionMap(role);
 
   return (
-    <PayrollClient
-      canClose={hasPermission(permissions, "payroll.period.close")}
-      canEditAdvance={hasPermission(permissions, "today.override.edit")}
-      canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
-      canReopen={hasPermission(permissions, "payroll.period.reopen")}
-    />
+    <Suspense>
+      <PayrollClient
+        canClose={hasPermission(permissions, "payroll.period.close")}
+        canEditAdvance={hasPermission(permissions, "today.override.edit")}
+        canConfirmBranch={hasPermission(permissions, "payroll.branchReview.confirm")}
+        canReopen={hasPermission(permissions, "payroll.period.reopen")}
+      />
+    </Suspense>
   );
 }
