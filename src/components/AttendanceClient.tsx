@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 /** HR's view of one day: what the roster promised, next to what the tablets
  * actually recorded. Every row carries its own photographic evidence, which is
@@ -136,7 +137,10 @@ export default function AttendanceClient({
   canManageAllowedEmployees: boolean;
   canEditBranchLogins: boolean;
 }) {
-  const [tab, setTab] = useState<"day" | "review" | "devices" | "allowed" | "logins">("day");
+  // A link from the "ยังไม่ตรวจสอบเมื่อวาน" alert carries ?tab=review&start=&end=
+  // so this page lands directly on the review tab with yesterday preselected.
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<"day" | "review" | "devices" | "allowed" | "logins">(searchParams.get("tab") === "review" ? "review" : "day");
   const [date, setDate] = useState(todayBangkok());
   const [branchId, setBranchId] = useState("");
   const [data, setData] = useState<DayResponse | null>(null);
@@ -193,7 +197,7 @@ export default function AttendanceClient({
       {tab === "devices" ? (
         <DevicesPanel canManage={canManageDevices} />
       ) : tab === "review" ? (
-        <ReviewPanel canGenerate={canGenerateAdjustments} />
+        <ReviewPanel canGenerate={canGenerateAdjustments} initialStart={searchParams.get("start")} initialEnd={searchParams.get("end")} />
       ) : tab === "allowed" ? (
         <AllowedEmployeesPanel canManage={canManageAllowedEmployees} />
       ) : tab === "logins" ? (
@@ -755,9 +759,9 @@ interface Finding {
  * ledger follows, and it matters most exactly here — a missing check-in has
  * plenty of innocent explanations, and an automatic deduction would turn a
  * guess into a payroll line nobody ever agreed to. */
-function ReviewPanel({ canGenerate }: { canGenerate: boolean }) {
-  const [start, setStart] = useState(() => `${todayBangkok().slice(0, 8)}01`);
-  const [end, setEnd] = useState(todayBangkok());
+function ReviewPanel({ canGenerate, initialStart, initialEnd }: { canGenerate: boolean; initialStart?: string | null; initialEnd?: string | null }) {
+  const [start, setStart] = useState(() => initialStart || `${todayBangkok().slice(0, 8)}01`);
+  const [end, setEnd] = useState(() => initialEnd || todayBangkok());
   const [findings, setFindings] = useState<Finding[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -784,6 +788,13 @@ function ReviewPanel({ canGenerate }: { canGenerate: boolean }) {
     }
     setLoading(false);
   }, [start, end]);
+
+  // Arriving here via the daily alert's link (dates already chosen) should
+  // show the findings immediately, not make the reviewer click "ตรวจสอบ" too.
+  useEffect(() => {
+    if (initialStart && initialEnd) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const actionable = findings.filter((f) => !f.alreadyAdjusted);
 

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
@@ -17,12 +18,14 @@ export default async function AttendancePage() {
   }
 
   return (
-    <AttendanceClient
-      canEdit={hasPermission(permissions, "attendance.edit")}
-      canManageDevices={hasPermission(permissions, "attendance.device.manage")}
-      canGenerateAdjustments={hasPermission(permissions, "attendance.adjustment.generate")}
-      canManageAllowedEmployees={hasPermission(permissions, "employee.edit.allowedBranches")}
-      canEditBranchLogins={hasPermission(permissions, "branch.edit.checkInTimes")}
-    />
+    <Suspense>
+      <AttendanceClient
+        canEdit={hasPermission(permissions, "attendance.edit")}
+        canManageDevices={hasPermission(permissions, "attendance.device.manage")}
+        canGenerateAdjustments={hasPermission(permissions, "attendance.adjustment.generate")}
+        canManageAllowedEmployees={hasPermission(permissions, "employee.edit.allowedBranches")}
+        canEditBranchLogins={hasPermission(permissions, "branch.edit.checkInTimes")}
+      />
+    </Suspense>
   );
 }

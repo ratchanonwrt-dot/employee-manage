@@ -1,7 +1,8 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import Nav from "@/components/Nav";
-import { getPermissionMap } from "@/lib/rolePermissions";
+import DailyAttendanceAlert from "@/components/DailyAttendanceAlert";
+import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 
 export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -16,7 +17,10 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <Nav role={role} name={session.user.name ?? ""} permissions={permissions} />
-      <div className="flex-1 bg-gray-50 p-4 md:p-6">{children}</div>
+      <div className="flex-1 bg-gray-50 p-4 md:p-6">
+        <DailyAttendanceAlert canReview={hasPermission(permissions, "attendance.adjustment.generate")} />
+        {children}
+      </div>
     </div>
   );
 }
