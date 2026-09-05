@@ -19,13 +19,6 @@ type Period = "period1" | "period2";
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
 }
-function daysInMonth(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
 function sumRows(rows: Row[]) {
   return rows.reduce((sum, r) => sum + r.totalPay, 0);
 }
@@ -188,8 +181,6 @@ export default function PayrollSummaryClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const totalMonthDays = daysInMonth(month);
-
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -197,8 +188,11 @@ export default function PayrollSummaryClient({
       const [branchP1Res, branchP2Res, factoryP1Res, factoryP2Res, officeRes] = await Promise.all([
         canViewBranch ? fetch(`/api/payroll?periodType=BRANCH_PERIOD_1&month=${month}`) : null,
         canViewBranch ? fetch(`/api/payroll?periodType=BRANCH_PERIOD_2&month=${month}`) : null,
-        canViewFactory ? fetch(`/api/factory/payroll?start=${month}-01&end=${month}-15`) : null,
-        canViewFactory ? fetch(`/api/factory/payroll?start=${month}-16&end=${month}-${pad(totalMonthDays)}`) : null,
+        // periodType (not start/end) is required here — only that path checks
+        // for an existing closed PayrollRun; a start/end range always
+        // live-recomputes and would silently ignore a real close.
+        canViewFactory ? fetch(`/api/factory/payroll?periodType=FACTORY_PERIOD_1&month=${month}`) : null,
+        canViewFactory ? fetch(`/api/factory/payroll?periodType=FACTORY_PERIOD_2&month=${month}`) : null,
         // OFFICE has no period1/period2 concept — always the whole month.
         canViewOffice ? fetch(`/api/office/payroll?month=${month}`) : null,
       ]);
@@ -248,7 +242,7 @@ export default function PayrollSummaryClient({
     } finally {
       setLoading(false);
     }
-  }, [month, totalMonthDays, canViewBranch, canViewFactory, canViewOffice]);
+  }, [month, canViewBranch, canViewFactory, canViewOffice]);
 
   useEffect(() => {
     load();
