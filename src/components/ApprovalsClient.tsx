@@ -204,9 +204,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                     <td className="px-4 py-2 text-gray-500">{e.recordedByName}</td>
                     <td className="px-4 py-2">
                       {e.approvedAt ? (
-                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700" title={`โดย ${e.approvedByName}`}>
-                          ✅ Approved
-                        </span>
+                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">✅ Approved โดย {e.approvedByName}</span>
                       ) : (
                         <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700">รออนุมัติ</span>
                       )}
@@ -258,9 +256,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
                     <td className="px-4 py-2 text-gray-500">{e.recordedByName}</td>
                     <td className="px-4 py-2">
                       {e.approvedAt ? (
-                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700" title={`โดย ${e.approvedByName}`}>
-                          ✅ Approved
-                        </span>
+                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">✅ Approved โดย {e.approvedByName}</span>
                       ) : (
                         <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-700">รออนุมัติ</span>
                       )}
