@@ -17,3 +17,17 @@ export const PAYMENT_CHANNEL_OPTIONS: { value: PaymentChannel; label: string }[]
 export const PAYMENT_CHANNEL_LABEL: Record<PaymentChannel, string> = Object.fromEntries(
   PAYMENT_CHANNEL_OPTIONS.map((o) => [o.value, o.label])
 ) as Record<PaymentChannel, string>;
+
+// The real employee behind each shared account — CASH and OWN_ACCOUNT have no
+// single holder, so they're absent here on purpose. Used to look up that
+// person's own bank details (across BOTH Employee and FactoryEmployee, since
+// they may be on either side) for the transfer-summary export, so whoever
+// runs the transfer sees the actual account number, not just a channel name.
+export const PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME: Partial<Record<PaymentChannel, string>> = {
+  FLOY: "WIN PYE PHYO",
+  DAR: "SANDAR MYINT",
+  WAY: "TUN WIN HLAING",
+  YU: "YU YU NWAL",
+  NAY: "NAY LA",
+  CHO: "CHO CHO WIN",
+};

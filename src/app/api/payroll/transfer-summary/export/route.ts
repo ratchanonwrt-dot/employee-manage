@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
-import { PAYMENT_CHANNEL_LABEL } from "@/lib/paymentChannel";
+import { PAYMENT_CHANNEL_LABEL, PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME } from "@/lib/paymentChannel";
 import type { PaymentChannel } from "@prisma/client";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -119,10 +119,16 @@ export async function GET(req: NextRequest) {
 
   // Sheet 2: shared channels (CASH + the named coworker accounts) — one row
   // per channel with the branch+factory total already combined, matching the
-  // on-screen "สรุปยอดโอนตามช่องทางรับเงิน" table on /payroll/summary.
+  // on-screen "สรุปยอดโอนตามช่องทางรับเงิน" table on /payroll/summary. Each
+  // named channel's actual bank account is looked up live from that person's
+  // own employee record (they're real people with OWN_ACCOUNT bank details on
+  // file) so whoever transfers doesn't have to go find the number separately.
   const channelSheet = workbook.addWorksheet("โอนรวมตามช่องทาง");
   channelSheet.columns = [
     { header: "ช่องทาง", key: "channel", width: 32 },
+    { header: "ธนาคาร", key: "bankName", width: 16 },
+    { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
+    { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
     { header: "จำนวนคน", key: "count", width: 10 },
     { header: "รายชื่อ (หมวด)", key: "names", width: 60 },
     { header: "ยอดรวมที่ต้องเตรียม", key: "total", width: 18 },
@@ -137,12 +143,23 @@ export async function GET(req: NextRequest) {
     groups.set(e.paymentChannel, g);
   }
   for (const [channel, g] of groups) {
+    const holderName = PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME[channel];
+    const holder = holderName
+      ? (await prisma.employee.findFirst({ where: { name: { contains: holderName } }, select: { bankName: true, bankAccountNumber: true, bankAccountName: true } })) ??
+        (await prisma.factoryEmployee.findFirst({ where: { name: { contains: holderName } }, select: { bankName: true, bankAccountNumber: true, bankAccountName: true } }))
+      : null;
     channelSheet.addRow({
       channel: PAYMENT_CHANNEL_LABEL[channel],
+      bankName: holder?.bankName?.trim() ?? "",
+      bankAccountNumber: holder?.bankAccountNumber ?? (holderName ? "⚠ ยังไม่มีเลขบัญชี" : ""),
+      bankAccountName: holder?.bankAccountName?.trim() || (holderName ?? ""),
       count: g.names.length,
       names: g.names.join(", "),
       total: Number(g.total.toFixed(2)),
     });
+  }
+  for (let i = 2; i <= channelSheet.rowCount; i++) {
+    channelSheet.getCell(`C${i}`).value = String(channelSheet.getCell(`C${i}`).value ?? "");
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
