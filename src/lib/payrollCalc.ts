@@ -253,11 +253,13 @@ export interface PayrollStaffInput {
  * picks which of the two applies — the same boolean the utility-bill deduction
  * already uses to tell branch Period 2 / factory second-half apart from
  * Period 1 / first-half. Withholding tax is a flat 3% of NET income for that
- * period — every addition (basePay/OT/Holiday Pay/transport/other income)
+ * period — every real taxable addition (basePay/OT/Holiday Pay/transport)
  * minus ABSENCE/LEAVE/LATE/ADVANCE/OTHER_DEDUCTION ledger entries, but NOT
  * utility or social security (those come out of what's left after WHT, not
  * before) — computed every time this is called, since real WHT is withheld
- * on every payment. */
+ * on every payment. OTHER_INCOME is deliberately excluded from this base: it
+ * represents reimbursement for money the employee already paid out of pocket
+ * (employee ID card, drug test, etc.), not real taxable income. */
 export function computeStatutoryDeductions(
   netBeforeWithholding: number,
   staff: { socialSecurityEnabled?: boolean; socialSecurityAmountPeriod1?: number | null; socialSecurityAmountPeriod2?: number | null; withholdingTaxEnabled?: boolean },
@@ -379,7 +381,7 @@ export interface BranchPayrollRow {
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number; // manager-typed flat amount; once-a-month, same gate as utilityDeduction
-  withholdingTax: number; // 3% of (basePay + otPay), every period
+  withholdingTax: number; // 3% of net taxable income (excludes OTHER_INCOME reimbursements), every period
   totalPay: number;
   paymentChannel: PaymentChannel;
 }
@@ -489,7 +491,8 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       }
     }
 
-    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
+    // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
+    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
     const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(netBeforeWithholding, s, applyUtilityDeduction);
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
@@ -743,7 +746,8 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       }
     }
 
-    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - adjustmentDeduction;
+    // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
+    const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
     const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
       netBeforeWithholding,
       {

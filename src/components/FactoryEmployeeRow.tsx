@@ -271,7 +271,12 @@ export default function FactoryEmployeeRow({
   return (
     <>
       <tr className="border-t border-gray-100">
-        <td className="px-4 py-2 font-bold text-gray-800">{employee.name}</td>
+        <td className="px-4 py-2 font-bold text-gray-800">
+          {employee.name}
+          {employee.withholdingTaxEnabled && (
+            <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-700">Freelance</span>
+          )}
+        </td>
         <td className="px-4 py-2">
           {employee.position ? (
             <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">{positionLabel[employee.position]}</span>
@@ -497,7 +502,7 @@ export default function FactoryEmployeeRow({
               {canEdit("withholdingTaxEnabled") && (
                 <label className="flex items-center gap-2 text-sm text-gray-600">
                   <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
-                  หัก ณ ที่จ่าย 3%
+                  Freelance (หัก ณ ที่จ่าย 3%)
                 </label>
               )}
               <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">

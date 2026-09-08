@@ -335,6 +335,9 @@ export default function StaffRow({
         <td className="px-4 py-2 text-gray-500">{staff.branch ? `${staff.branch.code} — ${staff.branch.name}` : "ยังไม่ระบุ"}</td>
         <td className="px-4 py-2">
           <span className={`rounded-full px-2 py-1 text-xs font-medium ${typeBadgeClass[staff.employeeType]}`}>{typeLabel[staff.employeeType]}</span>
+          {staff.withholdingTaxEnabled && (
+            <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-700">Freelance</span>
+          )}
           {staff.checkInStartTimeOverride && (
             <p className="mt-0.5 text-[11px] text-gray-400" title="เวลาเข้างานเฉพาะคนนี้">
               เข้า {staff.checkInStartTimeOverride}
@@ -527,7 +530,7 @@ export default function StaffRow({
               {canEdit("withholdingTaxEnabled") && (
                 <label className="flex items-center gap-2 text-sm text-gray-600">
                   <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
-                  หัก ณ ที่จ่าย 3%
+                  Freelance (หัก ณ ที่จ่าย 3%)
                 </label>
               )}
               {canEdit("minDaysOffPerMonth") && (

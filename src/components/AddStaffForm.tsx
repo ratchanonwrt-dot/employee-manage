@@ -197,7 +197,7 @@ export default function AddStaffForm({ branches, rooms }: { branches: BranchOpti
       )}
       <label className="flex items-center gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={withholdingTaxEnabled} onChange={(e) => setWithholdingTaxEnabled(e.target.checked)} />
-        หัก ณ ที่จ่าย 3%
+        Freelance (หัก ณ ที่จ่าย 3%)
       </label>
       <input placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <input placeholder="ธนาคาร" value={bankName} onChange={(e) => setBankName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
