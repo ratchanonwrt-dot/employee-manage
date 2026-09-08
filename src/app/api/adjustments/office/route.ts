@@ -51,13 +51,21 @@ const postSchema = z
   .object({
     employeeId: z.string(),
     date: z.string().regex(DATE_RE),
-    type: z.enum(["OT", "LEAVE"]),
+    // ADVANCE excluded on purpose — same as branch/factory, it's entered only
+    // via POST /api/payroll/advance (the payroll table's own column).
+    type: z.enum([
+      "OT", "ABSENCE", "LEAVE", "LATE", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY",
+      "OTHER_INCOME", "OTHER_DEDUCTION", "REWARD", "BACK_PAY", "BONUS", "OTHER_ADVANCE", "WELFARE_FUND",
+    ]),
     amount: z.number().min(0),
     note: z.string().optional(),
   })
-  // OFFICE never deducts for leave — force the stored amount to 0 regardless
-  // of what the client sends, so this is a hard guarantee, not just a UI convention.
-  .transform((data) => (data.type === "LEAVE" ? { ...data, amount: 0 } : data));
+  // "ลาไม่หักเงิน" — a LEAVE entry with amount 0 — must explain why it isn't docked.
+  // Same rule as branch/factory now that office's ledger supports real deductions.
+  .refine((data) => !(data.type === "LEAVE" && data.amount === 0 && !data.note?.trim()), {
+    message: "ลาไม่หักเงิน (ยอด 0) ต้องกรอกหมายเหตุว่าทำไมไม่หัก",
+    path: ["note"],
+  });
 
 export async function POST(req: NextRequest) {
   const staff = await requirePermission("office.attendance.edit");

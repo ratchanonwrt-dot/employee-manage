@@ -70,7 +70,7 @@ const factoryLinks: NavLink[] = [
   { href: "/factory/rooms", label: "ห้องพักโรงงาน", icon: "🏠", officerGate: ["factory.room.", "factory.employee.edit.room"] },
 ];
 
-const officeLinks: NavLink[] = [{ href: "/adjustments/office", label: "OT/ลา", icon: "📝", officerGate: "office.attendance.edit" }];
+const officeLinks: NavLink[] = [{ href: "/adjustments/office", label: "รายได้/รายหัก", icon: "📝", officerGate: "office.attendance.edit" }];
 
 /** Does this role actually justify seeing the link? Every role but OFFICER
  * always does (see the comment above dataLinks). For OFFICER, `officerGate`

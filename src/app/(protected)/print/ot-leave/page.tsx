@@ -24,6 +24,11 @@ const TITLE: Record<PayrollAdjustmentType, string> = {
   TRANSPORT_REPAY: "ใบค่ารถเบิกคืน",
   OTHER_INCOME: "ใบเงินได้อื่นๆ",
   OTHER_DEDUCTION: "ใบหักอื่นๆ",
+  REWARD: "ใบค่าเงินรางวัล",
+  BACK_PAY: "ใบเงินจ่ายคืน",
+  BONUS: "ใบโบนัส",
+  OTHER_ADVANCE: "ใบเบิกล่วงหน้า (ไม่ใช่เงินเดือน)",
+  WELFARE_FUND: "ใบหักกองทุนสงเคราะห์ลูกจ้าง",
 };
 
 const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
@@ -37,6 +42,11 @@ const AMOUNT_LABEL: Record<PayrollAdjustmentType, string> = {
   TRANSPORT_REPAY: "ยอดค่ารถเบิกคืน (บวกเงินเดือน)",
   OTHER_INCOME: "ยอดเงินได้อื่นๆ (บวกเงินเดือน)",
   OTHER_DEDUCTION: "ยอดหัก (หักเงินเดือน)",
+  REWARD: "ยอดค่าเงินรางวัล (บวกเงินเดือน)",
+  BACK_PAY: "ยอดเงินจ่ายคืน (บวกเงินเดือน)",
+  BONUS: "ยอดโบนัส (บวกเงินเดือน)",
+  OTHER_ADVANCE: "ยอดเบิก (หักเงินเดือน)",
+  WELFARE_FUND: "ยอดหักกองทุนสงเคราะห์ลูกจ้าง (หักเงินเดือน)",
 };
 
 const POSITION_LABEL: Record<string, string> = { PACKING: "Packing", MACHINE: "Machine", STOCK: "Stock", RECIPE: "Recipe", OFFICER: "Officer" };

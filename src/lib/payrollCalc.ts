@@ -136,9 +136,12 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
         totals.transportPay += r.amount;
         break;
       case "OTHER_INCOME":
+      case "REWARD":
+      case "BACK_PAY":
+      case "BONUS":
         totals.otherIncomeAmount += r.amount;
         break;
-      default: // ABSENCE, LEAVE, LATE, ADVANCE, OTHER_DEDUCTION
+      default: // ABSENCE, LEAVE, LATE, ADVANCE, OTHER_DEDUCTION, OTHER_ADVANCE, WELFARE_FUND
         totals.deductionAmount += r.amount;
         if (r.type === "ADVANCE") totals.advanceAmount += r.amount;
         if (r.type === "LEAVE") totals.leaveCount += 1;
@@ -793,8 +796,11 @@ export interface OfficePayrollRow {
   leaveDays: number;
   basePay: number;
   otPay: number;
-  otherIncomeAmount: number;
-  advanceAmount: number; // เงินเดือนล่วงหน้า — ADVANCE ledger entries in the month
+  holidayPay: number; // ค่าทำงานวันหยุด ledger entries in the month
+  transportPay: number; // ค่ารถเบิกล่วงหน้า/เบิกคืน ledger entries in the month
+  otherIncomeAmount: number; // flat monthly allowance + OTHER_INCOME/REWARD/BACK_PAY/BONUS ledger entries combined
+  adjustmentDeduction: number; // ABSENCE/LEAVE/LATE/ADVANCE/OTHER_DEDUCTION/OTHER_ADVANCE/WELFARE_FUND combined
+  advanceAmount: number; // เงินเดือนล่วงหน้า — ADVANCE alone (also included in adjustmentDeduction above)
   tiktokCommission: number; // sum of this employee's APPROVED TikTok commissions dated within the month
   socialSecurityDeduction: number;
   withholdingTax: number;
@@ -850,13 +856,20 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     const basePay = e.salary * (paidStandardDays / STANDARD_MONTH_DAYS);
     const adj = adjustments.get(e.id);
     const otPay = adj?.otAmount ?? 0;
+    const holidayPay = adj?.holidayAmount ?? 0;
+    const transportPay = adj?.transportPay ?? 0;
+    const adjustmentDeduction = adj?.deductionAmount ?? 0;
     const advanceAmount = adj?.advanceAmount ?? 0;
     const leaveDays = adj?.leaveCount ?? 0;
+    // Kept exactly as before (basePay + otPay only) — broadening this to the
+    // new ledger types would change real freelance withholding amounts, which
+    // nobody asked for here.
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
     const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
-    const otherIncomeAmount = roundMoney(e.otherIncomeAmount ?? 0);
+    const otherIncomeAmount = roundMoney((e.otherIncomeAmount ?? 0) + (adj?.otherIncomeAmount ?? 0));
     const tiktokCommission = roundMoney(tiktokCommissionByEmployee.get(e.id) ?? 0);
-    const totalPay = basePay + otPay + otherIncomeAmount + tiktokCommission - advanceAmount - socialSecurityDeduction - withholdingTax;
+    const totalPay =
+      basePay + otPay + holidayPay + transportPay + otherIncomeAmount + tiktokCommission - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
 
     return {
       id: e.id,
@@ -867,7 +880,10 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       leaveDays,
       basePay: roundMoney(basePay),
       otPay: roundMoney(otPay),
+      holidayPay: roundMoney(holidayPay),
+      transportPay: roundMoney(transportPay),
       otherIncomeAmount,
+      adjustmentDeduction: roundMoney(adjustmentDeduction),
       advanceAmount: roundMoney(advanceAmount),
       tiktokCommission,
       socialSecurityDeduction,

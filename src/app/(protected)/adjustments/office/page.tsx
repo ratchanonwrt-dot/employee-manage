@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type AdjustmentType = "OT" | "LEAVE";
+type AdjustmentType =
+  | "OT" | "ABSENCE" | "LEAVE" | "LATE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY"
+  | "OTHER_INCOME" | "OTHER_DEDUCTION" | "REWARD" | "BACK_PAY" | "BONUS" | "OTHER_ADVANCE" | "WELFARE_FUND";
 
 interface Employee {
   id: string;
@@ -23,12 +25,38 @@ interface Entry {
 
 const TYPE_LABEL: Record<AdjustmentType, string> = {
   OT: "OT",
+  ABSENCE: "ขาดงาน",
   LEAVE: "ลา",
+  LATE: "มาสาย",
+  HOLIDAY: "ค่าทำงานวันหยุด",
+  TRANSPORT_ADVANCE: "ค่ารถเบิกล่วงหน้า",
+  TRANSPORT_REPAY: "ค่ารถเบิกคืน",
+  OTHER_INCOME: "เงินได้อื่นๆ",
+  OTHER_DEDUCTION: "หักอื่นๆ",
+  REWARD: "ค่าเงินรางวัล",
+  BACK_PAY: "เงินจ่ายคืน (Back pay)",
+  BONUS: "โบนัส",
+  OTHER_ADVANCE: "เบิกล่วงหน้า (ไม่ใช่เงินเดือน)",
+  WELFARE_FUND: "กองทุนสงเคราะห์ลูกจ้าง (0.25%)",
 };
 const TYPE_BADGE: Record<AdjustmentType, string> = {
   OT: "bg-purple-100 text-purple-700",
+  ABSENCE: "bg-red-100 text-red-700",
   LEAVE: "bg-blue-100 text-blue-700",
+  LATE: "bg-orange-100 text-orange-700",
+  HOLIDAY: "bg-emerald-100 text-emerald-700",
+  TRANSPORT_ADVANCE: "bg-teal-100 text-teal-700",
+  TRANSPORT_REPAY: "bg-teal-100 text-teal-700",
+  OTHER_INCOME: "bg-emerald-100 text-emerald-700",
+  OTHER_DEDUCTION: "bg-red-100 text-red-700",
+  REWARD: "bg-emerald-100 text-emerald-700",
+  BACK_PAY: "bg-emerald-100 text-emerald-700",
+  BONUS: "bg-emerald-100 text-emerald-700",
+  OTHER_ADVANCE: "bg-amber-100 text-amber-700",
+  WELFARE_FUND: "bg-red-100 text-red-700",
 };
+
+const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME", "REWARD", "BACK_PAY", "BONUS"]);
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -50,6 +78,7 @@ export default function OfficeAdjustmentsPage() {
   const [type, setType] = useState<AdjustmentType>("OT");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [noDeduct, setNoDeduct] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -75,15 +104,21 @@ export default function OfficeAdjustmentsPage() {
       setError("กรุณาเลือกพนักงาน");
       return;
     }
-    if (type === "OT" && (!amount || Number.isNaN(Number(amount)) || Number(amount) < 0)) {
+    const isNoDeductLeave = type === "LEAVE" && noDeduct;
+    const amountNum = isNoDeductLeave ? 0 : Number(amount);
+    if (!isNoDeductLeave && (!amount || Number.isNaN(amountNum) || amountNum < 0)) {
       setError("กรุณากรอกยอดเงินให้ถูกต้อง");
+      return;
+    }
+    if (isNoDeductLeave && !note.trim()) {
+      setError("ลาไม่หักเงิน ต้องกรอกหมายเหตุว่าทำไมไม่หัก");
       return;
     }
     setSaving(true);
     const res = await fetch("/api/adjustments/office", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ employeeId, date, type, amount: type === "LEAVE" ? 0 : Number(amount), note: note || undefined }),
+      body: JSON.stringify({ employeeId, date, type, amount: amountNum, note: note || undefined }),
     });
     setSaving(false);
     if (!res.ok) {
@@ -93,6 +128,7 @@ export default function OfficeAdjustmentsPage() {
     }
     setAmount("");
     setNote("");
+    setNoDeduct(false);
     load();
   }
 
@@ -104,8 +140,11 @@ export default function OfficeAdjustmentsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">OT / ลา (พนักงานออฟฟิส)</h1>
-      <p className="mb-4 text-sm text-gray-500">บันทึกยอด OT (บวกเงินเดือน) หรือลา (ไม่หักเงิน — ใช้สำหรับนับวันลาเท่านั้น)</p>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">รายได้ / รายหัก (พนักงานออฟฟิส)</h1>
+      <p className="mb-4 text-sm text-gray-500">
+        บันทึกยอด OT/ค่าทำงานวันหยุด/รายได้อื่นๆ (บวกเงินเดือน) หรือ ขาด/ลา/สาย/รายหักอื่นๆ (หักเงินเดือน) เป็นยอดเงินตรง ๆ — จะถูกรวมเข้าเงินเดือนอัตโนมัติตอนคำนวณ ·
+        เงินเดือนล่วงหน้ากรอกที่หน้าคำนวณเงินเดือนโดยตรง
+      </p>
 
       <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="mb-3 text-sm font-extrabold text-gray-700">เพิ่มรายการใหม่</h2>
@@ -124,12 +163,37 @@ export default function OfficeAdjustmentsPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-gray-500">ประเภท</label>
-            <select value={type} onChange={(e) => setType(e.target.value as AdjustmentType)} className="rounded-lg border-2 border-gray-200 px-3 py-2 text-sm font-bold text-gray-800">
+            <select
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value as AdjustmentType);
+                setNoDeduct(false);
+              }}
+              className="rounded-lg border-2 border-gray-200 px-3 py-2 text-sm font-bold text-gray-800"
+            >
               <option value="OT">OT (บวกเงินเดือน)</option>
-              <option value="LEAVE">ลา (ไม่หักเงิน)</option>
+              <option value="ABSENCE">ขาดงาน (หักเงินเดือน)</option>
+              <option value="LEAVE">ลา (หักเงินเดือน)</option>
+              <option value="LATE">มาสาย (หักเงินเดือน)</option>
+              <option value="HOLIDAY">ค่าทำงานวันหยุด (บวกเงินเดือน)</option>
+              <option value="TRANSPORT_ADVANCE">ค่ารถเบิกล่วงหน้า (บวกเงินเดือน)</option>
+              <option value="TRANSPORT_REPAY">ค่ารถเบิกคืน (บวกเงินเดือน)</option>
+              <option value="OTHER_INCOME">เงินได้อื่นๆ (บวกเงินเดือน)</option>
+              <option value="OTHER_DEDUCTION">หักอื่นๆ (หักเงินเดือน)</option>
+              <option value="REWARD">ค่าเงินรางวัล (บวกเงินเดือน)</option>
+              <option value="BACK_PAY">เงินจ่ายคืน (Back pay) (บวกเงินเดือน)</option>
+              <option value="BONUS">โบนัส (บวกเงินเดือน)</option>
+              <option value="OTHER_ADVANCE">เบิกล่วงหน้า ไม่ใช่เงินเดือน (หักเงินเดือน)</option>
+              <option value="WELFARE_FUND">กองทุนสงเคราะห์ลูกจ้าง 0.25% (หักเงินเดือน)</option>
             </select>
           </div>
-          {type === "OT" ? (
+          {type === "LEAVE" && (
+            <label className="flex items-center gap-1.5 pb-2 text-xs font-bold text-gray-600">
+              <input type="checkbox" checked={noDeduct} onChange={(e) => setNoDeduct(e.target.checked)} />
+              ลาไม่หักเงิน
+            </label>
+          )}
+          {!(type === "LEAVE" && noDeduct) && (
             <div>
               <label className="mb-1 block text-xs font-bold text-gray-500">ยอดเงิน (บาท)</label>
               <input
@@ -142,12 +206,17 @@ export default function OfficeAdjustmentsPage() {
                 className="w-28 rounded-lg border-2 border-gray-200 px-3 py-2 text-sm font-bold text-gray-800"
               />
             </div>
-          ) : (
-            <span className="pb-2 text-sm font-bold text-green-600">ลา — ไม่หักเงิน</span>
           )}
           <div className="flex-1 min-w-[150px]">
-            <label className="mb-1 block text-xs font-bold text-gray-500">หมายเหตุ</label>
-            <input value={note} onChange={(e) => setNote(e.target.value)} className="w-full rounded-lg border-2 border-gray-200 px-3 py-2 text-sm text-gray-800" />
+            <label className="mb-1 block text-xs font-bold text-gray-500">
+              หมายเหตุ{type === "LEAVE" && noDeduct ? " (บังคับ — เหตุผลที่ไม่หัก)" : ""}
+            </label>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={type === "LEAVE" && noDeduct ? "เช่น ลาป่วยมีใบรับรองแพทย์" : undefined}
+              className={`w-full rounded-lg border-2 px-3 py-2 text-sm text-gray-800 ${type === "LEAVE" && noDeduct ? "border-amber-300" : "border-gray-200"}`}
+            />
           </div>
           <button onClick={save} disabled={saving} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50">
             บันทึก
@@ -195,10 +264,13 @@ export default function OfficeAdjustmentsPage() {
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${TYPE_BADGE[e.type]}`}>{TYPE_LABEL[e.type]}</span>
                     </td>
                     <td className="px-4 py-2 text-right font-extrabold">
-                      {e.type === "LEAVE" ? (
+                      {e.type === "LEAVE" && e.amount === 0 ? (
                         <span className="text-green-600">ไม่หักเงิน</span>
                       ) : (
-                        <span className="text-purple-700">+{e.amount.toLocaleString()} ฿</span>
+                        <span className={ADDITIVE_TYPES.has(e.type) ? "text-purple-700" : "text-red-600"}>
+                          {ADDITIVE_TYPES.has(e.type) ? "+" : "-"}
+                          {e.amount.toLocaleString()} ฿
+                        </span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-gray-500">{e.note ?? "-"}</td>

@@ -81,7 +81,7 @@ async function computeYear(year: number) {
     } else {
       for (const l of run.officeLines) {
         const basePay = Number(l.basePay);
-        const pndOne = basePay + Number(l.otPay) + Number(l.otherIncomeAmount) + Number(l.tiktokCommission);
+        const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportPay) + Number(l.otherIncomeAmount) + Number(l.tiktokCommission);
         addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
       }
     }

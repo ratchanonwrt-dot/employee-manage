@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 
 type Kind = "schedule" | "branch-adjustments" | "factory-adjustments";
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY" | "OTHER_INCOME" | "OTHER_DEDUCTION";
+type AdjustmentType =
+  | "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY"
+  | "OTHER_INCOME" | "OTHER_DEDUCTION" | "REWARD" | "BACK_PAY" | "BONUS" | "OTHER_ADVANCE" | "WELFARE_FUND";
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 
 interface ScheduleEntry {
@@ -53,8 +55,13 @@ const TYPE_LABEL: Record<AdjustmentType, string> = {
   TRANSPORT_REPAY: "ค่ารถเบิกคืน",
   OTHER_INCOME: "เงินได้อื่นๆ",
   OTHER_DEDUCTION: "หักอื่นๆ",
+  REWARD: "ค่าเงินรางวัล",
+  BACK_PAY: "เงินจ่ายคืน (Back pay)",
+  BONUS: "โบนัส",
+  OTHER_ADVANCE: "เบิกล่วงหน้า (ไม่ใช่เงินเดือน)",
+  WELFARE_FUND: "กองทุนสงเคราะห์ลูกจ้าง (0.25%)",
 };
-const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME"]);
+const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME", "REWARD", "BACK_PAY", "BONUS"]);
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);

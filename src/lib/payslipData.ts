@@ -118,14 +118,20 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     const items: LineItem[] = [];
     const basePay = Number(l.basePay);
     const otPay = Number(l.otPay);
+    const holidayPay = Number(l.holidayPay);
+    const transportPay = Number(l.transportPay);
     const otherIncomeAmount = Number(l.otherIncomeAmount);
     const tiktokCommission = Number(l.tiktokCommission);
+    const adjustmentDeduction = Number(l.adjustmentDeduction);
     const ss = Number(l.socialSecurityDeduction);
     const wht = Number(l.withholdingTax);
     if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
     if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
+    if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
+    if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
     if (otherIncomeAmount !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncomeAmount, sign: "+" });
     if (tiktokCommission !== 0) items.push({ label: "ค่าคอม TikTok", amount: tiktokCommission, sign: "+" });
+    if (adjustmentDeduction !== 0) items.push({ label: "หัก ลา/ขาด/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
     if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
     if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
     return {

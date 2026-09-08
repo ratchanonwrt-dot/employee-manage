@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type AdjustmentType = "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY" | "OTHER_INCOME" | "OTHER_DEDUCTION";
+type AdjustmentType =
+  | "OT" | "ABSENCE" | "LEAVE" | "LATE" | "ADVANCE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY"
+  | "OTHER_INCOME" | "OTHER_DEDUCTION" | "REWARD" | "BACK_PAY" | "BONUS" | "OTHER_ADVANCE" | "WELFARE_FUND";
 
 interface Employee {
   id: string;
@@ -32,6 +34,11 @@ const TYPE_LABEL: Record<AdjustmentType, string> = {
   TRANSPORT_REPAY: "ค่ารถเบิกคืน",
   OTHER_INCOME: "เงินได้อื่นๆ",
   OTHER_DEDUCTION: "หักอื่นๆ",
+  REWARD: "ค่าเงินรางวัล",
+  BACK_PAY: "เงินจ่ายคืน (Back pay)",
+  BONUS: "โบนัส",
+  OTHER_ADVANCE: "เบิกล่วงหน้า (ไม่ใช่เงินเดือน)",
+  WELFARE_FUND: "กองทุนสงเคราะห์ลูกจ้าง (0.25%)",
 };
 const TYPE_BADGE: Record<AdjustmentType, string> = {
   OT: "bg-purple-100 text-purple-700",
@@ -44,9 +51,14 @@ const TYPE_BADGE: Record<AdjustmentType, string> = {
   TRANSPORT_REPAY: "bg-teal-100 text-teal-700",
   OTHER_INCOME: "bg-emerald-100 text-emerald-700",
   OTHER_DEDUCTION: "bg-red-100 text-red-700",
+  REWARD: "bg-emerald-100 text-emerald-700",
+  BACK_PAY: "bg-emerald-100 text-emerald-700",
+  BONUS: "bg-emerald-100 text-emerald-700",
+  OTHER_ADVANCE: "bg-amber-100 text-amber-700",
+  WELFARE_FUND: "bg-red-100 text-red-700",
 };
 
-const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME"]);
+const ADDITIVE_TYPES: ReadonlySet<AdjustmentType> = new Set(["OT", "HOLIDAY", "TRANSPORT_ADVANCE", "TRANSPORT_REPAY", "OTHER_INCOME", "REWARD", "BACK_PAY", "BONUS"]);
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -171,6 +183,11 @@ export default function BranchAdjustmentsPage() {
               <option value="TRANSPORT_REPAY">ค่ารถเบิกคืน (บวกเงินเดือน)</option>
               <option value="OTHER_INCOME">เงินได้อื่นๆ (บวกเงินเดือน)</option>
               <option value="OTHER_DEDUCTION">หักอื่นๆ (หักเงินเดือน)</option>
+              <option value="REWARD">ค่าเงินรางวัล (บวกเงินเดือน)</option>
+              <option value="BACK_PAY">เงินจ่ายคืน (Back pay) (บวกเงินเดือน)</option>
+              <option value="BONUS">โบนัส (บวกเงินเดือน)</option>
+              <option value="OTHER_ADVANCE">เบิกล่วงหน้า ไม่ใช่เงินเดือน (หักเงินเดือน)</option>
+              <option value="WELFARE_FUND">กองทุนสงเคราะห์ลูกจ้าง 0.25% (หักเงินเดือน)</option>
             </select>
           </div>
           {type === "LEAVE" && (

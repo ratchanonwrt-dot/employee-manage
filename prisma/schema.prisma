@@ -759,6 +759,11 @@ enum PayrollAdjustmentType {
   TRANSPORT_REPAY   // ค่ารถเบิกคืน — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก (ไม่รอสิ้นเดือน)
   OTHER_INCOME      // เงินได้อื่นๆ — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก
   OTHER_DEDUCTION   // รายหักอื่นๆ — หักเงินเดือน
+  REWARD            // ค่าเงินรางวัล — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก
+  BACK_PAY          // เงินจ่ายคืน (back pay) — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก
+  BONUS             // โบนัส — เพิ่มเงินเดือน จ่ายทันทีในงวดที่ตรงกับวันที่บันทึก
+  OTHER_ADVANCE     // เบิกล่วงหน้า (ที่ไม่ใช่เงินเดือน) — หักเงินเดือน, แยกจาก ADVANCE (เบิกล่วงหน้าเงินเดือน — คนละเรื่องกัน)
+  WELFARE_FUND      // กองทุนสงเคราะห์ลูกจ้าง (0.25%) — หักเงินเดือน, กรอกยอดเอง ไม่คำนวณอัตโนมัติ
 }
 
 model BranchPayrollAdjustment {
@@ -967,8 +972,17 @@ model OfficePayrollRunLine {
   // always exactly 30; fractional for mid-month hires/resignations.
   paidCalendarDays Decimal @db.Decimal(5, 2)
   otPay            Decimal @db.Decimal(10, 2)
-  otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // flat monthly allowance, from the employee record
+  holidayPay       Decimal @default(0) @db.Decimal(10, 2) // ค่าทำงานวันหยุด ledger entries in the month
+  transportPay     Decimal @default(0) @db.Decimal(10, 2) // ค่ารถเบิกล่วงหน้า/เบิกคืน ledger entries in the month
+  // Flat monthly allowance (from the employee record) PLUS every additive
+  // ledger entry in the month (OTHER_INCOME/REWARD/BACK_PAY/BONUS combined) —
+  // one combined "other income" total, same broad meaning branch/factory use.
+  otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2)
   advanceAmount    Decimal @default(0) @db.Decimal(10, 2) // เงินเดือนล่วงหน้า — ADVANCE ledger entries in the month
+  // ABSENCE/LEAVE/LATE/OTHER_DEDUCTION/OTHER_ADVANCE/WELFARE_FUND combined —
+  // ADVANCE is tracked separately above (its own editable column) but is also
+  // included in this total, same convention branch/factory already use.
+  adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2)
   // Sum of this employee's APPROVED TiktokCommission rows dated within the
   // month — unapproved ones never reach payroll, matching how every other
   // ledger entry here only counts once someone has vouched for it.
