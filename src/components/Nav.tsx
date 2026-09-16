@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import clsx from "clsx";
+import AppSwitcher from "./AppSwitcher";
 
 const roleLabel: Record<string, string> = {
   MASTER: "Master (สูงสุด)",
@@ -306,6 +307,8 @@ export default function Nav({
           <p className="text-sm font-bold text-gray-800">{name}</p>
           <p className="text-xs font-medium text-brand-700">{roleLabel[role] ?? role}</p>
         </div>
+
+        <AppSwitcher current="hr" />
 
         <nav className="flex flex-1 flex-col overflow-y-auto">
           <NavGroup
