@@ -8,6 +8,7 @@ import {
   buildAdjustmentMap,
   selectAdjustmentRowsForPeriod,
   fieldValueAsOfRangeEnd,
+  hideResignedZeroPay,
   type WeeklyPatternMap,
   type OverrideMap,
   type AdjustmentMap,
@@ -75,11 +76,37 @@ export async function GET(req: NextRequest) {
         // paymentChannel isn't frozen on the line (it's "how to pay", not part
         // of the amount) — read the employee's CURRENT choice even for a
         // closed run, so the transfer summary always matches who to pay today.
-        lines: { include: { employee: { select: { paymentChannel: true } } } },
+        lines: { include: { employee: { select: { paymentChannel: true, resignDate: true } } } },
         closedByUser: { select: { name: true } },
       },
     });
     if (existingRun) {
+      const closedRows = existingRun.lines.map((l) => ({
+        id: l.employeeId,
+        name: l.employeeName,
+        employeeType: l.employeeType,
+        salary: Number(l.salary),
+        monthlyWorkDays: l.monthlyWorkDays,
+        rangeWorkDays: l.rangeWorkDays,
+        rangeOffDays: l.rangeOffDays,
+        leaveDays: l.leaveDays,
+        otDays: l.otDays,
+        holidayDays: l.holidayDays,
+        halfDays: l.halfDays,
+        basePay: Number(l.basePay),
+        otPay: Number(l.otPay),
+        holidayPay: Number(l.holidayPay),
+        transportPay: Number(l.transportTotal),
+        otherIncomeAmount: Number(l.otherIncomeAmount),
+        adjustmentDeduction: Number(l.adjustmentDeduction),
+        utilityDeduction: Number(l.utilityDeduction),
+        utilityBillEntered: true,
+        socialSecurityDeduction: Number(l.socialSecurityDeduction),
+        withholdingTax: Number(l.withholdingTax),
+        totalPay: Number(l.totalPay),
+        paymentChannel: l.employee.paymentChannel,
+      }));
+      const resignDateById = new Map(existingRun.lines.map((l) => [l.employeeId, l.employee.resignDate]));
       return NextResponse.json({
         start: startStr,
         end: endStr,
@@ -89,31 +116,7 @@ export async function GET(req: NextRequest) {
         payrollRunId: existingRun.id,
         closedAt: existingRun.closedAt,
         closedByName: existingRun.closedByUser.name,
-        rows: existingRun.lines.map((l) => ({
-          id: l.employeeId,
-          name: l.employeeName,
-          employeeType: l.employeeType,
-          salary: Number(l.salary),
-          monthlyWorkDays: l.monthlyWorkDays,
-          rangeWorkDays: l.rangeWorkDays,
-          rangeOffDays: l.rangeOffDays,
-          leaveDays: l.leaveDays,
-          otDays: l.otDays,
-          holidayDays: l.holidayDays,
-          halfDays: l.halfDays,
-          basePay: Number(l.basePay),
-          otPay: Number(l.otPay),
-          holidayPay: Number(l.holidayPay),
-          transportPay: Number(l.transportTotal),
-          otherIncomeAmount: Number(l.otherIncomeAmount),
-          adjustmentDeduction: Number(l.adjustmentDeduction),
-          utilityDeduction: Number(l.utilityDeduction),
-          utilityBillEntered: true,
-          socialSecurityDeduction: Number(l.socialSecurityDeduction),
-          withholdingTax: Number(l.withholdingTax),
-          totalPay: Number(l.totalPay),
-          paymentChannel: l.employee.paymentChannel,
-        })),
+        rows: hideResignedZeroPay(closedRows, resignDateById),
       });
     }
   }
@@ -211,6 +214,14 @@ export async function GET(req: NextRequest) {
     utilityShares,
     applyUtilityDeduction: periodType === "BRANCH_PERIOD_2" || periodType === null,
   });
+  const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 
-  return NextResponse.json({ start: startStr, end: endStr, otRate: OT_RATE_PER_DAY, periodType, closed: false, rows });
+  return NextResponse.json({
+    start: startStr,
+    end: endStr,
+    otRate: OT_RATE_PER_DAY,
+    periodType,
+    closed: false,
+    rows: hideResignedZeroPay(rows, resignDateById),
+  });
 }

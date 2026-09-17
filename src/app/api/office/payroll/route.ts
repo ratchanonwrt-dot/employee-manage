@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -25,9 +25,29 @@ export async function GET(req: NextRequest) {
   // A closed period always wins — never recompute live once it's locked.
   const existingRun = await prisma.payrollRun.findUnique({
     where: { periodType_periodStart: { periodType: "OFFICE_MONTHLY", periodStart: first } },
-    include: { officeLines: true, closedByUser: { select: { name: true } } },
+    include: { officeLines: { include: { employee: { select: { resignDate: true } } } }, closedByUser: { select: { name: true } } },
   });
   if (existingRun) {
+    const closedRows = existingRun.officeLines.map((l) => ({
+      id: l.employeeId,
+      name: l.employeeName,
+      position: null,
+      salary: Number(l.salary),
+      paidCalendarDays: Number(l.paidCalendarDays),
+      leaveDays: l.leaveCount,
+      basePay: Number(l.basePay),
+      otPay: Number(l.otPay),
+      holidayPay: Number(l.holidayPay),
+      transportPay: Number(l.transportPay),
+      otherIncomeAmount: Number(l.otherIncomeAmount),
+      adjustmentDeduction: Number(l.adjustmentDeduction),
+      advanceAmount: Number(l.advanceAmount),
+      tiktokCommission: Number(l.tiktokCommission),
+      socialSecurityDeduction: Number(l.socialSecurityDeduction),
+      withholdingTax: Number(l.withholdingTax),
+      totalPay: Number(l.totalPay),
+    }));
+    const resignDateById = new Map(existingRun.officeLines.map((l) => [l.employeeId, l.employee.resignDate]));
     return NextResponse.json({
       month,
       payDate: existingRun.payDate.toISOString().slice(0, 10),
@@ -35,25 +55,7 @@ export async function GET(req: NextRequest) {
       payrollRunId: existingRun.id,
       closedAt: existingRun.closedAt,
       closedByName: existingRun.closedByUser.name,
-      rows: existingRun.officeLines.map((l) => ({
-        id: l.employeeId,
-        name: l.employeeName,
-        position: null,
-        salary: Number(l.salary),
-        paidCalendarDays: Number(l.paidCalendarDays),
-        leaveDays: l.leaveCount,
-        basePay: Number(l.basePay),
-        otPay: Number(l.otPay),
-        holidayPay: Number(l.holidayPay),
-        transportPay: Number(l.transportPay),
-        otherIncomeAmount: Number(l.otherIncomeAmount),
-        adjustmentDeduction: Number(l.adjustmentDeduction),
-        advanceAmount: Number(l.advanceAmount),
-        tiktokCommission: Number(l.tiktokCommission),
-        socialSecurityDeduction: Number(l.socialSecurityDeduction),
-        withholdingTax: Number(l.withholdingTax),
-        totalPay: Number(l.totalPay),
-      })),
+      rows: hideResignedZeroPay(closedRows, resignDateById),
     });
   }
 
@@ -110,5 +112,7 @@ export async function GET(req: NextRequest) {
     tiktokCommissionByEmployee,
   });
 
-  return NextResponse.json({ month, payDate, closed: false, rows });
+  const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));
+
+  return NextResponse.json({ month, payDate, closed: false, rows: hideResignedZeroPay(rows, resignDateById) });
 }

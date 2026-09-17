@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, buildUtilityShares, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
+import {
+  buildAdjustmentMap,
+  selectAdjustmentRowsForPeriod,
+  computeFactoryPayrollRows,
+  buildUtilityShares,
+  fieldValueAsOfRangeEnd,
+  hideResignedZeroPay,
+  type FactoryAttendanceRecord,
+} from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 
 function parseDate(s: string) {
@@ -64,11 +72,38 @@ export async function GET(req: NextRequest) {
       include: {
         // paymentChannel isn't frozen on the line — read the employee's
         // CURRENT choice even for a closed run, same reasoning as branch.
-        factoryLines: { include: { employee: { select: { paymentChannel: true } } } },
+        factoryLines: { include: { employee: { select: { paymentChannel: true, resignDate: true } } } },
         closedByUser: { select: { name: true } },
       },
     });
     if (existingRun) {
+      const closedRows = existingRun.factoryLines.map((l) => ({
+        id: l.employeeId,
+        name: l.employeeName,
+        position: null,
+        salary: Number(l.salary),
+        monthlyWorkDays: 0,
+        rangeWorkDays: l.rangeWorkDays,
+        rangeOffDays: 0,
+        paidCalendarDays: Number(l.paidCalendarDays),
+        leaveDays: 0,
+        otHours: Number(l.otHours),
+        otDays: 0,
+        holidayDays: 0,
+        basePay: Number(l.basePay),
+        otPay: Number(l.otPay),
+        holidayPay: Number(l.holidayPay),
+        transportPay: 0,
+        otherIncomeAmount: 0,
+        adjustmentDeduction: Number(l.adjustmentDeduction),
+        utilityDeduction: Number(l.utilityDeduction),
+        utilityBillEntered: true,
+        socialSecurityDeduction: Number(l.socialSecurityDeduction),
+        withholdingTax: Number(l.withholdingTax),
+        totalPay: Number(l.totalPay),
+        paymentChannel: l.employee.paymentChannel,
+      }));
+      const resignDateById = new Map(existingRun.factoryLines.map((l) => [l.employeeId, l.employee.resignDate]));
       return NextResponse.json({
         start: startStr,
         end: endStr,
@@ -77,32 +112,7 @@ export async function GET(req: NextRequest) {
         payrollRunId: existingRun.id,
         closedAt: existingRun.closedAt,
         closedByName: existingRun.closedByUser.name,
-        rows: existingRun.factoryLines.map((l) => ({
-          id: l.employeeId,
-          name: l.employeeName,
-          position: null,
-          salary: Number(l.salary),
-          monthlyWorkDays: 0,
-          rangeWorkDays: l.rangeWorkDays,
-          rangeOffDays: 0,
-          paidCalendarDays: Number(l.paidCalendarDays),
-          leaveDays: 0,
-          otHours: Number(l.otHours),
-          otDays: 0,
-          holidayDays: 0,
-          basePay: Number(l.basePay),
-          otPay: Number(l.otPay),
-          holidayPay: Number(l.holidayPay),
-          transportPay: 0,
-          otherIncomeAmount: 0,
-          adjustmentDeduction: Number(l.adjustmentDeduction),
-          utilityDeduction: Number(l.utilityDeduction),
-          utilityBillEntered: true,
-          socialSecurityDeduction: Number(l.socialSecurityDeduction),
-          withholdingTax: Number(l.withholdingTax),
-          totalPay: Number(l.totalPay),
-          paymentChannel: l.employee.paymentChannel,
-        })),
+        rows: hideResignedZeroPay(closedRows, resignDateById),
       });
     }
   }
@@ -207,5 +217,14 @@ export async function GET(req: NextRequest) {
     isSecondHalf,
   });
 
-  return NextResponse.json({ start: startStr, end: endStr, periodType, closed: false, unapprovedAdjustmentCount, rows });
+  const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));
+
+  return NextResponse.json({
+    start: startStr,
+    end: endStr,
+    periodType,
+    closed: false,
+    unapprovedAdjustmentCount,
+    rows: hideResignedZeroPay(rows, resignDateById),
+  });
 }

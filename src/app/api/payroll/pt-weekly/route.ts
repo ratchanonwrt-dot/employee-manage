@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfWeek, getWeekday, dateKey } from "@/lib/shiftCoverage";
-import { computePtWeeklyPayrollRows, fieldValueAsOfRangeEnd, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
+import { computePtWeeklyPayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
@@ -21,12 +21,24 @@ export async function GET(req: NextRequest) {
 
   const existingRun = await prisma.payrollRun.findUnique({
     where: { periodType_periodStart: { periodType, periodStart: weekStart } },
-    include: { lines: true, closedByUser: { select: { name: true } } },
+    include: { lines: { include: { employee: { select: { resignDate: true } } } }, closedByUser: { select: { name: true } } },
   });
   const weekDates = datesOfWeek(weekStartStr);
   const weekEndStr = dateKey(weekDates[6]);
 
   if (existingRun) {
+    const closedRows = existingRun.lines.map((l) => ({
+      id: l.employeeId,
+      name: l.employeeName,
+      salary: Number(l.salary),
+      rangeWorkDays: l.rangeWorkDays,
+      halfDays: l.halfDays,
+      basePay: Number(l.basePay),
+      socialSecurityDeduction: Number(l.socialSecurityDeduction),
+      withholdingTax: Number(l.withholdingTax),
+      totalPay: Number(l.totalPay),
+    }));
+    const resignDateById = new Map(existingRun.lines.map((l) => [l.employeeId, l.employee.resignDate]));
     return NextResponse.json({
       weekStart: weekStartStr,
       weekEnd: weekEndStr,
@@ -34,17 +46,7 @@ export async function GET(req: NextRequest) {
       payrollRunId: existingRun.id,
       closedAt: existingRun.closedAt,
       closedByName: existingRun.closedByUser.name,
-      rows: existingRun.lines.map((l) => ({
-        id: l.employeeId,
-        name: l.employeeName,
-        salary: Number(l.salary),
-        rangeWorkDays: l.rangeWorkDays,
-        halfDays: l.halfDays,
-        basePay: Number(l.basePay),
-        socialSecurityDeduction: Number(l.socialSecurityDeduction),
-        withholdingTax: Number(l.withholdingTax),
-        totalPay: Number(l.totalPay),
-      })),
+      rows: hideResignedZeroPay(closedRows, resignDateById),
     });
   }
 
@@ -100,6 +102,7 @@ export async function GET(req: NextRequest) {
   }));
 
   const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
+  const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 
-  return NextResponse.json({ weekStart: weekStartStr, weekEnd: weekEndStr, closed: false, rows });
+  return NextResponse.json({ weekStart: weekStartStr, weekEnd: weekEndStr, closed: false, rows: hideResignedZeroPay(rows, resignDateById) });
 }

@@ -16,6 +16,19 @@ export const STANDARD_MONTH_DAYS = 30;
 // Every payroll amount is displayed/stored as whole baht — over .5 rounds up,
 // under .5 rounds down (JS Math.round's default behavior for non-negative
 // numbers), no decimal places anywhere in payroll output.
+/** A resigned employee whose employment ended before this period even began
+ * nets exactly ฿0 (see withinEmployment) but would otherwise still show up
+ * as an all-zero row on every payroll report — pure noise once they're fully
+ * gone. Only ever hides a resigned employee (resignDate set) whose total for
+ * THIS period is genuinely zero; a resigned employee still owed money for
+ * partial-period work (resigned mid-period) stays visible as normal. */
+export function hideResignedZeroPay<T extends { id: string; totalPay: number }>(
+  rows: T[],
+  resignDateById: Map<string, Date | null | undefined>
+): T[] {
+  return rows.filter((r) => !(resignDateById.get(r.id) != null && r.totalPay === 0));
+}
+
 export function roundMoney(amount: number): number {
   return Math.round(amount);
 }
