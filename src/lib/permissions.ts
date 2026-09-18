@@ -2,6 +2,16 @@
 // both the seed script (default values) and the enforcement helpers, so they
 // can never drift out of sync. Rank-based meta-capabilities (managing
 // UserAccounts, editing this matrix) are NOT here — see rolePermissions.ts.
+//
+// This module must stay free of server-only imports (prisma, next-auth): it is
+// imported by client components. Anything that needs the DB or the session
+// belongs in rolePermissions.ts instead.
+
+/** Pure check against an already-loaded permission map — safe to call from
+ * client components (which receive the map as a prop from a server layout). */
+export function hasPermission(map: Record<string, boolean>, key: string): boolean {
+  return map[key] === true; // fail-closed: a missing/unseeded key is never allowed
+}
 
 export interface PermissionDef {
   key: string;

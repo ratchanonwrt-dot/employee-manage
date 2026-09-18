@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { hasPermission } from "@/lib/rolePermissions";
+import { hasPermission } from "@/lib/permissions";
 import EffectiveFromSelect from "@/components/EffectiveFromSelect";
 import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 import { PAYMENT_CHANNEL_OPTIONS, PAYMENT_CHANNEL_LABEL } from "@/lib/paymentChannel";

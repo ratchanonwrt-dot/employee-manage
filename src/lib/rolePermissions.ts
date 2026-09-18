@@ -2,7 +2,13 @@ import { cache } from "react";
 import type { StaffRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
-import { PERMISSION_KEYS } from "@/lib/permissions";
+import { PERMISSION_KEYS, hasPermission } from "@/lib/permissions";
+
+// Server-only module (imports prisma + the session). Client components must
+// import hasPermission from "@/lib/permissions" instead — importing this file
+// from a "use client" component silently drags the whole Prisma client and
+// next-auth into the browser bundle (that once cost ~900 KB per page).
+export { hasPermission };
 
 // Rank governs display/sort order only. Access decisions are: the Permission
 // Matrix (per role, per key) for regular actions, and role === "MASTER" for
@@ -29,10 +35,6 @@ export const getPermissionMap = cache(async (role: StaffRole): Promise<Record<st
   const rows = await prisma.rolePermission.findMany({ where: { role } });
   return Object.fromEntries(rows.map((r) => [r.key, r.allowed]));
 });
-
-export function hasPermission(map: Record<string, boolean>, key: string): boolean {
-  return map[key] === true; // fail-closed: a missing/unseeded key is never allowed
-}
 
 /** Session guard + permission check in one call, for API routes. */
 export async function requirePermission(key: string) {

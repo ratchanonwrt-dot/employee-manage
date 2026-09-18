@@ -122,22 +122,29 @@ export default function BranchAdjustmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ employeeId, date, type, amount: amountNum, note: note || undefined }),
     });
+    const data = await res.json().catch(() => null);
     setSaving(false);
     if (!res.ok) {
-      const data = await res.json();
-      setError(data.error ?? "บันทึกไม่สำเร็จ");
+      setError(data?.error ?? "บันทึกไม่สำเร็จ");
       return;
     }
     setAmount("");
     setNote("");
     setNoDeduct(false);
-    load();
+    // The API returns the new row in the same shape as the list, so it can go
+    // straight into the table — no second round trip, no table flashing to
+    // "loading" after every entry. Only shown if it falls inside the date
+    // filter, exactly as a re-fetch would have decided.
+    const created: Entry | undefined = data?.entry;
+    if (created && created.date >= start && created.date <= end) {
+      setEntries((prev) => [created, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+    }
   }
 
   async function remove(id: string) {
     if (!confirm("ลบรายการนี้?")) return;
     const res = await fetch(`/api/adjustments/branch/${id}`, { method: "DELETE" });
-    if (res.ok) load();
+    if (res.ok) setEntries((prev) => prev.filter((e) => e.id !== id));
   }
 
   return (

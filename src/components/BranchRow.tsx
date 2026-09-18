@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ToggleActiveButton from "@/components/ToggleActiveButton";
-import { hasPermission } from "@/lib/rolePermissions";
+import { hasPermission } from "@/lib/permissions";
 
 interface Branch {
   id: string;

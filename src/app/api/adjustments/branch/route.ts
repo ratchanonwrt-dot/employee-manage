@@ -31,20 +31,33 @@ export async function GET(req: NextRequest) {
     prisma.employee.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
 
-  return NextResponse.json({
-    employees,
-    entries: entries.map((e) => ({
-      id: e.id,
-      employeeId: e.employeeId,
-      employeeName: e.employee.name,
-      date: e.date.toISOString().slice(0, 10),
-      type: e.type,
-      amount: Number(e.amount),
-      note: e.note,
-      recordedByName: e.recordedByUser.name,
-      createdAt: e.createdAt,
-    })),
-  });
+  return NextResponse.json({ employees, entries: entries.map(toEntryDto) });
+}
+
+// One shape for both the list and a freshly created entry, so the page can
+// drop the new row straight into its table instead of re-downloading the list.
+function toEntryDto(e: {
+  id: string;
+  employeeId: string;
+  employee: { name: string };
+  date: Date;
+  type: string;
+  amount: unknown;
+  note: string | null;
+  recordedByUser: { name: string };
+  createdAt: Date;
+}) {
+  return {
+    id: e.id,
+    employeeId: e.employeeId,
+    employeeName: e.employee.name,
+    date: e.date.toISOString().slice(0, 10),
+    type: e.type,
+    amount: Number(e.amount),
+    note: e.note,
+    recordedByName: e.recordedByUser.name,
+    createdAt: e.createdAt,
+  };
 }
 
 const postSchema = z
@@ -88,7 +101,8 @@ export async function POST(req: NextRequest) {
       note: parsed.data.note,
       recordedByUserId: staff.accountId,
     },
+    include: { employee: { select: { name: true } }, recordedByUser: { select: { name: true } } },
   });
 
-  return NextResponse.json({ ok: true, entry });
+  return NextResponse.json({ ok: true, entry: toEntryDto(entry) });
 }

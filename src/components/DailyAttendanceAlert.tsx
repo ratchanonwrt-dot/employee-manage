@@ -21,6 +21,25 @@ export default function DailyAttendanceAlert({ canReview }: { canReview: boolean
 
   useEffect(() => {
     if (!canReview) return;
+    // This runs on every page in the app, so keep it off the network as much
+    // as possible: already dismissed today → nothing to fetch at all; counted
+    // within the last 10 minutes → reuse that number. The review query behind
+    // it scans every employee's schedule and check-ins, so firing it on each
+    // navigation was a real tax on every page load.
+    let dismissedDate: string | null = null;
+    let cached: { count: number; at: number } | null = null;
+    try {
+      dismissedDate = localStorage.getItem("dailyAttendanceAlertDismissed");
+      cached = JSON.parse(sessionStorage.getItem(`dailyAttendanceAlertCount:${date}`) ?? "null");
+    } catch {
+      // storage unavailable — fall through and fetch, harmless.
+    }
+    if (dismissedDate === date) return;
+    setDismissed(false);
+    if (cached && Date.now() - cached.at < 10 * 60 * 1000) {
+      setCount(cached.count);
+      return;
+    }
     let cancelled = false;
     (async () => {
       const res = await fetch(`/api/attendance/review?start=${date}&end=${date}`, { cache: "no-store" });
@@ -29,13 +48,11 @@ export default function DailyAttendanceAlert({ canReview }: { canReview: boolean
       const pending = (data.findings ?? []).filter((f: { alreadyAdjusted: boolean }) => !f.alreadyAdjusted);
       if (cancelled) return;
       setCount(pending.length);
-      let dismissedDate: string | null = null;
       try {
-        dismissedDate = localStorage.getItem("dailyAttendanceAlertDismissed");
+        sessionStorage.setItem(`dailyAttendanceAlertCount:${date}`, JSON.stringify({ count: pending.length, at: Date.now() }));
       } catch {
-        // localStorage unavailable — just show it every load, harmless.
+        // ignore
       }
-      setDismissed(dismissedDate === date);
     })();
     return () => {
       cancelled = true;

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { hasPermission } from "@/lib/rolePermissions";
+import { hasPermission } from "@/lib/permissions";
 import EffectiveFromSelect from "@/components/EffectiveFromSelect";
 import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 import { teamBadgeClass } from "@/lib/teamColors";
