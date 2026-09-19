@@ -6,11 +6,16 @@ import BranchRow from "@/components/BranchRow";
 import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { compareValues, type SortDir } from "@/lib/sort";
+import { syncBranchesFromPosThrottled } from "@/lib/posBranchSync";
+import SyncPosBranchesButton from "@/components/SyncPosBranchesButton";
 
 export default async function BranchesPage({ searchParams }: { searchParams: { sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
+  // Pull in anything new from the POS before listing, so the list is never
+  // behind the shops that actually exist (throttled — see posBranchSync.ts).
+  const sync = await syncBranchesFromPosThrottled();
   const branches = await prisma.branch.findMany({ orderBy: { code: "asc" } });
 
   const sort = searchParams.sort;
@@ -45,6 +50,18 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
         รหัส OTP จะส่งไปที่เบอร์ที่พนักงานกรอกเอง แล้ว HR ต้องกดอนุมัติเครื่องอีกครั้ง ส่วนเวลาเปิดร้านคือเกณฑ์ตัดสินว่ามาสาย
       </p>
 
+      {hasPermission(permissions, "branch.create") && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+          <div className="text-sm text-gray-600">
+            สาขาใหม่ใน POS/IMS จะถูกเพิ่มที่นี่ให้อัตโนมัติ (เช็คทุกครั้งที่เปิดหน้านี้ และทุกคืน)
+            {sync && !sync.ok && <span className="ml-2 font-bold text-red-600">— ซิงก์ล่าสุดล้มเหลว: {sync.error}</span>}
+            {sync?.ok && sync.posInactive.length > 0 && (
+              <span className="ml-2 font-bold text-amber-700">— POS ปิดสาขาเหล่านี้แล้วแต่ที่นี่ยังเปิดอยู่: {sync.posInactive.join(", ")}</span>
+            )}
+          </div>
+          <SyncPosBranchesButton />
+        </div>
+      )}
       {hasPermission(permissions, "branch.create") && <AddBranchForm />}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">

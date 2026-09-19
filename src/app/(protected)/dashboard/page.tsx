@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { syncBranchesFromPosThrottled } from "@/lib/posBranchSync";
 
 export default async function DashboardPage() {
+  // First page most people open each day — the cheapest place to pick up a
+  // shop the POS added overnight (throttled, and never blocks the page).
+  await syncBranchesFromPosThrottled();
   const [totalStaff, rotatingStaff, partTimeStaff, totalBranches, byBranch] = await Promise.all([
     prisma.employee.count({ where: { isActive: true } }),
     prisma.employee.count({ where: { isActive: true, employeeType: "ROTATING" } }),

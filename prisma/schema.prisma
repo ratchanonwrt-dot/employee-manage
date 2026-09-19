@@ -163,6 +163,14 @@ model Branch {
   // rather than read live: this is a separate database, and the accounts change
   // about never. Null = not filled in yet; the branch's `code` still works.
   checkInLoginId   String? @unique
+  // This branch's code in the POS/IMS (public.branches.code over there). The
+  // POS is the source of truth for which shops exist: see posBranchSync.ts,
+  // which creates a branch here the moment one appears there. Usually equal to
+  // `code`; differs only for branches typed in by hand before this existed
+  // (e.g. SILOM ↔ "PARK SILOM 2"). Null = not on the POS (yet).
+  posCode          String?   @unique
+  // Last time the POS sync touched this row (created or linked it).
+  posSyncedAt      DateTime?
 
   employees           Employee[]
   transfersFrom       StaffTransferLog[]      @relation("TransferFromBranch")
