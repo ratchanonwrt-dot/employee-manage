@@ -4,6 +4,7 @@ import { findBranchByTypedCode } from "@/lib/branchCode";
 import { requestBranchOtp } from "@/lib/branchOtp";
 import { otpEnabled, verifySharedPassword } from "@/lib/checkInAuth";
 import { createPairedDevice } from "@/lib/checkInDevice";
+import { verifyWithIms } from "@/lib/imsAuth";
 
 /** Step 1 of pairing a check-in device: the branch login and the shared
  * password.
@@ -48,7 +49,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "สาขานี้ยังไม่เปิดใช้งานระบบเช็คอิน กรุณาแจ้ง HR" }, { status: 403 });
   }
 
-  if (!verifySharedPassword(parsed.data.password)) {
+  // The branch's own IMS password (same login as IMS/CRM) is what staff know;
+  // the company-wide shared password stays as the fallback for branches whose
+  // login id isn't recorded yet or while the IMS is unreachable.
+  const password = parsed.data.password.trim();
+  const imsOk = branch.checkInLoginId ? await verifyWithIms(branch.checkInLoginId, password) : false;
+  if (!imsOk && !verifySharedPassword(password)) {
     return NextResponse.json({ error: "รหัสผ่านไม่ถูกต้อง" }, { status: 401 });
   }
 
