@@ -14,6 +14,7 @@ import {
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -203,6 +204,7 @@ export async function GET(req: NextRequest) {
     paymentChannel: s.paymentChannel,
   }));
 
+  const applyUtilityDeduction = periodType === "BRANCH_PERIOD_2" || periodType === null;
   const rows = computeBranchPayrollRows({
     monthDates,
     rangeStart,
@@ -212,7 +214,8 @@ export async function GET(req: NextRequest) {
     overrideByKey,
     adjustments,
     utilityShares,
-    applyUtilityDeduction: periodType === "BRANCH_PERIOD_2" || periodType === null,
+    applyUtilityDeduction,
+    socialSecurityPeriod1ById: applyUtilityDeduction ? await loadPeriod1SocialSecurity("branch", month) : undefined,
   });
   const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 

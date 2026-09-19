@@ -13,6 +13,13 @@ export const COMPANY_UTILITY_ALLOWANCE = 500;
 // only an explicit ABSENCE/LEAVE/LATE ledger entry docks pay.
 export const STANDARD_MONTH_DAYS = 30;
 
+// Legal ceiling on an employee's own social security contribution: 5% of the
+// ฿17,500 wage cap = ฿875 per calendar MONTH. Branch/factory split the monthly
+// amount across two pay periods as two hand-typed figures, so the cap has to
+// be enforced on the two combined — Period 2 only gets whatever room Period 1
+// left. PT (one deduction a month) and Office (monthly) are capped directly.
+export const SOCIAL_SECURITY_MONTHLY_CAP = 875;
+
 // Every payroll amount is displayed/stored as whole baht — over .5 rounds up,
 // under .5 rounds down (JS Math.round's default behavior for non-negative
 // numbers), no decimal places anywhere in payroll output.
@@ -276,11 +283,14 @@ export interface PayrollStaffInput {
 export function computeStatutoryDeductions(
   netBeforeWithholding: number,
   staff: { socialSecurityEnabled?: boolean; socialSecurityAmountPeriod1?: number | null; socialSecurityAmountPeriod2?: number | null; withholdingTaxEnabled?: boolean },
-  isSecondHalf: boolean
+  isSecondHalf: boolean,
+  // What this month's earlier period already took, so Period 1 + Period 2
+  // never exceed SOCIAL_SECURITY_MONTHLY_CAP together. 0 for Period 1.
+  socialSecurityAlreadyThisMonth = 0
 ): { socialSecurityDeduction: number; withholdingTax: number } {
-  const socialSecurityDeduction = staff.socialSecurityEnabled
-    ? roundMoney((isSecondHalf ? staff.socialSecurityAmountPeriod2 : staff.socialSecurityAmountPeriod1) ?? 0)
-    : 0;
+  const configured = staff.socialSecurityEnabled ? ((isSecondHalf ? staff.socialSecurityAmountPeriod2 : staff.socialSecurityAmountPeriod1) ?? 0) : 0;
+  const room = Math.max(0, SOCIAL_SECURITY_MONTHLY_CAP - socialSecurityAlreadyThisMonth);
+  const socialSecurityDeduction = roundMoney(Math.min(configured, room));
   const withholdingTax = staff.withholdingTaxEnabled ? roundMoney(Math.max(0, netBeforeWithholding) * 0.03) : 0;
   return { socialSecurityDeduction, withholdingTax };
 }
@@ -409,10 +419,28 @@ export interface ComputeBranchPayrollParams {
   adjustments: AdjustmentMap; // employeeId -> totals already scoped to [rangeStart, rangeEnd]
   utilityShares: Map<string, UtilityShare>; // employeeId -> frozen split, from buildUtilityShares
   applyUtilityDeduction: boolean;
+  // Period 2 only: what Period 1 of the same month actually deducted per
+  // employee (frozen line when Period 1 is closed — see loadPeriod1SocialSecurity).
+  // Missing entries fall back to the employee's configured Period 1 amount.
+  socialSecurityPeriod1ById?: Map<string, number>;
+}
+
+/** Social security already taken this month before the period being priced:
+ * nothing for Period 1; for Period 2 the frozen Period 1 figure when available,
+ * else what Period 1 would have deducted under the same cap. */
+export function socialSecurityAlreadyThisMonth(
+  isSecondHalf: boolean,
+  staff: { id: string; socialSecurityEnabled?: boolean; socialSecurityAmountPeriod1?: number | null },
+  period1ById?: Map<string, number>
+): number {
+  if (!isSecondHalf) return 0;
+  const frozen = period1ById?.get(staff.id);
+  if (frozen != null) return frozen;
+  return staff.socialSecurityEnabled ? Math.min(staff.socialSecurityAmountPeriod1 ?? 0, SOCIAL_SECURITY_MONTHLY_CAP) : 0;
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, utilityShares, applyUtilityDeduction } = params;
+  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, utilityShares, applyUtilityDeduction, socialSecurityPeriod1ById } = params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -506,7 +534,12 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
 
     // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
-    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(netBeforeWithholding, s, applyUtilityDeduction);
+    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
+      netBeforeWithholding,
+      s,
+      applyUtilityDeduction,
+      socialSecurityAlreadyThisMonth(applyUtilityDeduction, s, socialSecurityPeriod1ById)
+    );
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
 
@@ -604,7 +637,9 @@ export function computePtWeeklyPayrollRows(params: ComputePtWeeklyParams): PtPay
     const containsMonthEnd = weekDates.some(isLastDayOfMonth);
     const { withholdingTax } = computeStatutoryDeductions(basePay, s, false);
     const socialSecurityDeduction = roundMoney(
-      s.socialSecurityEnabled && containsMonthEnd ? (s.socialSecurityAmountPeriod1 ?? 0) + (s.socialSecurityAmountPeriod2 ?? 0) : 0
+      s.socialSecurityEnabled && containsMonthEnd
+        ? Math.min((s.socialSecurityAmountPeriod1 ?? 0) + (s.socialSecurityAmountPeriod2 ?? 0), SOCIAL_SECURITY_MONTHLY_CAP)
+        : 0
     );
     const totalPay = basePay - socialSecurityDeduction - withholdingTax;
     return {
@@ -687,6 +722,8 @@ export interface ComputeFactoryPayrollParams {
   utilityShares: Map<string, UtilityShare>; // employeeId -> frozen split, from buildUtilityShares
   applyUtilityDeduction: boolean;
   isSecondHalf: boolean;
+  // Second half only: Period 1's actual social security per employee (see ComputeBranchPayrollParams).
+  socialSecurityPeriod1ById?: Map<string, number>;
 }
 
 /** Factory's equivalent of computeBranchPayrollRows — same statutory-deduction
@@ -769,7 +806,8 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
         socialSecurityAmountPeriod2: e.socialSecurityAmountPeriod2,
         withholdingTaxEnabled: e.withholdingTaxEnabled,
       },
-      isSecondHalf
+      isSecondHalf,
+      socialSecurityAlreadyThisMonth(isSecondHalf, e, params.socialSecurityPeriod1ById)
     );
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
@@ -882,7 +920,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     // new ledger types would change real freelance withholding amounts, which
     // nobody asked for here.
     const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
-    const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(e.socialSecurityAmount ?? 0) : 0;
+    const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(Math.min(e.socialSecurityAmount ?? 0, SOCIAL_SECURITY_MONTHLY_CAP)) : 0;
     const otherIncomeAmount = roundMoney((e.otherIncomeAmount ?? 0) + (adj?.otherIncomeAmount ?? 0));
     const tiktokCommission = roundMoney(tiktokCommissionByEmployee.get(e.id) ?? 0);
     const totalPay =

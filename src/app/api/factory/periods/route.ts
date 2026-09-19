@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
 import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, buildUtilityShares, derivePeriodDates, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
 import type { PayrollPeriodType } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -141,6 +142,7 @@ export async function POST(req: NextRequest) {
     utilityShares,
     applyUtilityDeduction: isSecondHalf,
     isSecondHalf,
+    socialSecurityPeriod1ById: isSecondHalf ? await loadPeriod1SocialSecurity("factory", month!) : undefined,
   });
 
   try {

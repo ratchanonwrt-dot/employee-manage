@@ -229,6 +229,15 @@ export default function PayrollClient({
               📄 ดาวน์โหลดสลิปเงินเดือน (PDF)
             </a>
           )}
+          {closed && payrollRunId && (
+            <a
+              href={`/api/payroll/periods/${payrollRunId}/payslips-export`}
+              className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700"
+              title="Excel แจกแจงเงินเดือน รายได้ และรายหักทุกรายการ แยกรายคน"
+            >
+              📊 Excel แจกแจงรายได้-รายหัก
+            </a>
+          )}
           {closed && payrollRunId && <ClosedPeriodBankPanel payrollRunId={payrollRunId} />}
         </div>
       )}

@@ -1,0 +1,27 @@
+import { prisma } from "@/lib/prisma";
+
+/** Per-employee social security actually deducted in a month's Period 1, read
+ * off the frozen closed run so Period 2 is capped against what was really
+ * taken (not against a figure someone may have edited since). Empty map when
+ * Period 1 isn't closed yet — callers then fall back to the configured amount
+ * via socialSecurityAlreadyThisMonth(). */
+export async function loadPeriod1SocialSecurity(kind: "branch" | "factory", month: string): Promise<Map<string, number>> {
+  const [y, m] = month.split("-").map(Number);
+  const periodStart = new Date(Date.UTC(y, m - 1, 1));
+  const map = new Map<string, number>();
+
+  if (kind === "branch") {
+    const run = await prisma.payrollRun.findUnique({
+      where: { periodType_periodStart: { periodType: "BRANCH_PERIOD_1", periodStart } },
+      select: { lines: { select: { employeeId: true, socialSecurityDeduction: true } } },
+    });
+    for (const l of run?.lines ?? []) map.set(l.employeeId, Number(l.socialSecurityDeduction));
+  } else {
+    const run = await prisma.payrollRun.findUnique({
+      where: { periodType_periodStart: { periodType: "FACTORY_PERIOD_1", periodStart } },
+      select: { factoryLines: { select: { employeeId: true, socialSecurityDeduction: true } } },
+    });
+    for (const l of run?.factoryLines ?? []) map.set(l.employeeId, Number(l.socialSecurityDeduction));
+  }
+  return map;
+}

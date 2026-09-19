@@ -16,6 +16,7 @@ import {
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -307,6 +308,7 @@ export async function POST(req: NextRequest) {
       adjustments,
       utilityShares,
       applyUtilityDeduction: periodType === "BRANCH_PERIOD_2",
+      socialSecurityPeriod1ById: periodType === "BRANCH_PERIOD_2" ? await loadPeriod1SocialSecurity("branch", month!) : undefined,
     });
     lines = rows.map((r) => ({
       employeeId: r.id,

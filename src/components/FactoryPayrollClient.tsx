@@ -252,6 +252,15 @@ export default function FactoryPayrollClient({
             📄 ดาวน์โหลดสลิปเงินเดือน (PDF)
           </a>
         )}
+        {closed && payrollRunId && (
+          <a
+            href={`/api/payroll/periods/${payrollRunId}/payslips-export`}
+            className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700"
+            title="Excel แจกแจงเงินเดือน รายได้ และรายหักทุกรายการ แยกรายคน"
+          >
+            📊 Excel แจกแจงรายได้-รายหัก
+          </a>
+        )}
       </div>
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}

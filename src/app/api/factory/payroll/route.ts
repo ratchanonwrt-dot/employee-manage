@@ -12,6 +12,7 @@ import {
   type FactoryAttendanceRecord,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -215,6 +216,7 @@ export async function GET(req: NextRequest) {
     utilityShares,
     applyUtilityDeduction,
     isSecondHalf,
+    socialSecurityPeriod1ById: isSecondHalf ? await loadPeriod1SocialSecurity("factory", month) : undefined,
   });
 
   const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));
