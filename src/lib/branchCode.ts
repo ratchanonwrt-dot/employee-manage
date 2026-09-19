@@ -27,6 +27,8 @@ export interface BranchForCheckIn {
   phone: string | null;
   isActive: boolean;
   checkInEnabled: boolean;
+  /** The branch's IMS/CRM login email — the password typed at pairing is checked against the IMS with it. */
+  checkInLoginId: string | null;
 }
 
 export async function findBranchByTypedCode(typed: string): Promise<BranchForCheckIn | null> {
