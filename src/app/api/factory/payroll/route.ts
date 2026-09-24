@@ -13,6 +13,7 @@ import {
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
+import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -217,6 +218,8 @@ export async function GET(req: NextRequest) {
     applyUtilityDeduction,
     isSecondHalf,
     socialSecurityPeriod1ById: isSecondHalf ? await loadPeriod1SocialSecurity("factory", month) : undefined,
+    taxOverrideById: await loadTaxOverrides("factory", month),
+    withholdingPeriod1ById: isSecondHalf ? await loadPeriod1Withholding("factory", month) : undefined,
   });
 
   const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));

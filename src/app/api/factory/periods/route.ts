@@ -6,6 +6,7 @@ import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
 import { buildAdjustmentMap, selectAdjustmentRowsForPeriod, computeFactoryPayrollRows, buildUtilityShares, derivePeriodDates, fieldValueAsOfRangeEnd, type FactoryAttendanceRecord } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
+import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 import type { PayrollPeriodType } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -143,6 +144,8 @@ export async function POST(req: NextRequest) {
     applyUtilityDeduction: isSecondHalf,
     isSecondHalf,
     socialSecurityPeriod1ById: isSecondHalf ? await loadPeriod1SocialSecurity("factory", month!) : undefined,
+    taxOverrideById: await loadTaxOverrides("factory", month!),
+    withholdingPeriod1ById: isSecondHalf ? await loadPeriod1Withholding("factory", month!) : undefined,
   });
 
   try {

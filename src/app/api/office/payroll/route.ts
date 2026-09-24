@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
 import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadTaxOverrides } from "@/lib/monthlyTaxOverride";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -110,6 +111,7 @@ export async function GET(req: NextRequest) {
     })),
     adjustments,
     tiktokCommissionByEmployee,
+    taxOverrideById: await loadTaxOverrides("office", month),
   });
 
   const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));

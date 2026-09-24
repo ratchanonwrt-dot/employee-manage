@@ -19,7 +19,8 @@ const ITEM_COLUMNS = [
   "หัก ลา/ขาด/เบิกล่วงหน้า/อื่นๆ",
   "ค่าน้ำค่าไฟ",
   "ประกันสังคม",
-  "หัก ณ ที่จ่าย 3%",
+  // ไม่ระบุ 3% เพราะยอดอาจมาจากภาษีที่ HR ตั้งเองในหน้าภงด.1 — ต้องตรงกับ label ใน payslipData.ts
+  "ภาษีหัก ณ ที่จ่าย",
 ] as const;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {

@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
 import { buildAdjustmentMap, computeOfficePayrollRows, derivePeriodDates, fieldValueAsOfRangeEnd } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadTaxOverrides } from "@/lib/monthlyTaxOverride";
 
 export async function GET() {
   const staff = await requirePermission("report.officePayroll.view");
@@ -108,6 +109,7 @@ export async function POST(req: NextRequest) {
     })),
     adjustments,
     tiktokCommissionByEmployee,
+    taxOverrideById: await loadTaxOverrides("office", month),
   });
 
   try {

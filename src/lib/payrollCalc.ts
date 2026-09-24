@@ -423,6 +423,25 @@ export interface ComputeBranchPayrollParams {
   // employee (frozen line when Period 1 is closed — see loadPeriod1SocialSecurity).
   // Missing entries fall back to the employee's configured Period 1 amount.
   socialSecurityPeriod1ById?: Map<string, number>;
+  // ภาษีที่ HR ตั้งเองทั้งเดือนจากหน้าภงด.1 (MonthlyTaxOverride) และภาษีที่งวด 1 หักไปจริง
+  // (บรรทัดที่ปิดรอบแล้ว) — ดู withholdingWithOverride.
+  taxOverrideById?: Map<string, number>;
+  withholdingPeriod1ById?: Map<string, number>;
+}
+
+/** ภาษีที่ HR ตั้งเองในรายงานภงด.1 แทนที่ภาษีที่ระบบคำนวณทั้งเดือน — ต้องหักจากเงินเดือนจริง
+ * ไม่ใช่แค่ตัวเลขในรายงาน ไม่งั้นยอดที่ยื่นสรรพากรกับยอดที่หักพนักงานจะไม่ตรงกัน. หักทั้งก้อนใน
+ * รอบสุดท้ายของเดือน (งวด 2 / รอบเดือนของออฟฟิส) งวด 1 ไม่หักเลย; ถ้างวด 1 ปิดไปแล้วก่อนตั้งค่า
+ * (หักตามสูตรเดิมไปแล้ว) งวด 2 หักเฉพาะส่วนที่เหลือเพื่อให้รวมทั้งเดือนเท่ายอดที่ตั้ง. */
+export function withholdingWithOverride(
+  computed: number,
+  override: number | undefined,
+  isFinalPeriodOfMonth: boolean,
+  alreadyWithheldThisMonth: number
+): number {
+  if (override == null) return computed;
+  if (!isFinalPeriodOfMonth) return 0;
+  return roundMoney(Math.max(0, override - alreadyWithheldThisMonth));
 }
 
 /** Social security already taken this month before the period being priced:
@@ -440,7 +459,20 @@ export function socialSecurityAlreadyThisMonth(
 }
 
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
-  const { monthDates, rangeStart, rangeEnd, staffList, weeklyByStaff, overrideByKey, adjustments, utilityShares, applyUtilityDeduction, socialSecurityPeriod1ById } = params;
+  const {
+    monthDates,
+    rangeStart,
+    rangeEnd,
+    staffList,
+    weeklyByStaff,
+    overrideByKey,
+    adjustments,
+    utilityShares,
+    applyUtilityDeduction,
+    socialSecurityPeriod1ById,
+    taxOverrideById,
+    withholdingPeriod1ById,
+  } = params;
 
   return staffList.map((s) => {
     const weekly = weeklyByStaff.get(s.id) ?? {};
@@ -534,11 +566,17 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
 
     // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
-    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
+    const { socialSecurityDeduction, withholdingTax: computedWithholding } = computeStatutoryDeductions(
       netBeforeWithholding,
       s,
       applyUtilityDeduction,
       socialSecurityAlreadyThisMonth(applyUtilityDeduction, s, socialSecurityPeriod1ById)
+    );
+    const withholdingTax = withholdingWithOverride(
+      computedWithholding,
+      taxOverrideById?.get(s.id),
+      applyUtilityDeduction,
+      withholdingPeriod1ById?.get(s.id) ?? 0
     );
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
@@ -724,6 +762,9 @@ export interface ComputeFactoryPayrollParams {
   isSecondHalf: boolean;
   // Second half only: Period 1's actual social security per employee (see ComputeBranchPayrollParams).
   socialSecurityPeriod1ById?: Map<string, number>;
+  // ภาษีที่ตั้งเองทั้งเดือน + ภาษีที่งวด 1 หักไปจริง — ดู withholdingWithOverride.
+  taxOverrideById?: Map<string, number>;
+  withholdingPeriod1ById?: Map<string, number>;
 }
 
 /** Factory's equivalent of computeBranchPayrollRows — same statutory-deduction
@@ -798,7 +839,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
 
     // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
-    const { socialSecurityDeduction, withholdingTax } = computeStatutoryDeductions(
+    const { socialSecurityDeduction, withholdingTax: computedWithholding } = computeStatutoryDeductions(
       netBeforeWithholding,
       {
         socialSecurityEnabled: e.socialSecurityEnabled,
@@ -808,6 +849,12 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       },
       isSecondHalf,
       socialSecurityAlreadyThisMonth(isSecondHalf, e, params.socialSecurityPeriod1ById)
+    );
+    const withholdingTax = withholdingWithOverride(
+      computedWithholding,
+      params.taxOverrideById?.get(e.id),
+      isSecondHalf,
+      params.withholdingPeriod1ById?.get(e.id) ?? 0
     );
 
     const totalPay = basePay + otPay + holidayPay + transportPay + otherIncomeAmount - utilityDeduction - adjustmentDeduction - socialSecurityDeduction - withholdingTax;
@@ -886,6 +933,8 @@ export interface ComputeOfficePayrollParams {
   adjustments: AdjustmentMap;
   // employeeId -> sum of APPROVED TiktokCommission rows dated within the month.
   tiktokCommissionByEmployee: Map<string, number>;
+  // ภาษีที่ตั้งเองทั้งเดือนจากหน้าภงด.1 — ออฟฟิสมีรอบเดียวต่อเดือน จึงหักทั้งก้อนในรอบนี้เลย.
+  taxOverrideById?: Map<string, number>;
 }
 
 /** OFFICE has no period split and no shift schedule — basePay is calendar-day
@@ -919,7 +968,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     // Kept exactly as before (basePay + otPay only) — broadening this to the
     // new ledger types would change real freelance withholding amounts, which
     // nobody asked for here.
-    const withholdingTax = e.isFreelance ? (basePay + otPay) * 0.03 : 0;
+    const withholdingTax = withholdingWithOverride(e.isFreelance ? (basePay + otPay) * 0.03 : 0, params.taxOverrideById?.get(e.id), true, 0);
     const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(Math.min(e.socialSecurityAmount ?? 0, SOCIAL_SECURITY_MONTHLY_CAP)) : 0;
     const otherIncomeAmount = roundMoney((e.otherIncomeAmount ?? 0) + (adj?.otherIncomeAmount ?? 0));
     const tiktokCommission = roundMoney(tiktokCommissionByEmployee.get(e.id) ?? 0);

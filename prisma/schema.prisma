@@ -219,6 +219,7 @@ model UserAccount {
   checkInDevicesApproved           BranchCheckInDevice[]     @relation("CheckInDeviceApprovedBy")
   factoryPunchesRecorded           FactoryPunch[]            @relation("FactoryPunchRecordedBy")
   accountingMonthlyEntriesRecorded AccountingMonthlyEntry[]  @relation("AccountingMonthlyEntryRecordedBy")
+  monthlyTaxOverridesRecorded      MonthlyTaxOverride[]      @relation("MonthlyTaxOverrideRecordedBy")
   tiktokCommissionsRecorded        TiktokCommission[]        @relation("TiktokCommissionRecordedBy")
   tiktokCommissionsApproved        TiktokCommission[]        @relation("TiktokCommissionApprovedBy")
 
@@ -1201,4 +1202,27 @@ model AccountingMonthlyEntry {
 
   @@unique([employeeCategory, employeeId, year, month])
   @@map("accounting_monthly_entries")
+}
+
+// ภาษีหัก ณ ที่จ่ายที่ HR กำหนดเองทั้งเดือน (ปรับจากหน้ารายงานภงด.1) — ไม่ใช่แค่ตัวเลขในรายงาน:
+// เงินเดือนหักตามนี้จริง ทำให้สลิป ยอดโอน และภงด.1 ตรงกันเสมอ. สาขา/โรงงานหักทั้งก้อนในงวด 2
+// (งวด 1 ไม่หัก; ถ้างวด 1 ปิดไปก่อนตั้งค่านี้ งวด 2 หักเฉพาะส่วนที่เหลือ) ออฟฟิสหักในรอบเดือนเดียว.
+// ตั้ง/ลบได้เฉพาะตอนรอบสุดท้ายของเดือนยังไม่ปิด — ปิดแล้วต้องยกเลิกการปิดรอบก่อน.
+model MonthlyTaxOverride {
+  id               String   @id @default(cuid())
+  employeeCategory String // "branch" (ไม่รวม Part-time) | "factory" | "office"
+  employeeId       String
+  employeeName     String
+  year             Int
+  month            Int // 1-12
+  withholdingTax   Decimal  @db.Decimal(10, 2) // ยอดรวมทั้งเดือน
+  note             String?
+
+  enteredByUserId String
+  enteredByUser   UserAccount @relation("MonthlyTaxOverrideRecordedBy", fields: [enteredByUserId], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([employeeCategory, employeeId, year, month])
+  @@map("monthly_tax_overrides")
 }

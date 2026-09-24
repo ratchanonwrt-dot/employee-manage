@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import type { PayrollPeriodType } from "@prisma/client";
+import { isFinalPeriodClosed } from "@/lib/monthlyTaxOverride";
 
 type Category = "branch" | "factory" | "office" | "other";
 
@@ -115,11 +116,16 @@ export async function GET(req: NextRequest) {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "year ไม่ถูกต้อง" }, { status: 400 });
   if (!Number.isInteger(month) || month < 1 || month > 12) return NextResponse.json({ error: "month ไม่ถูกต้อง" }, { status: 400 });
 
-  const [computed, manualEntries, allEmployees] = await Promise.all([
+  const [computed, manualEntries, allEmployees, overrides, branchClosed, factoryClosed, officeClosed] = await Promise.all([
     computeYear(year),
     prisma.accountingMonthlyEntry.findMany({ where: { year, month } }),
     loadAllEmployees(),
+    prisma.monthlyTaxOverride.findMany({ where: { year, month } }),
+    isFinalPeriodClosed("branch", year, month),
+    isFinalPeriodClosed("factory", year, month),
+    isFinalPeriodClosed("office", year, month),
   ]);
+  const overrideByKey = new Map(overrides.map((o) => [`${o.employeeCategory}:${o.employeeId}`, { amount: Number(o.withholdingTax), note: o.note }]));
 
   // Nothing auto-populates — a row only appears here once it actually has data
   // (computed from a real closed payroll run, or manually added), so a long list
@@ -133,7 +139,10 @@ export async function GET(req: NextRequest) {
     withholdingTaxAmount: number;
     socialSecurityBase: number;
     socialSecurityContribution: number;
-    source: "computed" | "manual";
+    // "override" = ยังไม่มีรอบที่ปิดในเดือนนี้ แต่ HR ตั้งภาษีไว้แล้ว (จะหักตอนปิดรอบ)
+    source: "computed" | "manual" | "override";
+    taxOverride: number | null;
+    taxOverrideNote: string | null;
   }[] = [];
   const seen = new Set<string>();
   for (const [key, v] of computed) {
@@ -145,9 +154,14 @@ export async function GET(req: NextRequest) {
       name: v.name,
       pndOneAmount: v.pndOneAmount,
       withholdingTaxAmount: v.withholdingTaxAmount,
-      socialSecurityBase: v.socialSecurityBase,
+      // ค่าจ้างที่จ่ายจริงของประกันสังคมมีความหมายเฉพาะคนที่เป็นผู้ประกันตน (มีเงินสมทบ) — คนที่ไม่ได้
+      // หักประกันสังคมเลยทั้งเดือนต้องไม่โผล่ในแบบ สปส. แม้จะมีเงินเดือน (ยังอยู่ในภงด.1 ตามปกติ).
+      // ใช้ยอดรวมทั้งเดือน ไม่ใช่รายงวด: งวด 2 อาจหัก 0 เพราะงวด 1 เต็มเพดาน 875 ไปแล้ว.
+      socialSecurityBase: v.socialSecurityContribution > 0 ? v.socialSecurityBase : 0,
       socialSecurityContribution: v.socialSecurityContribution,
       source: "computed",
+      taxOverride: overrideByKey.get(`${category}:${employeeId}`)?.amount ?? null,
+      taxOverrideNote: overrideByKey.get(`${category}:${employeeId}`)?.note ?? null,
     });
     seen.add(`${category}:${employeeId}`);
   }
@@ -163,6 +177,25 @@ export async function GET(req: NextRequest) {
       socialSecurityBase: Number(m.socialSecurityBase),
       socialSecurityContribution: Number(m.socialSecurityContribution),
       source: "manual",
+      taxOverride: null,
+      taxOverrideNote: null,
+    });
+    seen.add(key);
+  }
+  for (const o of overrides) {
+    const key = `${o.employeeCategory}:${o.employeeId}`;
+    if (seen.has(key)) continue;
+    rows.push({
+      category: o.employeeCategory as Category,
+      employeeId: o.employeeId,
+      name: o.employeeName,
+      pndOneAmount: 0,
+      withholdingTaxAmount: 0,
+      socialSecurityBase: 0,
+      socialSecurityContribution: 0,
+      source: "override",
+      taxOverride: Number(o.withholdingTax),
+      taxOverrideNote: o.note,
     });
     seen.add(key);
   }
@@ -171,7 +204,9 @@ export async function GET(req: NextRequest) {
   // Only offer people not already shown this month in the "add employee" picker.
   const pickerEmployees = allEmployees.filter((e) => !seen.has(`${e.category}:${e.employeeId}`));
 
-  return NextResponse.json({ year, month, rows, pickerEmployees });
+  // หมวดไหนปิดรอบสุดท้ายของเดือนแล้ว — หน้าจอใช้ล็อกปุ่มปรับภาษี (ต้องยกเลิกการปิดรอบก่อน)
+  const finalClosed = { branch: branchClosed, factory: factoryClosed, office: officeClosed };
+  return NextResponse.json({ year, month, rows, pickerEmployees, finalClosed });
 }
 
 const postSchema = z.object({

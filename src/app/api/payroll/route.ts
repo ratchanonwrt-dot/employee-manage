@@ -15,6 +15,7 @@ import {
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
+import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 function parseDate(s: string) {
@@ -216,6 +217,8 @@ export async function GET(req: NextRequest) {
     utilityShares,
     applyUtilityDeduction,
     socialSecurityPeriod1ById: applyUtilityDeduction ? await loadPeriod1SocialSecurity("branch", month) : undefined,
+    taxOverrideById: await loadTaxOverrides("branch", month),
+    withholdingPeriod1ById: applyUtilityDeduction ? await loadPeriod1Withholding("branch", month) : undefined,
   });
   const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 

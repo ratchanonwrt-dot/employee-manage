@@ -69,7 +69,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
-      if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
+      if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
       return {
         employeeId: l.employeeId,
         employeeName: l.employeeName,
@@ -99,7 +99,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
-      if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
+      if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
       return {
         employeeId: l.employeeId,
         employeeName: l.employeeName,
@@ -133,7 +133,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     if (tiktokCommission !== 0) items.push({ label: "ค่าคอม TikTok", amount: tiktokCommission, sign: "+" });
     if (adjustmentDeduction !== 0) items.push({ label: "หัก ลา/ขาด/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
     if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
-    if (wht !== 0) items.push({ label: "หัก ณ ที่จ่าย 3%", amount: wht, sign: "-" });
+    if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
     return {
       employeeId: l.employeeId,
       employeeName: l.employeeName,
