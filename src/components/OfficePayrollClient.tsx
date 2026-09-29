@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
+import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 import AdvanceCell from "@/components/AdvanceCell";
 
 interface PayrollRow {
@@ -50,7 +51,7 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
   }
 }
 
-export default function OfficePayrollClient({ canClose, canEditAdvance }: { canClose: boolean; canEditAdvance: boolean }) {
+export default function OfficePayrollClient({ canClose, canReopen, canEditAdvance }: { canClose: boolean; canReopen: boolean; canEditAdvance: boolean }) {
   const [month, setMonth] = useState(currentMonth());
   const [payDate, setPayDate] = useState<string | null>(null);
   const [rows, setRows] = useState<PayrollRow[]>([]);
@@ -144,9 +145,12 @@ export default function OfficePayrollClient({ canClose, canEditAdvance }: { canC
 
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
         {closed ? (
-          <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-            🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
-          </span>
+          <>
+            <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
+              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+            </span>
+            {canReopen && payrollRunId && <ReopenPeriodButton payrollRunId={payrollRunId} endpoint="/api/office/periods" onReopened={load} />}
+          </>
         ) : (
           canClose && (
             <ClosePeriodButton

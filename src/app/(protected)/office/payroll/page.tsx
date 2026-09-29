@@ -11,6 +11,7 @@ export default async function OfficePayrollPage() {
   return (
     <OfficePayrollClient
       canClose={hasPermission(permissions, "payroll.period.close")}
+      canReopen={hasPermission(permissions, "payroll.period.reopen")}
       canEditAdvance={hasPermission(permissions, "office.attendance.edit")}
     />
   );

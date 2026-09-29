@@ -62,3 +62,22 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     })),
   });
 }
+
+/** ยกเลิกการปิดรอบเงินเดือนออฟฟิส — เหมือน handler ของสาขา/โรงงาน (Manager เท่านั้น ตาม
+ * payroll.period.reopen): ลบยอดที่ล็อกไว้ทิ้งทั้งหมด กลับเป็นยอดคำนวณสดที่แก้ได้ แล้วค่อยปิดใหม่. */
+export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+  const staff = await requirePermission("payroll.period.reopen");
+  if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
+
+  const run = await prisma.payrollRun.findUnique({ where: { id: params.id }, select: { periodType: true } });
+  if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
+  // endpoint ของออฟฟิสลบได้เฉพาะรอบออฟฟิส — กันไม่ให้ id ของรอบสาขา/โรงงานหลุดมาลบผ่านทางนี้
+  if (run.periodType !== "OFFICE_MONTHLY") return NextResponse.json({ error: "รอบนี้ไม่ใช่รอบเงินเดือนออฟฟิส" }, { status: 400 });
+
+  await prisma.$transaction([
+    prisma.officePayrollRunLine.deleteMany({ where: { payrollRunId: params.id } }),
+    prisma.payrollRun.delete({ where: { id: params.id } }),
+  ]);
+
+  return NextResponse.json({ ok: true });
+}
