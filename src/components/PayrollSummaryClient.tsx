@@ -16,6 +16,16 @@ interface Row {
 
 type Period = "period1" | "period2";
 
+// บัญชีที่ต้องโอนเข้าจริงของแต่ละคน (จาก /api/payroll/bank-directory — ดู bankDirectory.ts)
+interface PayTo {
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  channelLabel: string | null;
+  missing: boolean;
+}
+type Accounts = Record<string, PayTo>;
+
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
 }
@@ -55,7 +65,10 @@ function ptWeekStartsPaidInMonth(month: string): string[] {
   });
 }
 
-function SimpleTable({ title, rows, loading, accentClass }: { title: string; rows: Row[]; loading: boolean; accentClass: string }) {
+function SimpleTable({ title, rows, loading, accentClass, accounts }: { title: string; rows: Row[]; loading: boolean; accentClass: string; accounts: Accounts | null }) {
+  // ไม่มีสิทธิ์ดูเลขบัญชี (accounts = null) -> ตารางแบบเดิม ชื่อ + ยอด
+  const showBank = accounts != null;
+  const colCount = showBank ? 5 : 2;
   const subtotal = sumRows(rows);
   const sortedRows = [...rows].sort((a, b) => a.name.localeCompare(b.name, "th"));
   return (
@@ -68,13 +81,20 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
               <th className="px-4 py-2">ชื่อ</th>
+              {showBank && (
+                <>
+                  <th className="px-3 py-2">ธนาคาร</th>
+                  <th className="px-3 py-2">เลขบัญชี</th>
+                  <th className="px-3 py-2">ชื่อบัญชี</th>
+                </>
+              )}
               <th className="px-4 py-2 text-right">รวมจ่าย</th>
             </tr>
           </thead>
           <tbody>
             {sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={2} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={colCount} className="px-4 py-6 text-center text-gray-400">
                   ไม่พบพนักงาน
                 </td>
               </tr>
@@ -82,6 +102,7 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
               sortedRows.map((r) => (
                 <tr key={r.id} className="border-t border-gray-100">
                   <td className="px-4 py-2 text-gray-700">{r.name}</td>
+                  {showBank && <BankCells payTo={accounts[r.id]} />}
                   <td className="px-4 py-2 text-right font-medium text-gray-700">{r.totalPay.toLocaleString()} ฿</td>
                 </tr>
               ))
@@ -90,7 +111,7 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
           {sortedRows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-300 bg-gray-50">
-                <td className="px-4 py-3 text-right font-bold text-gray-700">รวม</td>
+                <td colSpan={colCount - 1} className="px-4 py-3 text-right font-bold text-gray-700">รวม</td>
                 <td className="bg-brand-50 px-4 py-3 text-right text-base font-extrabold text-brand-700">{subtotal.toLocaleString()} ฿</td>
               </tr>
             </tfoot>
@@ -98,6 +119,29 @@ function SimpleTable({ title, rows, loading, accentClass }: { title: string; row
         </table>
       )}
     </div>
+  );
+}
+
+function BankCells({ payTo }: { payTo: PayTo | undefined }) {
+  if (!payTo) return <td colSpan={3} className="px-3 py-2 text-xs text-gray-400">ไม่พบข้อมูลบัญชี</td>;
+  if (payTo.channelLabel === "เงินสด") {
+    return (
+      <td colSpan={3} className="px-3 py-2 text-xs font-bold text-amber-700">
+        เงินสด (ไม่ต้องโอน)
+      </td>
+    );
+  }
+  return (
+    <>
+      <td className="px-3 py-2 text-gray-600">{payTo.bankName || "-"}</td>
+      <td className="px-3 py-2 font-mono text-gray-800">
+        {payTo.missing ? <span className="font-sans text-xs font-bold text-red-600">⚠ ยังไม่มีเลขบัญชี</span> : payTo.bankAccountNumber}
+      </td>
+      <td className="px-3 py-2 text-gray-600">
+        {payTo.bankAccountName}
+        {payTo.channelLabel && <span className="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">โอนเข้า {payTo.channelLabel}</span>}
+      </td>
+    </>
   );
 }
 
@@ -192,6 +236,20 @@ export default function PayrollSummaryClient({
   const [ptRows, setPtRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // เลขบัญชีของทุกคน — โหลดครั้งเดียว (ไม่ขึ้นกับเดือน); null = ไม่มีสิทธิ์ดู/โหลดไม่ได้
+  const [accounts, setAccounts] = useState<Accounts | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch("/api/payroll/bank-directory");
+      if (!res.ok || cancelled) return;
+      const data = await res.json();
+      if (!cancelled) setAccounts(data.accounts);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -354,16 +412,16 @@ export default function PayrollSummaryClient({
           )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {canViewBranch && <SimpleTable title="พนักงานสาขา" rows={branchRows} loading={loading} accentClass="bg-brand-600" />}
-            {canViewFactory && <SimpleTable title="พนักงานโรงงาน" rows={factoryRows} loading={loading} accentClass="bg-teal-600" />}
+            {canViewBranch && <SimpleTable title="พนักงานสาขา" rows={branchRows} loading={loading} accounts={accounts} accentClass="bg-brand-600" />}
+            {canViewFactory && <SimpleTable title="พนักงานโรงงาน" rows={factoryRows} loading={loading} accounts={accounts} accentClass="bg-teal-600" />}
           </div>
         </>
       )}
 
       {(canViewOffice || canViewBranch) && (
         <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {canViewOffice && <SimpleTable title="พนักงานออฟฟิส (รวมทั้งเดือน)" rows={officeRows} loading={loading} accentClass="bg-amber-600" />}
-          {canViewBranch && <SimpleTable title="พนักงาน Part-time (รวมทั้งเดือน)" rows={ptRows} loading={loading} accentClass="bg-purple-600" />}
+          {canViewOffice && <SimpleTable title="พนักงานออฟฟิส (รวมทั้งเดือน)" rows={officeRows} loading={loading} accounts={accounts} accentClass="bg-amber-600" />}
+          {canViewBranch && <SimpleTable title="พนักงาน Part-time (รวมทั้งเดือน)" rows={ptRows} loading={loading} accounts={accounts} accentClass="bg-purple-600" />}
         </div>
       )}
     </div>

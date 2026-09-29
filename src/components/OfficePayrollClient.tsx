@@ -162,6 +162,15 @@ export default function OfficePayrollClient({ canClose, canReopen, canEditAdvanc
             />
           )
         )}
+        {closed && payrollRunId && canClose && (
+          <a
+            href={`/api/payroll/periods/${payrollRunId}/export`}
+            className="rounded-full bg-brand-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-brand-700"
+            title="รายชื่อโอนเงิน พร้อมธนาคาร เลขบัญชี ชื่อบัญชี และยอดโอน"
+          >
+            ⬇️ Export Excel ส่งบัญชี (ไฟล์โอน)
+          </a>
+        )}
         {closed && payrollRunId && (
           <a
             href={`/print/payslips/${payrollRunId}`}

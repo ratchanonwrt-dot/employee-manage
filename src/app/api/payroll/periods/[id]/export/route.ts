@@ -3,26 +3,35 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { dateKey } from "@/lib/shiftCoverage";
+import { loadPayToDirectory, accountCellText } from "@/lib/bankDirectory";
 
+/** ไฟล์รายชื่อโอนเงินของรอบที่ปิดแล้ว — ใช้ได้ทุกหมวด (สาขา/PT ใช้ lines, โรงงาน factoryLines,
+ * ออฟฟิส officeLines). บัญชีที่แสดงคือบัญชีที่ต้องโอนเข้าจริง (บัญชีรวมตามช่องทางรับเงินถ้ามี)
+ * เพราะทีมเอาไฟล์นี้ไปทำจ่ายต่อโดยตรง. */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const staff = await requirePermission("payroll.period.close");
   if (!staff) return NextResponse.json({ error: "ไม่มีสิทธิ์เข้าถึง" }, { status: 403 });
 
+  const personSelect = { select: { nationalId: true, address: true } } as const;
   const run = await prisma.payrollRun.findUnique({
     where: { id: params.id },
     include: {
-      lines: {
-        include: {
-          employee: {
-            select: { bankName: true, bankAccountNumber: true, bankAccountName: true, nationalId: true, address: true },
-          },
-        },
-      },
+      lines: { include: { employee: personSelect } },
+      factoryLines: { include: { employee: personSelect } },
+      officeLines: { include: { employee: personSelect } },
     },
   });
   if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
 
-  const payable = run.lines.filter((l) => Number(l.totalPay) > 0).sort((a, b) => a.employeeName.localeCompare(b.employeeName, "th"));
+  const allLines = [...run.lines, ...run.factoryLines, ...run.officeLines].map((l) => ({
+    employeeId: l.employeeId,
+    name: l.employeeName,
+    totalPay: Number(l.totalPay),
+    nationalId: l.employee.nationalId ?? "",
+    address: l.employee.address ?? "",
+  }));
+  const payable = allLines.filter((l) => l.totalPay > 0).sort((a, b) => a.name.localeCompare(b.name, "th"));
+  const payTo = await loadPayToDirectory();
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("รายชื่อโอนเงิน");
@@ -36,6 +45,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
     { header: "ธนาคาร", key: "bankName", width: 16 },
     { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
+    { header: "ช่องทางรับเงิน", key: "channel", width: 26 },
     { header: "เลขบัตรประชาชน", key: "nationalId", width: 18, style: { numFmt: "@" } },
     { header: "ที่อยู่", key: "address", width: 32 },
     { header: "ยอดโอน", key: "totalPay", width: 14 },
@@ -43,22 +53,26 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   sheet.getRow(1).font = { bold: true };
 
   for (const l of payable) {
+    const p = payTo.get(l.employeeId);
     sheet.addRow({
-      name: l.employeeName,
-      bankAccountNumber: l.employee.bankAccountNumber ?? "⚠ ยังไม่มีเลขบัญชี",
-      bankName: l.employee.bankName ?? "",
-      bankAccountName: l.employee.bankAccountName ?? "",
-      nationalId: l.employee.nationalId ?? "",
-      address: l.employee.address ?? "",
-      totalPay: Number(Number(l.totalPay).toFixed(2)),
+      name: l.name,
+      bankAccountNumber: accountCellText(p),
+      bankName: p?.bankName ?? "",
+      bankAccountName: p?.bankAccountName ?? "",
+      channel: p?.channelLabel ?? "บัญชีตัวเอง",
+      nationalId: l.nationalId,
+      address: l.address,
+      totalPay: Number(l.totalPay.toFixed(2)),
     });
   }
-  // ล็อกชนิดข้อมูลของ 2 คอลัมน์นี้ให้เป็นข้อความจริงๆ (ไม่ใช่แค่รูปแบบการแสดงผล)
+  // ล็อกชนิดข้อมูลของคอลัมน์เลขบัญชี (B) และเลขบัตร (F) ให้เป็นข้อความจริงๆ (ไม่ใช่แค่รูปแบบการแสดงผล)
   // กันไว้อีกชั้นเผื่อ Excel ยังพยายามตีความเป็นตัวเลขตอนเปิดไฟล์
   for (let i = 2; i <= sheet.rowCount; i++) {
     sheet.getCell(`B${i}`).value = String(sheet.getCell(`B${i}`).value ?? "");
-    sheet.getCell(`E${i}`).value = String(sheet.getCell(`E${i}`).value ?? "");
+    sheet.getCell(`F${i}`).value = String(sheet.getCell(`F${i}`).value ?? "");
   }
+  const totalRow = sheet.addRow({ name: "รวม", totalPay: Number(payable.reduce((s, l) => s + l.totalPay, 0).toFixed(2)) });
+  totalRow.font = { bold: true };
 
   const buffer = await workbook.xlsx.writeBuffer();
   const filename = `payroll_${run.periodType}_${dateKey(run.periodStart)}.xlsx`;

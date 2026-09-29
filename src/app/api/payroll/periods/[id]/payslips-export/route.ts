@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { requirePermission } from "@/lib/rolePermissions";
 import { buildPayslipData, loadPayrollRunForPayslips, PERIOD_LABEL } from "@/lib/payslipData";
 import { dateKey } from "@/lib/shiftCoverage";
+import { loadPayToDirectory, accountCellText } from "@/lib/bankDirectory";
 
 // Union of every pay-item label used across branch/PT, factory, and office slips
 // (see payslipData.ts) — each becomes its own spreadsheet column, blank where a
@@ -43,25 +44,37 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     { header: "ตำแหน่ง/สาขา", key: "branchOrPosition", width: 22 },
     ...ITEM_COLUMNS.map((label) => ({ header: label, key: label, width: 20 })),
     { header: "ยอดจ่ายสุทธิ", key: "totalPay", width: 16 },
-    { header: "เลขบัญชี", key: "bankAccountNumber", width: 18 },
-    { header: "เลขบัตรประชาชน", key: "nationalId", width: 18 },
+    // บัญชีที่ต้องโอนเข้าจริง (บัญชีรวมตามช่องทางรับเงินถ้ามี) — ไฟล์นี้ถูกใช้ทำจ่ายต่อ ต้องครบทั้งธนาคาร/เลข/ชื่อ
+    { header: "ธนาคาร", key: "bankName", width: 16 },
+    { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
+    { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
+    { header: "ช่องทางรับเงิน", key: "channel", width: 24 },
+    { header: "เลขบัตรประชาชน", key: "nationalId", width: 18, style: { numFmt: "@" } },
     { header: "ที่อยู่", key: "address", width: 30 },
   ];
   sheet.getRow(1).font = { bold: true };
+  const payTo = await loadPayToDirectory();
 
   for (const s of slips) {
+    const p = payTo.get(s.employeeId);
     const row: Record<string, string | number | null> = {
       name: s.employeeName,
       branchOrPosition: s.branchOrPosition,
       totalPay: s.totalPay,
-      bankAccountNumber: s.bankAccountNumber,
+      bankName: p?.bankName ?? "",
+      bankAccountNumber: accountCellText(p),
+      bankAccountName: p?.bankAccountName ?? "",
+      channel: p?.channelLabel ?? "บัญชีตัวเอง",
       nationalId: s.nationalId,
       address: s.address,
     };
     for (const item of s.items) {
       row[item.label] = item.sign === "-" ? -item.amount : item.amount;
     }
-    sheet.addRow(row);
+    const added = sheet.addRow(row);
+    // เลขบัญชี/เลขบัตรเป็นข้อความเสมอ กัน Excel ตัด 0 นำหน้า / แปลงเป็น 1.23E+12
+    added.getCell("bankAccountNumber").value = String(row.bankAccountNumber ?? "");
+    added.getCell("nationalId").value = String(row.nationalId ?? "");
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
