@@ -7,20 +7,13 @@ import StaffRow from "@/components/StaffRow";
 import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { compareValues, type SortDir } from "@/lib/sort";
+import { chipBase, chipOn, chipOff, countBadge } from "@/lib/chipStyles";
 
 const typeFilters = [
   { value: "ROTATING", label: "1 หอ/สลับได้" },
   { value: "FIXED", label: "2 ตายตัว" },
   { value: "PART_TIME", label: "PT" },
 ] as const;
-
-// ปุ่มกรองเดิมเป็น pill ตัวเล็ก (text-sm, py-1) กดพลาดง่ายโดยเฉพาะบนมือถือ —
-// ขยายพื้นที่กดให้สูงอย่างน้อย 44px ตามขนาดนิ้ว และให้ปุ่มที่เลือกอยู่เด่นชัดกว่าปุ่มอื่น
-const chipBase =
-  "inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-2 text-base font-bold transition active:scale-[0.97]";
-const chipOn = "border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-600/25";
-const chipOff = "border-gray-200 bg-white text-gray-700 shadow-sm hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700";
-const countBadge = "rounded-lg bg-black/10 px-2 py-0.5 text-sm tabular-nums";
 
 export default async function StaffPage({ searchParams }: { searchParams: { resigned?: string; type?: string; sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);

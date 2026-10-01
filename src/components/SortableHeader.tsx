@@ -25,8 +25,8 @@ export default function SortableHeader({
     <th className={`${className ?? "px-4 py-3"} ${align === "center" ? "text-center" : align === "right" ? "text-right" : "text-left"}`}>
       <Link
         href={buildHref(sortKey, nextDir)}
-        // หัวคอลัมน์เป็นปุ่มเรียงลำดับ แต่เดิมพื้นที่กดเท่าตัวหนังสือและลูกศร 10px จนไม่รู้ว่ากดได้ —
-        // ให้มีพื้นหลังเป็นปุ่มและขยายพื้นที่กด (margin ติดลบชดเชย ไม่ให้คอลัมน์ขยับ)
+        // Button-like hit area: the bare label + 10px arrow didn't read as clickable.
+        // Negative margins offset the padding so column widths don't shift.
         className={`-mx-2 -my-1.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 transition hover:bg-brand-50 hover:text-brand-700 ${
           active ? "bg-brand-100 text-brand-700" : ""
         }`}

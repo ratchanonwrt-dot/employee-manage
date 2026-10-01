@@ -82,8 +82,10 @@ export async function POST(req: NextRequest) {
   if (branchId) {
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
+    if (!branch.isActive) return NextResponse.json({ error: "สาขานี้ปิดแล้ว" }, { status: 400 });
     // FIXED: home branch or their allowed list.
-    // ROTATING: any canRotate branch (or their home) — their allowed list, if any, is informational only.
+    // ROTATING: any canRotate branch, their home, or a branch they're named at
+    // (HR can let specific หอ staff into a branch that doesn't take rotating staff).
     if (target.employeeType === "FIXED" && branchId !== target.branchId) {
       const allowed = await prisma.employeeAllowedBranch.findUnique({
         where: { employeeId_branchId: { employeeId: target.id, branchId } },
@@ -93,7 +95,10 @@ export async function POST(req: NextRequest) {
       }
     }
     if (target.employeeType === "ROTATING" && !branch.canRotate && branchId !== target.branchId) {
-      return NextResponse.json({ error: "สาขานี้ไม่รับพนักงานสลับ" }, { status: 400 });
+      const named = await prisma.employeeAllowedBranch.findUnique({
+        where: { employeeId_branchId: { employeeId: target.id, branchId } },
+      });
+      if (!named) return NextResponse.json({ error: "สาขานี้ไม่รับพนักงานสลับ" }, { status: 400 });
     }
   }
 

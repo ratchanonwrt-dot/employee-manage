@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { BRANCH_FIELD_PERMISSION } from "@/lib/permissions";
+import { currentWorkDate } from "@/lib/attendance";
+import { isActiveForClosedFrom, parseDateKey } from "@/lib/branchClosure";
 
 const requirement = z.number().int().min(0).max(99);
 /** "HH:MM", 24-hour — the shift window that decides "สาย" for this branch. */
@@ -15,6 +17,8 @@ const schema = z.object({
   phone: z.string().optional(),
   notes: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
+  // "ปิดตั้งแต่วันไหน" — null reopens (or cancels a scheduled close).
+  closedFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   canRotate: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   monRequired: requirement.optional(),
@@ -50,6 +54,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "ไม่มีสิทธิ์แก้ไขข้อมูลที่ส่งมา" }, { status: 403 });
+  }
+
+  // isActive and closedFrom always move together, so the two can never
+  // disagree: closedFrom decides isActive (a future date stays open until that
+  // day), and a bare isActive toggle stamps/clears today as the closing date.
+  if ("closedFrom" in data) {
+    const closedFrom = data.closedFrom ? parseDateKey(data.closedFrom as string) : null;
+    data.closedFrom = closedFrom;
+    data.isActive = isActiveForClosedFrom(closedFrom);
+  } else if ("isActive" in data) {
+    data.closedFrom = data.isActive ? null : currentWorkDate();
   }
 
   const branch = await prisma.branch.update({ where: { id: params.id }, data });

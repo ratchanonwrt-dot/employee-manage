@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncBranchesFromPos } from "@/lib/posBranchSync";
+import { applyScheduledBranchClosures } from "@/lib/branchClosure";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,9 @@ export async function GET(req: NextRequest) {
   if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  // Runs before shops open (05:15 Bangkok), so a branch closing "from today"
+  // is already gone from the check-in tablets and roster by opening time.
+  const closed = await applyScheduledBranchClosures();
   const result = await syncBranchesFromPos();
-  return NextResponse.json(result, { status: result.ok ? 200 : 500 });
+  return NextResponse.json({ ...result, closed }, { status: result.ok ? 200 : 500 });
 }

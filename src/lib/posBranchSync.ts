@@ -56,7 +56,7 @@ export async function syncBranchesFromPos(): Promise<PosBranchSyncResult> {
     const posBranches = await pos.$queryRaw<{ code: string; name: string; is_active: boolean }[]>`
       SELECT code, name, is_active FROM public.branches
     `;
-    const ours = await prisma.branch.findMany({ select: { id: true, code: true, posCode: true, isActive: true } });
+    const ours = await prisma.branch.findMany({ select: { id: true, code: true, posCode: true, isActive: true, closedFrom: true } });
     const byPosCode = new Map(ours.filter((b) => b.posCode).map((b) => [b.posCode as string, b]));
     const byCode = new Map(ours.map((b) => [b.code, b]));
     const byLegacy = new Map(ours.filter((b) => LEGACY_CODE_TO_POS[b.code]).map((b) => [LEGACY_CODE_TO_POS[b.code], b]));
@@ -78,7 +78,9 @@ export async function syncBranchesFromPos(): Promise<PosBranchSyncResult> {
         data.posSyncedAt = now;
         result.linked.push(match.code);
       }
-      if (p.is_active && !match.isActive) {
+      // closedFrom set = HR closed this shop on purpose in this app; POS often
+      // lags behind (or never marks it), so it must not reopen it.
+      if (p.is_active && !match.isActive && !match.closedFrom) {
         data.isActive = true;
         result.activated.push(match.code);
       }

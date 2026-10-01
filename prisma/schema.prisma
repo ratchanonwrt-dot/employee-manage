@@ -121,6 +121,11 @@ model Branch {
   // read by any scheduling/payroll logic.
   notes     String?
   isActive  Boolean  @default(true)
+  // First day the shop is closed, picked by HR when closing it. A future date
+  // keeps the branch isActive until that day, when applyScheduledBranchClosures()
+  // flips it (see branchClosure.ts). Non-null also means "HR closed this on
+  // purpose", so the POS sync must not reopen it just because POS still lists it.
+  closedFrom DateTime? @db.Date
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

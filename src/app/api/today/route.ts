@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { isBranchClosedOn } from "@/lib/branchClosure";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
 import { getWeekday, computeCoverage, resolveForDate } from "@/lib/shiftCoverage";
@@ -60,10 +61,11 @@ export async function GET(req: NextRequest) {
   const branchById = new Map(branches.map((b) => [b.id, b]));
 
   // For each short-staffed branch: who's free today (OFF/AVAILABLE) and could be sent there —
-  // ROTATING can go to any canRotate branch; FIXED/PART_TIME only their home or allowed-list branch.
+  // ROTATING can go to any canRotate branch; everyone can go to their home or
+  // a branch they're named at (allowed list).
   const canCover = (e: (typeof resolved)[number], branchId: string) => {
     if (e.branchId === branchId) return true;
-    if (e.employeeType === "ROTATING") return branchById.get(branchId)?.canRotate ?? false;
+    if (e.employeeType === "ROTATING" && branchById.get(branchId)?.canRotate) return true;
     return e.allowedBranches.some((a) => a.branchId === branchId);
   };
   const free = resolved.filter((r) => r.status === "OFF" || r.status === "AVAILABLE");
@@ -120,6 +122,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "กรุณาเลือกสาขา" }, { status: 400 });
   }
   const branchId = parsed.data.status === "WORKING" ? parsed.data.branchId! : null;
+  if (branchId) {
+    const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { closedFrom: true } });
+    if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
+    // Covers a scheduled close too: the branch is still isActive today, but a
+    // shift on/after its closing day would be a shift at a shop that isn't there.
+    if (isBranchClosedOn(branch, parseDate(parsed.data.date)!)) {
+      return NextResponse.json(
+        { error: `สาขานี้ปิดตั้งแต่ ${branch.closedFrom!.toISOString().slice(0, 10)} — ลงเวรวันนี้ไม่ได้` },
+        { status: 400 },
+      );
+    }
+  }
   const shiftLength = parsed.data.status === "WORKING" ? (parsed.data.shiftLength ?? "FULL_DAY") : "FULL_DAY";
   if (shiftLength === "HALF_DAY" && target.employeeType !== "PART_TIME") {
     return NextResponse.json({ error: "กะครึ่งวันใช้ได้เฉพาะพนักงาน Part-time" }, { status: 400 });

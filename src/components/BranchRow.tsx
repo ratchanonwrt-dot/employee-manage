@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import ToggleActiveButton from "@/components/ToggleActiveButton";
+import BranchStatusControl from "@/components/BranchStatusControl";
+import BranchStaffPanel from "@/components/BranchStaffPanel";
+import { BRANCH_TABLE_COLUMNS } from "@/lib/branchTable";
 import { hasPermission } from "@/lib/permissions";
 
 interface Branch {
@@ -10,6 +12,8 @@ interface Branch {
   code: string;
   name: string;
   isActive: boolean;
+  /** "YYYY-MM-DD" first closed day — past = closed, future = scheduled close. */
+  closedFrom: string | null;
   canRotate: boolean;
   transportPerTrip: number | null;
   monRequired: number;
@@ -45,7 +49,23 @@ const DAY_FIELDS = [
   ["sunRequired", "อา", "branch.edit.headcountSun"],
 ] as const;
 
-export default function BranchRow({ branch, permissions }: { branch: Branch; permissions: Record<string, boolean> }) {
+/** Head-counts for this branch, computed once on the server for the whole table. */
+export interface BranchStaffSummary {
+  homeStaffNames: string[];
+  namedCount: number;
+  namedRotatingCount: number;
+  weeklyShiftCount: number;
+}
+
+export default function BranchRow({
+  branch,
+  permissions,
+  summary,
+}: {
+  branch: Branch;
+  permissions: Record<string, boolean>;
+  summary: BranchStaffSummary;
+}) {
   const router = useRouter();
   const canEdit = (key: string) => hasPermission(permissions, key);
   const canEditAnyField =
@@ -56,6 +76,7 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
     canEdit("branch.edit.phone") ||
     canEdit("branch.edit.checkInTimes");
   const [editing, setEditing] = useState(false);
+  const [showStaff, setShowStaff] = useState(false);
   const [values, setValues] = useState({
     monRequired: branch.monRequired,
     tueRequired: branch.tueRequired,
@@ -114,9 +135,10 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
   }
 
   return (
-    <tr className="border-t border-gray-100 hover:bg-gray-50">
-      <td className="px-3 py-2 font-mono font-bold text-brand-700">{branch.code}</td>
-      <td className="px-3 py-2 font-bold text-gray-800">
+    <Fragment>
+    <tr className={`border-t border-gray-100 hover:bg-gray-50 ${branch.isActive ? "" : "bg-gray-100/70"}`}>
+      <td className={`px-3 py-2 font-mono font-bold ${branch.isActive ? "text-brand-700" : "text-gray-400 line-through"}`}>{branch.code}</td>
+      <td className={`px-3 py-2 font-bold ${branch.isActive ? "text-gray-800" : "text-gray-400"}`}>
         {branch.name}
         {editing && canEdit("branch.edit.notes") ? (
           <input
@@ -153,10 +175,27 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
         {editing && canEdit("branch.edit.canRotate") ? (
           <input type="checkbox" checked={canRotate} onChange={(e) => setCanRotate(e.target.checked)} />
         ) : branch.canRotate ? (
-          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">ได้</span>
+          <span className="whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">ไปได้ทุกคน</span>
+        ) : summary.namedRotatingCount > 0 ? (
+          <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+            เฉพาะที่ระบุชื่อ ({summary.namedRotatingCount})
+          </span>
         ) : (
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ตายตัว</span>
+          <span className="whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ไม่รับ</span>
         )}
+      </td>
+      <td className="px-3 py-2 text-center">
+        <button
+          type="button"
+          onClick={() => setShowStaff((v) => !v)}
+          aria-expanded={showStaff}
+          className={`whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+            showStaff ? "border-brand-600 bg-brand-600 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-brand-300 hover:bg-brand-50"
+          }`}
+        >
+          👥 ประจำ {summary.homeStaffNames.length}
+          {summary.namedCount > 0 && <> · ระบุชื่อ {summary.namedCount}</>} {showStaff ? "▲" : "▼"}
+        </button>
       </td>
       <td className="px-3 py-2 text-center">
         {editing && canEdit("branch.edit.transportPerTrip") ? (
@@ -267,13 +306,16 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
         )}
       </td>
       <td className="px-3 py-2">
-        {canEdit("branch.edit.status") ? (
-          <ToggleActiveButton endpoint={`/api/branches/${branch.id}`} isActive={branch.isActive} />
-        ) : branch.isActive ? (
-          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">เปิดใช้งาน</span>
-        ) : (
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ปิดใช้งาน</span>
-        )}
+        <BranchStatusControl
+          key={`${branch.isActive}-${branch.closedFrom}`}
+          branchId={branch.id}
+          branchName={branch.name}
+          isActive={branch.isActive}
+          closedFrom={branch.closedFrom}
+          homeStaffNames={summary.homeStaffNames}
+          weeklyShiftCount={summary.weeklyShiftCount}
+          canEdit={canEdit("branch.edit.status")}
+        />
       </td>
       <td className="whitespace-nowrap px-3 py-2">
         {canEditAnyField &&
@@ -294,5 +336,13 @@ export default function BranchRow({ branch, permissions }: { branch: Branch; per
         {error && <p className="text-xs text-red-600">{error}</p>}
       </td>
     </tr>
+    {showStaff && (
+      <tr className="border-t border-brand-100 bg-brand-50/40">
+        <td colSpan={BRANCH_TABLE_COLUMNS} className="px-4 py-4">
+          <BranchStaffPanel branchId={branch.id} canManage={canEdit("employee.edit.allowedBranches")} />
+        </td>
+      </tr>
+    )}
+    </Fragment>
   );
 }

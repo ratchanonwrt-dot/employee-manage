@@ -12,6 +12,7 @@ interface BranchOption {
   id: string;
   code: string;
   name: string;
+  canRotate: boolean;
 }
 
 interface RoomOption {
@@ -250,7 +251,7 @@ export default function StaffRow({
     if (canEdit("minDaysOffPerMonth")) body.minDaysOffPerMonth = minDaysOff ? Number(minDaysOff) : undefined;
     if (canEdit("checkInStartTimeOverride")) body.checkInStartTimeOverride = checkInStartTimeOverride || null;
     if (canEdit("notes")) body.notes = notes || null;
-    if (canEdit("allowedBranchIds")) body.allowedBranchIds = employeeType !== "ROTATING" ? allowedBranches : [];
+    if (canEdit("allowedBranchIds")) body.allowedBranchIds = allowedBranches;
     if (canEdit("roomId")) body.roomId = roomId || null;
     if (canEdit("bankName")) body.bankName = bankName || null;
     if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
@@ -607,11 +608,17 @@ export default function StaffRow({
                   ))}
                 </select>
               )}
-              {canEdit("allowedBranchIds") && employeeType !== "ROTATING" && (
+              {canEdit("allowedBranchIds") && (
                 <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
-                  <p className="mb-2 text-xs font-medium text-amber-800">สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ</p>
+                  <p className="mb-2 text-xs font-medium text-amber-800">
+                    {employeeType === "ROTATING"
+                      ? "สาขาที่ไม่รับพนักงานสลับ แต่ให้คนนี้ไปได้ (สาขาที่สลับได้ ไปได้อยู่แล้ว)"
+                      : "สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ"}
+                  </p>
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">
-                    {branches.map((b) => (
+                    {/* A หอ (ROTATING) person can already go to every canRotate branch, so
+                        listing those would be noise — keep any already-ticked one visible. */}
+                    {branches.filter((b) => employeeType !== "ROTATING" || !b.canRotate || allowedBranches.includes(b.id)).map((b) => (
                       <label key={b.id} className="flex items-center gap-1 text-xs text-gray-700">
                         <input type="checkbox" checked={allowedBranches.includes(b.id)} onChange={() => toggleAllowedBranch(b.id)} />
                         {b.name}

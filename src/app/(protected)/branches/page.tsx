@@ -2,26 +2,85 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AddBranchForm from "@/components/AddBranchForm";
-import BranchRow from "@/components/BranchRow";
+import Link from "next/link";
+import BranchRow, { type BranchStaffSummary } from "@/components/BranchRow";
+import { BRANCH_TABLE_COLUMNS } from "@/lib/branchTable";
 import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { compareValues, type SortDir } from "@/lib/sort";
 import { syncBranchesFromPosThrottled } from "@/lib/posBranchSync";
 import SyncPosBranchesButton from "@/components/SyncPosBranchesButton";
+import { applyScheduledBranchClosures } from "@/lib/branchClosure";
+import { chipBase, chipOn, chipOff, countBadge } from "@/lib/chipStyles";
 
-export default async function BranchesPage({ searchParams }: { searchParams: { sort?: string; dir?: string } }) {
+// Default view hides closed shops — they're history, not something to schedule.
+const VIEWS = [
+  { value: "open", label: "เปิดอยู่" },
+  { value: "rotate", label: "ประเภท 1 ไปได้" },
+  { value: "norotate", label: "ประเภท 1 ไปไม่ได้" },
+  { value: "closed", label: "ปิดแล้ว" },
+  { value: "all", label: "ทั้งหมด" },
+] as const;
+type View = (typeof VIEWS)[number]["value"];
+
+export default async function BranchesPage({ searchParams }: { searchParams: { sort?: string; dir?: string; view?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
   const permissions = await getPermissionMap(role);
   // Pull in anything new from the POS before listing, so the list is never
   // behind the shops that actually exist (throttled — see posBranchSync.ts).
+  // Closures first, so a branch closing today never shows as open and the
+  // sync below sees its final state.
+  await applyScheduledBranchClosures();
   const sync = await syncBranchesFromPosThrottled();
-  const branches = await prisma.branch.findMany({ orderBy: { code: "asc" } });
+  const [allBranches, employees, weeklyShifts] = await Promise.all([
+    prisma.branch.findMany({ orderBy: { code: "asc" } }),
+    prisma.employee.findMany({
+      where: { isActive: true },
+      select: { name: true, employeeType: true, branchId: true, allowedBranches: { select: { branchId: true } } },
+      orderBy: { name: "asc" },
+    }),
+    prisma.weeklyShiftAssignment.groupBy({
+      by: ["branchId"],
+      where: { status: "WORKING", branchId: { not: null }, employee: { isActive: true } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const weeklyByBranch = new Map(weeklyShifts.map((w) => [w.branchId, w._count._all]));
+  function summaryFor(branchId: string): BranchStaffSummary {
+    const named = employees.filter((e) => e.branchId !== branchId && e.allowedBranches.some((a) => a.branchId === branchId));
+    return {
+      homeStaffNames: employees.filter((e) => e.branchId === branchId).map((e) => e.name.trim()),
+      namedCount: named.length,
+      namedRotatingCount: named.filter((e) => e.employeeType === "ROTATING").length,
+      weeklyShiftCount: weeklyByBranch.get(branchId) ?? 0,
+    };
+  }
+
+  const view: View = VIEWS.some((v) => v.value === searchParams.view) ? (searchParams.view as View) : "open";
+  const inView: Record<View, (b: (typeof allBranches)[number]) => boolean> = {
+    open: (b) => b.isActive,
+    rotate: (b) => b.isActive && b.canRotate,
+    norotate: (b) => b.isActive && !b.canRotate,
+    closed: (b) => !b.isActive,
+    all: () => true,
+  };
+  const branches = allBranches.filter(inView[view]);
+  const openCount = allBranches.filter(inView.open).length;
 
   const sort = searchParams.sort;
   const dir: SortDir = searchParams.dir === "desc" ? "desc" : "asc";
   function sortHref(key: string, nextDir: SortDir) {
-    return `/branches?sort=${key}&dir=${nextDir}`;
+    return `/branches?view=${view}&sort=${key}&dir=${nextDir}`;
+  }
+  function viewHref(next: View) {
+    const params = new URLSearchParams();
+    if (next !== "open") params.set("view", next);
+    if (sort) params.set("sort", sort);
+    if (sort) params.set("dir", dir);
+    const qs = params.toString();
+    return qs ? `/branches?${qs}` : "/branches";
   }
   if (sort) {
     branches.sort((a, b) => {
@@ -42,7 +101,9 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">จัดการสาขา ({branches.length} สาขา)</h1>
+      <h1 className="mb-1 text-2xl font-extrabold text-gray-800">
+        จัดการสาขา ({openCount} สาขาที่เปิด{allBranches.length > openCount ? ` · ปิดแล้ว ${allBranches.length - openCount}` : ""})
+      </h1>
       <p className="mb-6 text-sm text-gray-500">
         กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย (ระบบจะโชว์เฉพาะช่องที่มีสิทธิ์แก้)
         <br />
@@ -64,7 +125,19 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
       )}
       {hasPermission(permissions, "branch.create") && <AddBranchForm />}
 
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+      <div className="mt-6 flex flex-wrap items-center gap-2.5">
+        {VIEWS.map((v) => (
+          <Link key={v.value} href={viewHref(v.value)} className={`${chipBase} ${view === v.value ? chipOn : chipOff}`}>
+            {v.label} <span className={countBadge}>{allBranches.filter(inView[v.value]).length}</span>
+          </Link>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-gray-500">
+        ประเภท 1 = พนักงานหอ/สลับได้ · &quot;ไปได้ทุกคน&quot; = ลงเวรพนักงานประเภท 1 คนไหนก็ได้ ·
+        กด 👥 เพื่อดูพนักงานประจำ และใส่ชื่อพนักงานที่ให้มาสาขานี้ได้ (ใช้กับสาขาที่ไม่รับประเภท 1 ทั่วไปได้ด้วย)
+      </p>
+
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
             <tr>
@@ -77,7 +150,8 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
               <th className="px-3 py-3 text-center">ศ</th>
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">ส</th>
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
-              <th className="px-3 py-3 text-center">สลับได้</th>
+              <th className="whitespace-nowrap px-3 py-3 text-center">ประเภท 1 (หอ)</th>
+              <th className="px-3 py-3 text-center">พนักงาน</th>
               <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} align="center" className="px-3 py-3" />
               <th className="px-3 py-3 text-center">ไอดีเช็คอิน / เบอร์ร้าน / เวลา</th>
               <SortableHeader label="สถานะ" sortKey="status" currentSort={sort} currentDir={dir} buildHref={sortHref} className="px-3 py-3" />
@@ -85,14 +159,23 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
             </tr>
           </thead>
           <tbody>
+            {branches.length === 0 && (
+              <tr>
+                <td colSpan={BRANCH_TABLE_COLUMNS} className="px-4 py-8 text-center text-gray-400">
+                  ไม่มีสาขาในหมวดนี้
+                </td>
+              </tr>
+            )}
             {branches.map((b) => (
               <BranchRow
                 key={b.id}
                 branch={{
                   ...b,
+                  closedFrom: b.closedFrom ? b.closedFrom.toISOString().slice(0, 10) : null,
                   transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null,
                 }}
                 permissions={permissions}
+                summary={summaryFor(b.id)}
               />
             ))}
           </tbody>

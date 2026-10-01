@@ -215,6 +215,7 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   address: "branch.edit.address",
   phone: "branch.edit.phone",
   isActive: "branch.edit.status",
+  closedFrom: "branch.edit.status",
   transportPerTrip: "branch.edit.transportPerTrip",
   notes: "branch.edit.notes",
   openTime: "branch.edit.checkInTimes",

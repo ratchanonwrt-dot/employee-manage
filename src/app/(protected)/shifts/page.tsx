@@ -141,7 +141,7 @@ export default function ShiftsPage() {
 
   function optionsFor(s: StaffItem): BranchItem[] {
     if (s.employeeType === "ROTATING") {
-      return branches.filter((b) => b.canRotate || b.id === s.branchId);
+      return branches.filter((b) => b.canRotate || b.id === s.branchId || s.allowedBranchIds.includes(b.id));
     }
     // FIXED and PART_TIME: home branch + whichever branches they're explicitly allowed at.
     return branches.filter((b) => b.id === s.branchId || s.allowedBranchIds.includes(b.id));
