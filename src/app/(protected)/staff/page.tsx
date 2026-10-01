@@ -14,6 +14,14 @@ const typeFilters = [
   { value: "PART_TIME", label: "PT" },
 ] as const;
 
+// ปุ่มกรองเดิมเป็น pill ตัวเล็ก (text-sm, py-1) กดพลาดง่ายโดยเฉพาะบนมือถือ —
+// ขยายพื้นที่กดให้สูงอย่างน้อย 44px ตามขนาดนิ้ว และให้ปุ่มที่เลือกอยู่เด่นชัดกว่าปุ่มอื่น
+const chipBase =
+  "inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-2 text-base font-bold transition active:scale-[0.97]";
+const chipOn = "border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-600/25";
+const chipOff = "border-gray-200 bg-white text-gray-700 shadow-sm hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700";
+const countBadge = "rounded-lg bg-black/10 px-2 py-0.5 text-sm tabular-nums";
+
 export default async function StaffPage({ searchParams }: { searchParams: { resigned?: string; type?: string; sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
   const role = session!.user.role!;
@@ -97,27 +105,23 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
   return (
     <div>
       <h1 className="mb-2 text-2xl font-extrabold text-gray-800">{showResigned ? "พนักงานที่ลาออกแล้ว" : "จัดการพนักงาน"}</h1>
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2.5">
         <Link
           href={filterHref(undefined)}
-          className={`rounded-full px-3 py-1 text-sm font-bold ${
-            !activeType ? "bg-brand-600 text-white" : "bg-brand-100 text-brand-700 hover:bg-brand-200"
-          }`}
+          className={`${chipBase} ${!activeType ? chipOn : chipOff}`}
         >
-          ทั้งหมด {staffList.length} คน
+          ทั้งหมด <span className={countBadge}>{staffList.length}</span>
         </Link>
         {typeFilters.map((t) => (
           <Link
             key={t.value}
             href={filterHref(t.value)}
-            className={`rounded-full px-3 py-1 text-sm font-bold ${
-              activeType === t.value ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
+            className={`${chipBase} ${activeType === t.value ? chipOn : chipOff}`}
           >
-            {t.label} {countByType[t.value]}
+            {t.label} <span className={countBadge}>{countByType[t.value]}</span>
           </Link>
         ))}
-        <Link href={toggleResignedHref()} className="ml-auto rounded-full bg-gray-100 px-3 py-1 text-sm font-bold text-gray-600 hover:bg-gray-200">
+        <Link href={toggleResignedHref()} className={`${chipBase} ${chipOff} sm:ml-auto`}>
           {showResigned ? `← กลับไปพนักงานปัจจุบัน (${activeCount})` : `พนักงานที่ลาออกแล้ว (${resignedCount})`}
         </Link>
       </div>
