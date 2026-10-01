@@ -4,6 +4,8 @@ import { PENDING_APPROVAL_MESSAGE, requireCheckInDevice, touchDevice } from "@/l
 import { findRosterEntry, loadBranchRoster } from "@/lib/branchRoster";
 import { storeSelfie } from "@/lib/selfieStorage";
 import { bangkokTimeLabel, currentWorkDate, earlyOutMinutesFor, lateMinutesFor } from "@/lib/attendance";
+import { isBranchOpenOn } from "@/lib/branchClosure";
+import { formatDate } from "@/lib/dateFormat";
 
 /** Record one punch from a branch tablet.
  *
@@ -46,6 +48,8 @@ export async function POST(req: NextRequest) {
       id: true,
       code: true,
       canRotate: true,
+      opensFrom: true,
+      closedFrom: true,
       openTime: true,
       closeTime: true,
       halfDayStartTime: true,
@@ -56,6 +60,13 @@ export async function POST(req: NextRequest) {
 
   const now = new Date();
   const workDate = currentWorkDate(now);
+
+  if (!isBranchOpenOn(branch, workDate)) {
+    return NextResponse.json(
+      { error: branch.opensFrom && workDate < branch.opensFrom ? `สาขานี้ยังไม่เปิด (เปิดวันที่ ${formatDate(branch.opensFrom)})` : "สาขานี้ปิดแล้ว" },
+      { status: 403 }
+    );
+  }
 
   const roster = await loadBranchRoster(branch, workDate);
   const entry = findRosterEntry(roster, employeeId);

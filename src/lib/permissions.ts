@@ -67,7 +67,7 @@ export const PERMISSIONS: PermissionDef[] = [
 
   // สาขา
   { key: "branch.create", label: "เพิ่มสาขาใหม่", category: "branch" },
-  { key: "branch.edit.canRotate", label: "แก้ไขสถานะสลับพนักงานได้", category: "branch" },
+  { key: "branch.edit.canRotate", label: "แก้ไข เดินทางด้วยรถไฟได้ (พนักงานหอไปได้)", category: "branch" },
   { key: "branch.edit.headcountMon", label: "แก้ไขจำนวนคนที่ต้องการ (จันทร์)", category: "branch" },
   { key: "branch.edit.headcountTue", label: "แก้ไขจำนวนคนที่ต้องการ (อังคาร)", category: "branch" },
   { key: "branch.edit.headcountWed", label: "แก้ไขจำนวนคนที่ต้องการ (พุธ)", category: "branch" },
@@ -216,6 +216,7 @@ export const BRANCH_FIELD_PERMISSION: Record<string, string> = {
   phone: "branch.edit.phone",
   isActive: "branch.edit.status",
   closedFrom: "branch.edit.status",
+  opensFrom: "branch.edit.status",
   transportPerTrip: "branch.edit.transportPerTrip",
   notes: "branch.edit.notes",
   openTime: "branch.edit.checkInTimes",

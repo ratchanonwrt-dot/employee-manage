@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
+import DateInput from "@/components/DateInput";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 type ShiftLength = "FULL_DAY" | "HALF_DAY";
@@ -142,7 +143,7 @@ function DayView() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">วันที่</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        <DateInput value={date} onChange={(v) => setDate(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
         {weekday && <span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">{weekdayLabel[weekday]}</span>}
         <span className={`rounded-full px-4 py-1 text-sm font-extrabold text-white ${shortBranches.length > 0 ? "bg-orange-500" : "bg-green-500"}`}>
           {shortBranches.length > 0 ? `⚠ ขาดคน ${shortBranches.length} สาขา` : "✓ ครบทุกสาขา"}

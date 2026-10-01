@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import DateInput from "@/components/DateInput";
+import { formatDateTime } from "@/lib/dateFormat";
 
 type Status = "WORKING" | "OFF" | null;
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
@@ -123,7 +125,7 @@ export default function FactoryAttendancePage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">วันที่</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        <DateInput value={date} onChange={(v) => setDate(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
         <button
           type="button"
           onClick={() => setShowImport(true)}
@@ -383,8 +385,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
     if (chosen) void upload(chosen, true);
   }
 
-  const dateLabel = (iso: string) =>
-    new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" });
+  const dateLabel = (iso: string) => formatDateTime(iso);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">

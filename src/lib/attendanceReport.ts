@@ -8,6 +8,7 @@ import {
   summarizeDay,
   type AttendanceState,
 } from "@/lib/attendance";
+import { isBranchOpenOn } from "@/lib/branchClosure";
 
 /** HR's read model for one day of branch attendance: the roster for that date
  * joined to the punches that actually happened.
@@ -169,6 +170,7 @@ export async function loadAttendanceDay(
     const resolved = resolveForDate(date, weeklyByEmployee.get(e.id) ?? {}, overrideByEmployee.get(e.id) ?? null);
     if (resolved.status !== "WORKING" || !resolved.branchId) continue;
     if (!branchById.has(resolved.branchId)) continue; // filtered out, or an inactive branch
+    if (!isBranchOpenOn(branchById.get(resolved.branchId)!, date)) continue; // not open yet that day
 
     pushRow(resolved.branchId, buildRow(e, resolved.branchId, true, resolved.shiftLength));
     handled.add(e.id);
@@ -284,6 +286,7 @@ export async function loadAttendanceFindings(start: Date, end: Date, now: Date =
       if (resolved.status !== "WORKING" || !resolved.branchId) continue;
       const branch = branchById.get(resolved.branchId);
       if (!branch) continue;
+      if (!isBranchOpenOn(branch, d)) continue; // a shop that hadn't opened can't be missed
       // No check-in at this branch means no evidence either way — never turn
       // that into a ขาด/สาย line someone might deduct for.
       if (!branch.checkInEnabled) continue;

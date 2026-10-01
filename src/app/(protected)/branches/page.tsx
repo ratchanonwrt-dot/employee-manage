@@ -11,13 +11,16 @@ import { compareValues, type SortDir } from "@/lib/sort";
 import { syncBranchesFromPosThrottled } from "@/lib/posBranchSync";
 import SyncPosBranchesButton from "@/components/SyncPosBranchesButton";
 import { applyScheduledBranchClosures } from "@/lib/branchClosure";
+import { currentWorkDate } from "@/lib/attendance";
 import { chipBase, chipOn, chipOff, countBadge } from "@/lib/chipStyles";
 
 // Default view hides closed shops — they're history, not something to schedule.
+// "open" includes upcoming branches (they're being prepared); "upcoming" isolates them.
 const VIEWS = [
   { value: "open", label: "เปิดอยู่" },
-  { value: "rotate", label: "ประเภท 1 ไปได้" },
-  { value: "norotate", label: "ประเภท 1 ไปไม่ได้" },
+  { value: "upcoming", label: "🚧 กำลังจะเปิด" },
+  { value: "rotate", label: "🚆 เดินทางด้วยรถไฟได้" },
+  { value: "norotate", label: "เดินทางด้วยรถไฟไม่ได้" },
   { value: "closed", label: "ปิดแล้ว" },
   { value: "all", label: "ทั้งหมด" },
 ] as const;
@@ -59,15 +62,20 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
   }
 
   const view: View = VIEWS.some((v) => v.value === searchParams.view) ? (searchParams.view as View) : "open";
+  const today = currentWorkDate();
+  const isUpcoming = (b: (typeof allBranches)[number]) => b.isActive && b.opensFrom != null && b.opensFrom > today;
   const inView: Record<View, (b: (typeof allBranches)[number]) => boolean> = {
     open: (b) => b.isActive,
+    upcoming: isUpcoming,
     rotate: (b) => b.isActive && b.canRotate,
     norotate: (b) => b.isActive && !b.canRotate,
     closed: (b) => !b.isActive,
     all: () => true,
   };
   const branches = allBranches.filter(inView[view]);
-  const openCount = allBranches.filter(inView.open).length;
+  const openCount = allBranches.filter((b) => b.isActive && !isUpcoming(b)).length;
+  const upcomingCount = allBranches.filter(isUpcoming).length;
+  const closedCount = allBranches.filter(inView.closed).length;
 
   const sort = searchParams.sort;
   const dir: SortDir = searchParams.dir === "desc" ? "desc" : "asc";
@@ -102,10 +110,10 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
   return (
     <div>
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">
-        จัดการสาขา ({openCount} สาขาที่เปิด{allBranches.length > openCount ? ` · ปิดแล้ว ${allBranches.length - openCount}` : ""})
+        จัดการสาขา ({openCount} สาขาที่เปิด{upcomingCount > 0 ? ` · กำลังจะเปิด ${upcomingCount}` : ""}{closedCount > 0 ? ` · ปิดแล้ว ${closedCount}` : ""})
       </h1>
       <p className="mb-6 text-sm text-gray-500">
-        กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + สลับพนักงานได้ไหม + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย (ระบบจะโชว์เฉพาะช่องที่มีสิทธิ์แก้)
+        กำหนดจำนวนคนที่ต้องการต่อวัน (จ–อา) ต่อสาขา + ค่ารถ/เที่ยว — กด &quot;แก้ไข&quot; เพื่อแก้ตัวเลขในแถวได้เลย (ระบบจะโชว์เฉพาะช่องที่มีสิทธิ์แก้)
         <br />
         ช่องขวาสุดใช้กับระบบเช็คอินหน้าสาขา: พนักงานจับคู่เครื่องด้วย&quot;ไอดีล็อกอิน IMS ของสาขา&quot; (หรือรหัสสาขาสั้นๆ ก็ได้)
         รหัส OTP จะส่งไปที่เบอร์ที่พนักงานกรอกเอง แล้ว HR ต้องกดอนุมัติเครื่องอีกครั้ง ส่วนเวลาเปิดร้านคือเกณฑ์ตัดสินว่ามาสาย
@@ -133,8 +141,8 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
         ))}
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        ประเภท 1 = พนักงานหอ/สลับได้ · &quot;ไปได้ทุกคน&quot; = ลงเวรพนักงานประเภท 1 คนไหนก็ได้ ·
-        กด 👥 เพื่อดูพนักงานประจำ และใส่ชื่อพนักงานที่ให้มาสาขานี้ได้ (ใช้กับสาขาที่ไม่รับประเภท 1 ทั่วไปได้ด้วย)
+        🚆 เดินทางด้วยรถไฟได้ = พนักงานหอ (ประเภท 1) ทุกคนลงเวรที่สาขานี้ได้ — กดปุ่มในช่องเพื่อเปลี่ยนได้ทันที ·
+        กด 👥 เพื่อดูพนักงานประจำ และใส่ชื่อพนักงานที่ให้มาสาขานี้ได้ (สาขาที่รถไฟไปไม่ได้ ก็ระบุชื่อบางคนให้ไปได้)
       </p>
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -150,7 +158,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
               <th className="px-3 py-3 text-center">ศ</th>
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">ส</th>
               <th className="bg-amber-50 px-3 py-3 text-center text-amber-700">อา</th>
-              <th className="whitespace-nowrap px-3 py-3 text-center">ประเภท 1 (หอ)</th>
+              <th className="whitespace-nowrap px-3 py-3 text-center">เดินทางด้วยรถไฟได้</th>
               <th className="px-3 py-3 text-center">พนักงาน</th>
               <SortableHeader label="ค่ารถ/เที่ยว" sortKey="transport" currentSort={sort} currentDir={dir} buildHref={sortHref} align="center" className="px-3 py-3" />
               <th className="px-3 py-3 text-center">ไอดีเช็คอิน / เบอร์ร้าน / เวลา</th>
@@ -172,6 +180,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: { s
                 branch={{
                   ...b,
                   closedFrom: b.closedFrom ? b.closedFrom.toISOString().slice(0, 10) : null,
+                  opensFrom: b.opensFrom ? b.opensFrom.toISOString().slice(0, 10) : null,
                   transportPerTrip: b.transportPerTrip != null ? Number(b.transportPerTrip) : null,
                 }}
                 permissions={permissions}

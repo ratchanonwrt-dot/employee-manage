@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import PrintButton from "@/components/PrintButton";
 import type { PayrollAdjustmentType } from "@prisma/client";
+import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 function NotFound({ message }: { message: string }) {
   return (
@@ -94,7 +95,7 @@ function Slip({ data }: { data: SlipData }) {
             )}
             <tr className="border-b border-gray-100">
               <td className="py-2 font-bold text-gray-500">วันที่</td>
-              <td className="py-2 text-right text-gray-700">{data.date.toLocaleDateString("th-TH", { dateStyle: "long", timeZone: "UTC" })}</td>
+              <td className="py-2 text-right text-gray-700">{formatDate(data.date)}</td>
             </tr>
             <tr className="border-b border-gray-100">
               <td className="py-2 font-bold text-gray-500">{data.amountLabel}</td>
@@ -109,7 +110,7 @@ function Slip({ data }: { data: SlipData }) {
             <tr>
               <td className="py-2 font-bold text-gray-500">บันทึกโดย</td>
               <td className="py-2 text-right text-gray-700">
-                {data.recordedByName} เมื่อ {data.recordedAt.toLocaleString("th-TH")}
+                {data.recordedByName} เมื่อ {formatDateTime(data.recordedAt)}
               </td>
             </tr>
           </tbody>

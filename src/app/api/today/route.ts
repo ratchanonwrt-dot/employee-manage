@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isBranchClosedOn } from "@/lib/branchClosure";
+import { isBranchClosedOn, isBranchOpenOn } from "@/lib/branchClosure";
+import { formatDate } from "@/lib/dateFormat";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
 import { getWeekday, computeCoverage, resolveForDate } from "@/lib/shiftCoverage";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
   });
 
   const coverage = computeCoverage(
-    branches,
+    branches.filter((b) => isBranchOpenOn(b, date)),
     resolved.map((r) => ({ status: r.status, branchId: r.workBranchId })),
     weekday
   );
@@ -123,15 +124,16 @@ export async function POST(req: NextRequest) {
   }
   const branchId = parsed.data.status === "WORKING" ? parsed.data.branchId! : null;
   if (branchId) {
-    const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { closedFrom: true } });
+    const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { opensFrom: true, closedFrom: true } });
     if (!branch) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
-    // Covers a scheduled close too: the branch is still isActive today, but a
-    // shift on/after its closing day would be a shift at a shop that isn't there.
-    if (isBranchClosedOn(branch, parseDate(parsed.data.date)!)) {
-      return NextResponse.json(
-        { error: `สาขานี้ปิดตั้งแต่ ${branch.closedFrom!.toISOString().slice(0, 10)} — ลงเวรวันนี้ไม่ได้` },
-        { status: 400 },
-      );
+    // The branch is still isActive before it opens / before a scheduled close,
+    // but a shift outside those days would be a shift at a shop that isn't there.
+    const day = parseDate(parsed.data.date)!;
+    if (isBranchClosedOn(branch, day)) {
+      return NextResponse.json({ error: `สาขานี้ปิดตั้งแต่ ${formatDate(branch.closedFrom)} — ลงเวรวันนี้ไม่ได้` }, { status: 400 });
+    }
+    if (!isBranchOpenOn(branch, day)) {
+      return NextResponse.json({ error: `สาขานี้จะเปิดวันที่ ${formatDate(branch.opensFrom)} — ลงเวรก่อนวันเปิดไม่ได้` }, { status: 400 });
     }
   }
   const shiftLength = parsed.data.status === "WORKING" ? (parsed.data.shiftLength ?? "FULL_DAY") : "FULL_DAY";

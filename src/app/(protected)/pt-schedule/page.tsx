@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import DateInput from "@/components/DateInput";
 
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
 type ShiftLength = "FULL_DAY" | "HALF_DAY";
@@ -189,7 +190,7 @@ export default function PtSchedulePage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">วันที่</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
+        <DateInput value={date} onChange={(v) => setDate(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none" />
       </div>
 
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}

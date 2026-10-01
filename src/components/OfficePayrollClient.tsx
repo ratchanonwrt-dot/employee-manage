@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 import AdvanceCell from "@/components/AdvanceCell";
+import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 interface PayrollRow {
   id: string;
@@ -27,11 +28,6 @@ interface PayrollRow {
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
-}
-
-function formatPayDate(payDate: string) {
-  const d = new Date(`${payDate}T00:00:00.000Z`);
-  return d.toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 type SortKey = "name" | "workDays" | "basePay" | "otPay" | "totalPay";
@@ -128,7 +124,7 @@ export default function OfficePayrollClient({ canClose, canReopen, canEditAdvanc
         {payDate && (
           <>
             {" "}
-            <span className="text-brand-600">จ่ายวันที่ {formatPayDate(payDate)}</span>
+            <span className="text-brand-600">จ่ายวันที่ {formatDate(payDate)}</span>
           </>
         )}
       </p>
@@ -147,7 +143,7 @@ export default function OfficePayrollClient({ canClose, canReopen, canEditAdvanc
         {closed ? (
           <>
             <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+              🔒 ปิดรอบแล้วเมื่อ {formatDateTime(closedAt)} โดย {closedByName}
             </span>
             {canReopen && payrollRunId && <ReopenPeriodButton payrollRunId={payrollRunId} endpoint="/api/office/periods" onReopened={load} />}
           </>

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
+import DateInput from "@/components/DateInput";
+import { formatDate } from "@/lib/dateFormat";
 
 type Kind = "schedule" | "branch-adjustments" | "factory-adjustments";
 type AdjustmentType =
@@ -154,9 +156,9 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">ช่วงวันที่</label>
-        <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
+        <DateInput value={start} onChange={(v) => setStart(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
         <span>-</span>
-        <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
+        <DateInput value={end} onChange={(v) => setEnd(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
         <span className={clsx("rounded-full px-4 py-1 text-sm font-extrabold text-white", pendingCount > 0 ? "bg-orange-500" : "bg-green-500")}>
           {pendingCount > 0 ? `⏳ รอ Approve ${pendingCount} รายการ` : "✅ Approve ครบแล้ว"}
         </span>
@@ -195,7 +197,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
               ) : tab === "schedule" ? (
                 scheduleEntries.map((e) => (
                   <tr key={e.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 text-gray-600">{e.date}</td>
+                    <td className="px-4 py-2 tabular-nums text-gray-600">{formatDate(e.date)}</td>
                     <td className="px-4 py-2 font-bold text-gray-800">{e.employeeName}</td>
                     <td className="px-4 py-2">
                       {e.status === "WORKING" ? (
@@ -244,7 +246,7 @@ export default function ApprovalsClient({ canApprove }: { canApprove: boolean })
               ) : (
                 adjustmentEntries.map((e) => (
                   <tr key={e.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 text-gray-600">{e.date}</td>
+                    <td className="px-4 py-2 tabular-nums text-gray-600">{formatDate(e.date)}</td>
                     <td className="px-4 py-2 font-bold text-gray-800">{e.employeeName}</td>
                     <td className="px-4 py-2">
                       <span className={clsx("rounded-full px-2 py-0.5 text-xs font-bold", ADDITIVE_TYPES.has(e.type) ? "bg-purple-100 text-purple-700" : "bg-red-100 text-red-700")}>

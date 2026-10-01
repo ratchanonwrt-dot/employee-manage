@@ -91,18 +91,18 @@ export default function BranchStaffPanel({ branchId, canManage }: { branchId: st
   return (
     <div className="grid gap-4 md:grid-cols-3">
       <section>
-        <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-gray-500">พนักงานประเภท 1 (หอ/สลับได้)</h4>
+        <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-gray-500">พนักงานหอ (ประเภท 1)</h4>
         {data.canRotate ? (
           <p className="rounded-xl bg-green-50 px-3 py-2 text-sm font-bold text-green-700 ring-1 ring-green-200">
-            ✓ ไปได้ทุกคน ({data.rotatingCount} คน)
+            🚆 เดินทางด้วยรถไฟได้ — ไปได้ทุกคน ({data.rotatingCount} คน)
           </p>
         ) : (
           <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-600 ring-1 ring-gray-200">
-            <b>ไม่รับประเภท 1 ทั่วไป</b>
+            <b>เดินทางด้วยรถไฟไม่ได้</b>
             {namedRotating > 0 ? ` — ไปได้เฉพาะที่ระบุชื่อ ${namedRotating} คน` : " — เพิ่มชื่อด้านขวาถ้าจะให้บางคนไปได้"}
           </p>
         )}
-        <p className="mt-2 text-xs text-gray-400">เปลี่ยนได้ที่ปุ่ม &quot;แก้ไข&quot; ของแถว (ช่อง ประเภท 1)</p>
+        <p className="mt-2 text-xs text-gray-400">เปลี่ยนได้ที่ปุ่มในช่อง &quot;เดินทางด้วยรถไฟได้&quot; ของแถว</p>
       </section>
 
       <section>

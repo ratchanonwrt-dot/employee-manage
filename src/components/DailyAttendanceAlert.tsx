@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDate } from "@/lib/dateFormat";
 
 function yesterdayBangkok() {
   const nowBangkok = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -74,7 +75,7 @@ export default function DailyAttendanceAlert({ canReview }: { canReview: boolean
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-orange-300 bg-orange-50 px-4 py-3">
       <span className="text-xl">⚠️</span>
       <p className="flex-1 text-sm font-bold text-orange-800">
-        เมื่อวาน ({date}) มีพนักงาน {count} คนที่ยังไม่ได้ตรวจสอบการเข้างาน (ไม่พบเช็คอิน/มาสาย) — ตรวจดูว่าใครมาจริง ใครมีคนเข้าแทน ก่อนที่ข้อมูลจะเลือนหาย
+        เมื่อวาน ({formatDate(date)}) มีพนักงาน {count} คนที่ยังไม่ได้ตรวจสอบการเข้างาน (ไม่พบเช็คอิน/มาสาย) — ตรวจดูว่าใครมาจริง ใครมีคนเข้าแทน ก่อนที่ข้อมูลจะเลือนหาย
       </p>
       <a href={`/attendance?tab=review&start=${date}&end=${date}`} className="rounded-full bg-orange-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700">
         ตรวจสอบเลย

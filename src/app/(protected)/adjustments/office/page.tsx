@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import DateInput from "@/components/DateInput";
+import { formatDate } from "@/lib/dateFormat";
 
 type AdjustmentType =
   | "OT" | "ABSENCE" | "LEAVE" | "LATE" | "HOLIDAY" | "TRANSPORT_ADVANCE" | "TRANSPORT_REPAY"
@@ -163,7 +165,7 @@ export default function OfficeAdjustmentsPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-gray-500">วันที่</label>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border-2 border-gray-200 px-3 py-2 text-sm font-bold text-gray-800" />
+            <DateInput value={date} onChange={(v) => setDate(v)} className="rounded-lg border-2 border-gray-200 px-3 py-2 text-sm font-bold text-gray-800" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-gray-500">ประเภท</label>
@@ -231,9 +233,9 @@ export default function OfficeAdjustmentsPage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">ช่วงวันที่</label>
-        <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
+        <DateInput value={start} onChange={(v) => setStart(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
         <span>-</span>
-        <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
+        <DateInput value={end} onChange={(v) => setEnd(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
       </div>
 
       {loading ? (
@@ -262,7 +264,7 @@ export default function OfficeAdjustmentsPage() {
               ) : (
                 entries.map((e) => (
                   <tr key={e.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 text-gray-600">{e.date}</td>
+                    <td className="px-4 py-2 tabular-nums text-gray-600">{formatDate(e.date)}</td>
                     <td className="px-4 py-2 font-bold text-gray-800">{e.employeeName}</td>
                     <td className="px-4 py-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${TYPE_BADGE[e.type]}`}>{TYPE_LABEL[e.type]}</span>

@@ -126,6 +126,11 @@ model Branch {
   // flips it (see branchClosure.ts). Non-null also means "HR closed this on
   // purpose", so the POS sync must not reopen it just because POS still lists it.
   closedFrom DateTime? @db.Date
+  // Opening day of a shop that's set up here before it opens ("กำลังจะเปิด").
+  // The branch stays isActive so HR can prepare staff and the weekly roster,
+  // but until this date it takes no check-ins or dated shifts and isn't
+  // counted as short-staffed (see isBranchOpenOn in branchClosure.ts).
+  opensFrom  DateTime? @db.Date
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

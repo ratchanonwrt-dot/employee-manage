@@ -7,6 +7,7 @@ import EffectiveFromSelect from "@/components/EffectiveFromSelect";
 import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 import { teamBadgeClass } from "@/lib/teamColors";
 import { PAYMENT_CHANNEL_OPTIONS, PAYMENT_CHANNEL_LABEL } from "@/lib/paymentChannel";
+import { formatDateTime } from "@/lib/dateFormat";
 
 interface RoomOption {
   id: string;
@@ -332,7 +333,7 @@ export default function FactoryEmployeeRow({
                 {editHistory.map((h) => (
                   <li key={h.id}>
                     <span className="font-bold text-gray-700">
-                      {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                      {formatDateTime(h.createdAt)} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
                       {h.effectiveFrom && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">มีผลตั้งแต่{payPeriodLabel(h.effectiveFrom)}</span>}
                     </span>
                     {Object.keys(h.changes).length > 0 && (

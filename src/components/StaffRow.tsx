@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/permissions";
 import EffectiveFromSelect from "@/components/EffectiveFromSelect";
 import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
 import { PAYMENT_CHANNEL_OPTIONS, PAYMENT_CHANNEL_LABEL } from "@/lib/paymentChannel";
+import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 interface BranchOption {
   id: string;
@@ -393,7 +394,7 @@ export default function StaffRow({
               <ul className="space-y-1">
                 {history.map((h) => (
                   <li key={h.id}>
-                    {new Date(h.createdAt).toLocaleDateString("th-TH")} — {h.fromBranch ? h.fromBranch.name : "ยังไม่ระบุ"} → {h.toBranch ? h.toBranch.name : "ยังไม่ระบุ"} (โดย {h.changedByUser.name})
+                    {formatDateTime(h.createdAt)} — {h.fromBranch ? h.fromBranch.name : "ยังไม่ระบุ"} → {h.toBranch ? h.toBranch.name : "ยังไม่ระบุ"} (โดย {h.changedByUser.name})
                   </li>
                 ))}
               </ul>
@@ -413,7 +414,7 @@ export default function StaffRow({
                 {editHistory.map((h) => (
                   <li key={h.id}>
                     <span className="font-bold text-gray-700">
-                      {new Date(h.createdAt).toLocaleString("th-TH")} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
+                      {formatDateTime(h.createdAt)} — {actionLabel[h.action]} (โดย {h.changedByUser.name})
                       {h.effectiveFrom && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">มีผลตั้งแต่{payPeriodLabel(h.effectiveFrom)}</span>}
                     </span>
                     {Object.keys(h.changes).length > 0 && (
@@ -612,7 +613,7 @@ export default function StaffRow({
                 <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3">
                   <p className="mb-2 text-xs font-medium text-amber-800">
                     {employeeType === "ROTATING"
-                      ? "สาขาที่ไม่รับพนักงานสลับ แต่ให้คนนี้ไปได้ (สาขาที่สลับได้ ไปได้อยู่แล้ว)"
+                      ? "สาขาที่เดินทางด้วยรถไฟไม่ได้ แต่ให้คนนี้ไปได้ (สาขาที่รถไฟไปได้ ไปได้อยู่แล้ว)"
                       : "สาขาที่คนนี้ไปได้ นอกจากสาขาประจำ"}
                   </p>
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-4">

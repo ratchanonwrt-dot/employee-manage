@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import BranchStatusControl from "@/components/BranchStatusControl";
 import BranchStaffPanel from "@/components/BranchStaffPanel";
+import BranchRailToggle from "@/components/BranchRailToggle";
 import { BRANCH_TABLE_COLUMNS } from "@/lib/branchTable";
 import { hasPermission } from "@/lib/permissions";
 
@@ -14,6 +15,8 @@ interface Branch {
   isActive: boolean;
   /** "YYYY-MM-DD" first closed day — past = closed, future = scheduled close. */
   closedFrom: string | null;
+  /** "YYYY-MM-DD" opening day of a branch added before it opens; null = open. */
+  opensFrom: string | null;
   canRotate: boolean;
   transportPerTrip: number | null;
   monRequired: number;
@@ -70,7 +73,6 @@ export default function BranchRow({
   const canEdit = (key: string) => hasPermission(permissions, key);
   const canEditAnyField =
     DAY_FIELDS.some(([, , key]) => canEdit(key)) ||
-    canEdit("branch.edit.canRotate") ||
     canEdit("branch.edit.transportPerTrip") ||
     canEdit("branch.edit.notes") ||
     canEdit("branch.edit.phone") ||
@@ -86,7 +88,6 @@ export default function BranchRow({
     satRequired: branch.satRequired,
     sunRequired: branch.sunRequired,
   });
-  const [canRotate, setCanRotate] = useState(branch.canRotate);
   const [transportPerTrip, setTransportPerTrip] = useState(branch.transportPerTrip != null ? String(branch.transportPerTrip) : "");
   const [notes, setNotes] = useState(branch.notes ?? "");
   const [phone, setPhone] = useState(branch.phone ?? "");
@@ -106,7 +107,6 @@ export default function BranchRow({
     for (const [field, , key] of DAY_FIELDS) {
       if (canEdit(key)) body[field] = values[field];
     }
-    if (canEdit("branch.edit.canRotate")) body.canRotate = canRotate;
     if (canEdit("branch.edit.transportPerTrip")) body.transportPerTrip = transportPerTrip ? Number(transportPerTrip) : null;
     if (canEdit("branch.edit.notes")) body.notes = notes || null;
     if (canEdit("branch.edit.phone")) body.phone = phone.trim();
@@ -172,17 +172,12 @@ export default function BranchRow({
         )
       )}
       <td className="px-3 py-2 text-center">
-        {editing && canEdit("branch.edit.canRotate") ? (
-          <input type="checkbox" checked={canRotate} onChange={(e) => setCanRotate(e.target.checked)} />
-        ) : branch.canRotate ? (
-          <span className="whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">ไปได้ทุกคน</span>
-        ) : summary.namedRotatingCount > 0 ? (
-          <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-            เฉพาะที่ระบุชื่อ ({summary.namedRotatingCount})
-          </span>
-        ) : (
-          <span className="whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500">ไม่รับ</span>
-        )}
+        <BranchRailToggle
+          branchId={branch.id}
+          canRotate={branch.canRotate}
+          namedRotatingCount={summary.namedRotatingCount}
+          canEdit={canEdit("branch.edit.canRotate")}
+        />
       </td>
       <td className="px-3 py-2 text-center">
         <button
@@ -307,11 +302,12 @@ export default function BranchRow({
       </td>
       <td className="px-3 py-2">
         <BranchStatusControl
-          key={`${branch.isActive}-${branch.closedFrom}`}
+          key={`${branch.isActive}-${branch.closedFrom}-${branch.opensFrom}`}
           branchId={branch.id}
           branchName={branch.name}
           isActive={branch.isActive}
           closedFrom={branch.closedFrom}
+          opensFrom={branch.opensFrom}
           homeStaffNames={summary.homeStaffNames}
           weeklyShiftCount={summary.weeklyShiftCount}
           canEdit={canEdit("branch.edit.status")}

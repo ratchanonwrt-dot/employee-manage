@@ -7,6 +7,8 @@ import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ClosedPeriodBankPanel from "@/components/ClosedPeriodBankPanel";
 import UnconfirmedBranchList from "@/components/UnconfirmedBranchList";
 import ReopenPeriodButton from "@/components/ReopenPeriodButton";
+import DateInput from "@/components/DateInput";
+import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 interface BranchConfirmationRow {
   branchId: string;
@@ -89,15 +91,14 @@ export default function PtPayrollClient({
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">สัปดาห์ (เริ่มวันจันทร์)</label>
-        <input
-          type="date"
+        <DateInput
           value={weekStart}
-          onChange={(e) => setWeekStart(snapToMonday(e.target.value))}
+          onChange={(v) => setWeekStart(snapToMonday(v))}
           className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
         />
         {weekEnd && (
           <span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">
-            {weekStart} ถึง {weekEnd} (จ่าย {new Date(new Date(`${weekEnd}T00:00:00`).getTime() + 86400000).toLocaleDateString("th-TH")})
+            {formatDate(weekStart)} ถึง {formatDate(weekEnd)} (จ่าย {formatDate(new Date(Date.parse(`${weekEnd}T00:00:00.000Z`) + 86400000))})
           </span>
         )}
         <button
@@ -112,7 +113,7 @@ export default function PtPayrollClient({
         {closed ? (
           <>
             <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+              🔒 ปิดรอบแล้วเมื่อ {formatDateTime(closedAt)} โดย {closedByName}
             </span>
             {canReopen && payrollRunId && (
               <ReopenPeriodButton payrollRunId={payrollRunId} onReopened={() => { load(); loadConfirmations(); }} />
@@ -129,7 +130,7 @@ export default function PtPayrollClient({
                 weekStart={weekStart}
                 disabled={!allConfirmed}
                 disabledReason={!allConfirmed ? "ต้องรอสาขายืนยันข้อมูลครบทุกสาขาก่อน" : undefined}
-                confirmLabel={`สัปดาห์ ${weekStart}`}
+                confirmLabel={`สัปดาห์ ${formatDate(weekStart)}`}
                 onClosed={() => {
                   load();
                   loadConfirmations();

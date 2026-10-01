@@ -29,6 +29,8 @@ const schema = z.object({
   address: z.string().optional(),
   phone: z.string().optional(),
   notes: z.string().optional(),
+  // Opening day for a shop added before it opens ("กำลังจะเปิด").
+  opensFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   canRotate: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   monRequired: requirement.optional(),
@@ -54,6 +56,7 @@ export async function POST(req: NextRequest) {
         ...parsed.data,
         code: parsed.data.code.toUpperCase(),
         transportPerTrip: parsed.data.transportPerTrip ?? undefined,
+        opensFrom: parsed.data.opensFrom ? new Date(`${parsed.data.opensFrom}T00:00:00.000Z`) : undefined,
       },
     });
     return NextResponse.json({ ok: true, branch });

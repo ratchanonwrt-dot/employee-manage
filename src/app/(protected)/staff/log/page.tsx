@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import BranchLogFilter from "@/components/BranchLogFilter";
+import { formatDateTime } from "@/lib/dateFormat";
 
 interface RawChange {
   from: unknown;
@@ -91,7 +92,7 @@ export default async function StaffLogPage({ searchParams }: { searchParams: { b
               }
               return (
                 <li key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                  <span className="w-40 shrink-0 text-xs font-medium text-gray-400">{new Date(e.createdAt).toLocaleString("th-TH")}</span>
+                  <span className="w-40 shrink-0 text-xs font-medium text-gray-400">{formatDateTime(e.createdAt)}</span>
                   <Link href={`/staff/${e.employeeId}`} className="font-bold text-brand-700 hover:underline">
                     {e.employeeName}
                   </Link>

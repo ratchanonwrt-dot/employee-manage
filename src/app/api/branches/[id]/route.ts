@@ -19,6 +19,8 @@ const schema = z.object({
   isActive: z.boolean().optional(),
   // "ปิดตั้งแต่วันไหน" — null reopens (or cancels a scheduled close).
   closedFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  // "กำลังจะเปิด" — opening day of a branch set up ahead of time; null = already open.
+  opensFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   canRotate: z.boolean().optional(),
   transportPerTrip: z.number().min(0).nullable().optional(),
   monRequired: requirement.optional(),
@@ -65,6 +67,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     data.isActive = isActiveForClosedFrom(closedFrom);
   } else if ("isActive" in data) {
     data.closedFrom = data.isActive ? null : currentWorkDate();
+  }
+  if ("opensFrom" in data) data.opensFrom = data.opensFrom ? parseDateKey(data.opensFrom as string) : null;
+
+  const current = await prisma.branch.findUnique({ where: { id: params.id }, select: { opensFrom: true, closedFrom: true } });
+  if (!current) return NextResponse.json({ error: "ไม่พบสาขา" }, { status: 404 });
+  const finalOpens = ("opensFrom" in data ? data.opensFrom : current.opensFrom) as Date | null;
+  const finalCloses = ("closedFrom" in data ? data.closedFrom : current.closedFrom) as Date | null;
+  if (finalOpens && finalCloses && finalCloses.getTime() <= finalOpens.getTime()) {
+    return NextResponse.json({ error: "วันปิดสาขาต้องอยู่หลังวันเปิดสาขา" }, { status: 400 });
   }
 
   const branch = await prisma.branch.update({ where: { id: params.id }, data });

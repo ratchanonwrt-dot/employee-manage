@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DateInput from "@/components/DateInput";
 import { useRouter } from "next/navigation";
 
 export default function AddBranchForm() {
@@ -10,6 +11,8 @@ export default function AddBranchForm() {
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
+  // Opening day for a branch added before it opens ("กำลังจะเปิด"); blank = open now.
+  const [opensFrom, setOpensFrom] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -20,7 +23,7 @@ export default function AddBranchForm() {
     const res = await fetch("/api/branches", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, name, address, phone, notes: notes || undefined }),
+      body: JSON.stringify({ code, name, address, phone, notes: notes || undefined, opensFrom: opensFrom || undefined }),
     });
     const data = await res.json();
     setLoading(false);
@@ -33,6 +36,7 @@ export default function AddBranchForm() {
     setAddress("");
     setPhone("");
     setNotes("");
+    setOpensFrom("");
     router.refresh();
   }
 
@@ -70,6 +74,10 @@ export default function AddBranchForm() {
         onChange={(e) => setNotes(e.target.value)}
         className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2"
       />
+      <label className="flex items-center gap-2 text-xs font-bold text-gray-500">
+        🚧 จะเปิดวันที่ (ถ้ายังไม่เปิด)
+        <DateInput value={opensFrom} onChange={setOpensFrom} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal" />
+      </label>
       <button type="submit" disabled={loading} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
         {loading ? "กำลังเพิ่ม..." : "เพิ่มสาขา"}
       </button>

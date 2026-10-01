@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import PrintButton from "@/components/PrintButton";
 import { buildPayslipData, loadPayrollRunForPayslips, PERIOD_LABEL, type SlipData } from "@/lib/payslipData";
+import { formatDate } from "@/lib/dateFormat";
 
 function NotFound({ message }: { message: string }) {
   return (
@@ -10,10 +11,6 @@ function NotFound({ message }: { message: string }) {
       <p className="text-lg font-bold text-gray-400">{message}</p>
     </div>
   );
-}
-
-function formatDate(d: Date) {
-  return d.toLocaleDateString("th-TH", { dateStyle: "long", timeZone: "UTC" });
 }
 
 function Slip({ data, periodLabel, payDateLabel }: { data: SlipData; periodLabel: string; payDateLabel: string }) {

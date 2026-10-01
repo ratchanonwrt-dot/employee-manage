@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { requirePermission } from "@/lib/rolePermissions";
 import { WEEKDAYS, computeCoverage } from "@/lib/shiftCoverage";
+import { isBranchOpenOn } from "@/lib/branchClosure";
+import { currentWorkDate } from "@/lib/attendance";
 
 export async function GET() {
   const staff = await requireStaff();
@@ -26,8 +28,10 @@ export async function GET() {
     prisma.weeklyShiftAssignment.findMany(),
   ]);
 
+  // A branch that hasn't opened yet would otherwise show as short every day.
+  const today = currentWorkDate();
   const coverage = Object.fromEntries(
-    WEEKDAYS.map((day) => [day, computeCoverage(branches, assignments, day)])
+    WEEKDAYS.map((day) => [day, computeCoverage(branches.filter((b) => isBranchOpenOn(b, today)), assignments, day)])
   );
 
   return NextResponse.json({
@@ -98,7 +102,9 @@ export async function POST(req: NextRequest) {
       const named = await prisma.employeeAllowedBranch.findUnique({
         where: { employeeId_branchId: { employeeId: target.id, branchId } },
       });
-      if (!named) return NextResponse.json({ error: "สาขานี้ไม่รับพนักงานสลับ" }, { status: 400 });
+      if (!named) {
+        return NextResponse.json({ error: "สาขานี้เดินทางด้วยรถไฟไม่ได้ — พนักงานหอไปได้เฉพาะคนที่ระบุชื่อไว้ที่สาขา" }, { status: 400 });
+      }
     }
   }
 

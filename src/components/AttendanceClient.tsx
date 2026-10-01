@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import DateInput from "@/components/DateInput";
+import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 /** HR's view of one day: what the roster promised, next to what the tablets
  * actually recorded. Every row carries its own photographic evidence, which is
@@ -206,10 +208,9 @@ export default function AttendanceClient({
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <label className="text-sm font-bold text-gray-700">วันที่</label>
-            <input
-              type="date"
+            <DateInput
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(v) => setDate(v)}
               className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
             />
             <select
@@ -528,7 +529,7 @@ function ManualPunchDialog({
       <div className="w-full max-w-sm rounded-2xl bg-white p-6">
         <h3 className="text-lg font-extrabold text-gray-800">เพิ่มเวลาย้อนหลัง</h3>
         <p className="mt-1 text-sm text-gray-500">
-          {row.name} · {branch.name} · {date}
+          {row.name} · {branch.name} · {formatDate(date)}
         </p>
         <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
           รายการนี้จะถูกบันทึกว่า &quot;HR บันทึกเอง&quot; และไม่มีรูปยืนยัน
@@ -686,9 +687,9 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-gray-500">{new Date(d.pairedAt).toLocaleString("th-TH")}</td>
+                    <td className="px-4 py-2 text-gray-500">{formatDateTime(d.pairedAt)}</td>
                     <td className="px-4 py-2 text-gray-500">
-                      {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("th-TH") : "-"}
+                      {formatDateTime(d.lastSeenAt, "-")}
                     </td>
                     <td className="px-4 py-2 text-center text-gray-600">{d.punchCount}</td>
                     <td className="px-4 py-2">
@@ -860,17 +861,15 @@ function ReviewPanel({ canGenerate, initialStart, initialEnd }: { canGenerate: b
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-bold text-gray-700">ตั้งแต่</label>
-        <input
-          type="date"
+        <DateInput
           value={start}
-          onChange={(e) => setStart(e.target.value)}
+          onChange={(v) => setStart(v)}
           className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
         />
         <label className="text-sm font-bold text-gray-700">ถึง</label>
-        <input
-          type="date"
+        <DateInput
           value={end}
-          onChange={(e) => setEnd(e.target.value)}
+          onChange={(v) => setEnd(v)}
           className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none"
         />
         <button
@@ -970,7 +969,7 @@ function ReviewPanel({ canGenerate, initialStart, initialEnd }: { canGenerate: b
                           />
                         </td>
                       )}
-                      <td className="px-4 py-2 tabular-nums text-gray-600">{f.date}</td>
+                      <td className="px-4 py-2 tabular-nums text-gray-600">{formatDate(f.date)}</td>
                       <td className="px-4 py-2 font-bold text-gray-800">{f.name}</td>
                       <td className="px-4 py-2 text-gray-500">{f.branchName}</td>
                       <td className="px-4 py-2">

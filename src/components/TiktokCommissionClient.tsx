@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
+import DateInput from "@/components/DateInput";
+import { formatDate } from "@/lib/dateFormat";
 
 interface Entry {
   id: string;
@@ -120,7 +122,7 @@ export default function TiktokCommissionClient({ canRecord, canApprove }: { canR
 
   async function handleDelete(entry: Entry) {
     const groupWarning = entry.groupId ? "\n(ลบเฉพาะรายการของคนนี้ — รายการของคนที่ live ด้วยกันจะยังอยู่)" : "";
-    if (!confirm(`ยืนยันลบรายการ live ของ "${entry.employeeName}" วันที่ ${entry.date}?${groupWarning}`)) return;
+    if (!confirm(`ยืนยันลบรายการ live ของ "${entry.employeeName}" วันที่ ${formatDate(entry.date)}?${groupWarning}`)) return;
     setBusyId(entry.id);
     const res = await fetch(`/api/tiktok-commissions/${entry.id}`, { method: "DELETE" });
     setBusyId(null);
@@ -205,7 +207,7 @@ export default function TiktokCommissionClient({ canRecord, canApprove }: { canR
               ))}
             </div>
           </div>
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          <DateInput required value={date} onChange={(v) => setDate(v)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
           <input
             type="number"
             min={0}
@@ -263,7 +265,7 @@ export default function TiktokCommissionClient({ canRecord, canApprove }: { canR
                   const coHosts = coHostsByEntryId.get(e.id) ?? [];
                   return (
                     <tr key={e.id} className="border-t border-gray-100">
-                      <td className="px-4 py-2 font-bold text-gray-700">{e.date}</td>
+                      <td className="px-4 py-2 font-bold tabular-nums text-gray-700">{formatDate(e.date)}</td>
                       <td className="px-3 py-2 text-gray-700">
                         {e.employeeName}
                         {coHosts.length > 0 && (

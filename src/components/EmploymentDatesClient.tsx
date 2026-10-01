@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
+import DateInput from "@/components/DateInput";
 
 type Tab = "branch" | "factory" | "office";
 
@@ -227,10 +228,9 @@ export default function EmploymentDatesClient({
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex items-center gap-2">
-                        <input
-                          type="date"
+                        <DateInput
                           value={draft.hireDate}
-                          onChange={(ev) => setDraft(e.id, "hireDate", ev.target.value)}
+                          onChange={(v) => setDraft(e.id, "hireDate", v)}
                           className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
                         />
                         {isNewThisMonth && (
@@ -240,10 +240,9 @@ export default function EmploymentDatesClient({
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex items-center gap-2">
-                        <input
-                          type="date"
+                        <DateInput
                           value={draft.resignDate}
-                          onChange={(ev) => setDraft(e.id, "resignDate", ev.target.value)}
+                          onChange={(v) => setDraft(e.id, "resignDate", v)}
                           className="rounded-lg border-2 border-gray-200 px-2 py-1 text-xs font-bold text-gray-800"
                         />
                         {isLeavingThisMonth && (

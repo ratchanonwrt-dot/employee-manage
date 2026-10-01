@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
+import DateInput from "@/components/DateInput";
+import { formatDate, formatDayMonth, formatMonth } from "@/lib/dateFormat";
 
 type Mode = "period1" | "period2" | "pt";
 
@@ -94,7 +96,7 @@ export default function PayrollReviewClient() {
   const [rosterLoadingId, setRosterLoadingId] = useState<string | null>(null);
 
   const periodType = mode === "period1" ? "BRANCH_PERIOD_1" : mode === "period2" ? "BRANCH_PERIOD_2" : "PART_TIME_WEEKLY";
-  const periodLabel = mode === "period1" ? `งวดที่ 1 เดือน ${month} (1-15)` : mode === "period2" ? `งวดที่ 2 เดือน ${month} (16-สิ้นเดือน)` : `สัปดาห์ ${weekStart}`;
+  const periodLabel = mode === "period1" ? `งวดที่ 1 เดือน ${formatMonth(month)} (1-15)` : mode === "period2" ? `งวดที่ 2 เดือน ${formatMonth(month)} (16-สิ้นเดือน)` : `สัปดาห์ ${formatDate(weekStart)}`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,7 +166,7 @@ export default function PayrollReviewClient() {
         {mode !== "pt" ? (
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
         ) : (
-          <input type="date" value={weekStart} onChange={(e) => setWeekStart(snapToMonday(e.target.value))} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
+          <DateInput value={weekStart} onChange={(v) => setWeekStart(snapToMonday(v))} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
         )}
         <span className="rounded-full bg-brand-50 px-4 py-2 text-sm font-bold text-brand-700">{periodLabel}</span>
       </div>
@@ -213,7 +215,7 @@ export default function PayrollReviewClient() {
                       {buildDateRows(rosterCache[b.branchId]).map((row) => (
                         <li key={row.date} className="text-sm">
                           <span className="font-bold text-gray-800">
-                            {row.date.slice(5)} ({weekdayLabel(row.date)})
+                            {formatDayMonth(row.date)} ({weekdayLabel(row.date)})
                           </span>
                           <span className="text-gray-500"> - </span>
                           {row.names.length === 0 ? (

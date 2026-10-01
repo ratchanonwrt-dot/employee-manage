@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/requireStaff";
 import { getWeekday, requiredFor, resolveForDate, datesOfMonth, dateKey } from "@/lib/shiftCoverage";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
+import { isBranchOpenOn } from "@/lib/branchClosure";
 
 export async function GET(req: NextRequest) {
   const staff = await requireStaff();
@@ -92,6 +93,7 @@ export async function GET(req: NextRequest) {
     }
     const shortBranches: string[] = [];
     for (const b of branches) {
+      if (!isBranchOpenOn(b, d)) continue; // not open yet / already closed that day
       const required = requiredFor(b, wd);
       const actual = counts.get(b.id) ?? 0;
       if (actual < required) shortBranches.push(`${b.name} (-${required - actual})`);

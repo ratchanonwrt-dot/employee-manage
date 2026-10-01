@@ -12,6 +12,13 @@ export function isBranchClosedOn(branch: { closedFrom: Date | null }, date: Date
   return branch.closedFrom != null && date.getTime() >= branch.closedFrom.getTime();
 }
 
+/** False before an upcoming branch's opening day ("กำลังจะเปิด") and from its
+ * closing day on — the one test for "does this shop operate on `date`". */
+export function isBranchOpenOn(branch: { opensFrom: Date | null; closedFrom: Date | null }, date: Date): boolean {
+  if (branch.opensFrom != null && date.getTime() < branch.opensFrom.getTime()) return false;
+  return !isBranchClosedOn(branch, date);
+}
+
 /** isActive for a branch closing from `closedFrom`: a past/today date closes it
  * now, a future one leaves it open until applyScheduledBranchClosures() reaches it. */
 export function isActiveForClosedFrom(closedFrom: Date | null, today: Date = currentWorkDate()): boolean {

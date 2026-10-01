@@ -6,6 +6,7 @@ import clsx from "clsx";
 import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 import AdvanceCell from "@/components/AdvanceCell";
+import { formatDateTime } from "@/lib/dateFormat";
 
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
@@ -213,7 +214,7 @@ export default function FactoryPayrollClient({
         {closed ? (
           <>
             <span className="rounded-full bg-gray-200 px-4 py-2 text-sm font-extrabold text-gray-700">
-              🔒 ปิดรอบแล้วเมื่อ {closedAt ? new Date(closedAt).toLocaleString("th-TH") : ""} โดย {closedByName}
+              🔒 ปิดรอบแล้วเมื่อ {formatDateTime(closedAt)} โดย {closedByName}
             </span>
             {canReopen && payrollRunId && (
               <ReopenPeriodButton payrollRunId={payrollRunId} endpoint="/api/factory/periods" onReopened={load} />
