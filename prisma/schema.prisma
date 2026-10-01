@@ -731,6 +731,10 @@ model PayrollRunLine {
   transportTotal   Decimal @db.Decimal(10, 2) // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range (manual ledger entries, not auto-calculated)
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount; once-a-month, same gate as utilityDeduction
+  // Automatic social security months (Oct 2026+): the month's wage the deduction was
+  // computed from (0 on a non-final period). Null = HR-typed amount months. Read by the
+  // ภงด.1/สปส report so the filed base matches what was deducted.
+  socialSecurityWage Decimal? @db.Decimal(10, 2)
   withholdingTax          Decimal @default(0) @db.Decimal(10, 2) // 3% of (basePay + otPay), every period
   totalPay         Decimal @db.Decimal(10, 2)
 
@@ -967,6 +971,10 @@ model FactoryPayrollRunLine {
   adjustmentDeduction  Decimal @default(0) @db.Decimal(10, 2)
   utilityDeduction     Decimal @db.Decimal(10, 2)
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2)
+  // Automatic social security months (Oct 2026+): the month's wage the deduction was
+  // computed from (0 on a non-final period). Null = HR-typed amount months. Read by the
+  // ภงด.1/สปส report so the filed base matches what was deducted.
+  socialSecurityWage Decimal? @db.Decimal(10, 2)
   withholdingTax          Decimal @default(0) @db.Decimal(10, 2)
   basePay              Decimal @db.Decimal(10, 2)
   totalPay             Decimal @db.Decimal(10, 2)
@@ -1009,6 +1017,10 @@ model OfficePayrollRunLine {
   leaveCount       Int     @default(0) // informational only — LEAVE never deducts
   basePay          Decimal @db.Decimal(10, 2)
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount
+  // Automatic social security months (Oct 2026+): the month's wage the deduction was
+  // computed from (0 on a non-final period). Null = HR-typed amount months. Read by the
+  // ภงด.1/สปส report so the filed base matches what was deducted.
+  socialSecurityWage Decimal? @db.Decimal(10, 2)
   withholdingTax   Decimal @default(0) @db.Decimal(10, 2) // 3% of (basePay + otPay), freelance only
   totalPay         Decimal @db.Decimal(10, 2)
 

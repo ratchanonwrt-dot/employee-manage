@@ -20,6 +20,68 @@ export const STANDARD_MONTH_DAYS = 30;
 // left. PT (one deduction a month) and Office (monthly) are capped directly.
 export const SOCIAL_SECURITY_MONTHLY_CAP = 875;
 
+// ประกันสังคมอัตโนมัติ — ตั้งแต่เดือนนี้เป็นต้นไป ระบบคิดเงินสมทบเองเดือนละครั้งในรอบสิ้นเดือน
+// (งวด 2 / รอบเดือนของออฟฟิส) จาก "ค่าจ้างที่ได้รับจริงในเดือน" แทนตัวเลขที่ HR พิมพ์เองต่องวด:
+// 5% ของค่าจ้าง โดยฐานไม่เกินเพดาน 17,500 (= 875) และไม่ต่ำกว่าฐานขั้นต่ำ 1,650 ตามประกาศ สปส.
+// ลาโดยไม่รับค่าจ้างจนค่าจ้างต่ำกว่าเพดาน → คิด 5% จากยอดที่ได้รับจริง; ยังเกินเพดาน → 875 เท่าเดิม.
+// เดือนก่อนหน้านี้ (ก.ย. 2569 ลงไป) ยังใช้ตัวเลขที่ HR ตั้งไว้เหมือนเดิม ไม่ย้อนแก้รอบที่ปิดไปแล้ว.
+export const AUTO_SOCIAL_SECURITY_FROM_MONTH = "2026-10";
+export const SOCIAL_SECURITY_RATE = 0.05;
+export const SOCIAL_SECURITY_WAGE_CAP = 17_500;
+export const SOCIAL_SECURITY_WAGE_FLOOR = 1_650;
+
+/** True when `month` ("YYYY-MM") uses automatic social security. */
+export function usesAutoSocialSecurity(month: string): boolean {
+  return month.slice(0, 7) >= AUTO_SOCIAL_SECURITY_FROM_MONTH;
+}
+
+/** เงินสมทบของเดือนจากค่าจ้างที่ได้รับจริง — ไม่มีค่าจ้างเลย = ไม่หัก. */
+export function socialSecurityForWage(wage: number): number {
+  if (wage <= 0) return 0;
+  const base = Math.min(Math.max(wage, SOCIAL_SECURITY_WAGE_FLOOR), SOCIAL_SECURITY_WAGE_CAP);
+  return roundMoney(base * SOCIAL_SECURITY_RATE);
+}
+
+// รายการที่ "ลดค่าจ้าง" จริง (ลาไม่รับค่าจ้าง/ขาด/สาย) — เบิกล่วงหน้า/รายหักอื่นๆ ไม่ใช่การลดค่าจ้าง
+// แค่หักจากยอดโอน จึงไม่นับลดฐานประกันสังคม.
+const UNPAID_LEAVE_TYPES: PayrollAdjustmentType[] = ["ABSENCE", "LEAVE", "LATE"];
+
+/** employeeId → ยอดขาด/ลา/สายทั้งเดือน — ส่งแถวของ "ทั้งเดือน" เข้ามา (routes โหลดทั้งเดือนอยู่แล้ว). */
+export function unpaidLeaveByEmployee(rows: { employeeId: string; type: PayrollAdjustmentType; amount: number }[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    if (!UNPAID_LEAVE_TYPES.includes(r.type)) continue;
+    map.set(r.employeeId, (map.get(r.employeeId) ?? 0) + r.amount);
+  }
+  return map;
+}
+
+/** ส่งให้ตัวคำนวณสาขา/โรงงานเมื่อเดือนนั้นใช้ประกันสังคมอัตโนมัติ. */
+export interface AutoSocialSecurityInput {
+  monthUnpaidLeaveById: Map<string, number>;
+  // ค่าจ้างพื้นฐานงวด 1 ที่จ่ายไปจริง (จากรอบที่ปิดแล้ว) — ไม่มี = คำนวณงวด 1 ใหม่ด้วยสูตรเดียวกัน
+  period1BasePayById: Map<string, number>;
+}
+
+/** ประกันสังคมอัตโนมัติของ 1 คน ในรอบที่กำลังคิด. หักเฉพาะรอบสุดท้ายของเดือนของคนนั้น —
+ * ปกติคือรอบสิ้นเดือน แต่คนที่ลาออกภายในงวด 1 ไม่มีงวด 2 ให้หัก จึงหักในงวด 1 แทน.
+ * คืน wage = ฐานค่าจ้างที่ใช้คิด (เก็บลงบรรทัดที่ปิดรอบไว้ให้รายงาน สปส. ใช้ตัวเลขเดียวกัน). */
+export function autoSocialSecurity(opts: {
+  enabled: boolean;
+  isMonthEndPeriod: boolean;
+  resignDate?: Date | null;
+  rangeEnd: Date;
+  basePayThisPeriod: number;
+  earlierBasePayThisMonth: number;
+  monthUnpaidLeave: number;
+  alreadyThisMonth: number;
+}): { deduction: number; wage: number } {
+  const isFinalForEmployee = opts.isMonthEndPeriod || (opts.resignDate != null && opts.resignDate.getTime() <= opts.rangeEnd.getTime());
+  if (!opts.enabled || !isFinalForEmployee) return { deduction: 0, wage: 0 };
+  const wage = roundMoney(Math.max(0, opts.earlierBasePayThisMonth + opts.basePayThisPeriod - opts.monthUnpaidLeave));
+  return { deduction: Math.max(0, socialSecurityForWage(wage) - opts.alreadyThisMonth), wage };
+}
+
 // Every payroll amount is displayed/stored as whole baht — over .5 rounds up,
 // under .5 rounds down (JS Math.round's default behavior for non-negative
 // numbers), no decimal places anywhere in payroll output.
@@ -141,7 +203,7 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
   for (const r of rows) {
     const totals =
       map.get(r.employeeId) ??
-      { otAmount: 0, holidayAmount: 0, transportPay: 0, otherIncomeAmount: 0, deductionAmount: 0, advanceAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
+      { otAmount: 0, holidayAmount: 0, transportPay: 0, otherIncomeAmount: 0, deductionAmount: 0, unpaidLeaveAmount: 0, advanceAmount: 0, otCount: 0, holidayCount: 0, leaveCount: 0 };
     switch (r.type) {
       case "OT":
         totals.otAmount += r.amount;
@@ -163,6 +225,7 @@ export function buildAdjustmentMap(rows: { employeeId: string; type: PayrollAdju
         break;
       default: // ABSENCE, LEAVE, LATE, ADVANCE, OTHER_DEDUCTION, OTHER_ADVANCE, WELFARE_FUND
         totals.deductionAmount += r.amount;
+        if (UNPAID_LEAVE_TYPES.includes(r.type)) totals.unpaidLeaveAmount += r.amount;
         if (r.type === "ADVANCE") totals.advanceAmount += r.amount;
         if (r.type === "LEAVE") totals.leaveCount += 1;
     }
@@ -325,6 +388,7 @@ export interface AdjustmentTotals {
   transportPay: number; // TRANSPORT_ADVANCE + TRANSPORT_REPAY combined — manual ledger entries, additive, never deferred
   otherIncomeAmount: number; // OTHER_INCOME — additive, never deferred
   deductionAmount: number; // ABSENCE + LEAVE + LATE + ADVANCE + OTHER_DEDUCTION combined
+  unpaidLeaveAmount: number; // ABSENCE + LEAVE + LATE alone — the part that really lowers wages (social security base)
   advanceAmount: number; // ADVANCE alone (also included in deductionAmount) — shown/edited as its own เงินเดือนล่วงหน้า column
   otCount: number;
   holidayCount: number;
@@ -404,6 +468,7 @@ export interface BranchPayrollRow {
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number; // manager-typed flat amount; once-a-month, same gate as utilityDeduction
+  socialSecurityWage: number | null; // automatic months only: the month's wage the deduction was computed from (0 on a non-final period)
   withholdingTax: number; // 3% of net taxable income (excludes OTHER_INCOME reimbursements), every period
   totalPay: number;
   paymentChannel: PaymentChannel;
@@ -427,6 +492,8 @@ export interface ComputeBranchPayrollParams {
   // (บรรทัดที่ปิดรอบแล้ว) — ดู withholdingWithOverride.
   taxOverrideById?: Map<string, number>;
   withholdingPeriod1ById?: Map<string, number>;
+  // เดือนที่ใช้ประกันสังคมอัตโนมัติ (usesAutoSocialSecurity) — ไม่ส่ง = ใช้ตัวเลขที่ HR ตั้งแบบเดิม
+  autoSocialSecurity?: AutoSocialSecurityInput;
 }
 
 /** ภาษีที่ HR ตั้งเองในรายงานภงด.1 แทนที่ภาษีที่ระบบคำนวณทั้งเดือน — ต้องหักจากเงินเดือนจริง
@@ -458,6 +525,76 @@ export function socialSecurityAlreadyThisMonth(
   return staff.socialSecurityEnabled ? Math.min(staff.socialSecurityAmountPeriod1 ?? 0, SOCIAL_SECURITY_MONTHLY_CAP) : 0;
 }
 
+/** basePay + day tallies for one branch employee over [rangeStart, rangeEnd] —
+ * the period being priced, and (automatic social security) the same month's
+ * Period 1 when its frozen figure isn't available yet. */
+function branchBasePayForRange(
+  s: PayrollStaffInput,
+  weekly: Partial<Record<Weekday, { status: ShiftStatus; branchId: string | null; shiftLength: ShiftLength }>>,
+  overrideByKey: OverrideMap,
+  monthDates: Date[],
+  rangeStart: Date,
+  rangeEnd: Date
+) {
+  let rangeWorkDays = 0;
+  let rangeOffDays = 0;
+  let halfDays = 0;
+  let specialDays = 0;
+  let specialPayTotal = 0;
+  // Calendar days actually employed within this period (clipped by
+  // hireDate/resignDate) — normalized below into the FIXED/ROTATING basePay
+  // numerator. Counts every day regardless of WORKING/OFF status, since rest
+  // days are paid.
+  let paidCalendarDays = 0;
+  let rangeCalendarDays = 0;
+  for (const d of monthDates) {
+    if (d < rangeStart || d > rangeEnd) continue;
+    rangeCalendarDays++;
+    if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
+    paidCalendarDays++;
+    const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
+    const actual = resolveForDate(d, weekly, override);
+    if (actual.status === "WORKING") {
+      rangeWorkDays++;
+      if (s.employeeType === "PART_TIME" && override?.specialRateAmount != null) {
+        specialDays++;
+        specialPayTotal += Number(override.specialRateAmount);
+      } else if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") {
+        halfDays++;
+      }
+    } else if (actual.status === "OFF") {
+      rangeOffDays++;
+    }
+  }
+
+  // A full half-period is always worth exactly 15/30 and a full month 30/30,
+  // regardless of the real calendar length (16-31 Aug, 16-28 Feb) — see
+  // standardRangeDays. Partial employment prorates within the range.
+  const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
+
+  let basePay: number;
+  if (s.employeeType === "PART_TIME") {
+    // salary field = full-day rate; half-day shifts pay a flat rate instead;
+    // special-rate days (urgent ad hoc call-ins) pay whatever amount the
+    // manager typed for that day, replacing both entirely.
+    const fullDays = rangeWorkDays - halfDays - specialDays;
+    basePay = s.salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
+  } else if (s.isDailyRate) {
+    // Permanent (ROTATING/FIXED) staff paid per day actually worked instead
+    // of the flat salary/30 proration — rest/off days are NOT paid, unlike
+    // the normal FIXED/ROTATING model. Rate is manually typed, never derived.
+    basePay = (s.dailyRateAmount ?? 0) * rangeWorkDays;
+  } else {
+    basePay = s.salary * (paidStandardDays / STANDARD_MONTH_DAYS);
+  }
+  return { basePay, rangeWorkDays, rangeOffDays, halfDays, specialDays, paidStandardDays };
+}
+
+/** Day 1–15 of the month — Period 1's range, for pricing it from Period 2. */
+function period1Range(monthDates: Date[]): [Date, Date] {
+  return [monthDates[0], monthDates[Math.min(14, monthDates.length - 1)]];
+}
+
 export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): BranchPayrollRow[] {
   const {
     monthDates,
@@ -472,6 +609,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
     socialSecurityPeriod1ById,
     taxOverrideById,
     withholdingPeriod1ById,
+    autoSocialSecurity: auto,
   } = params;
 
   return staffList.map((s) => {
@@ -487,58 +625,10 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       if (resolveForDate(d, weekly, override).status === "WORKING") monthlyWorkDays++;
     }
 
-    let rangeWorkDays = 0;
-    let rangeOffDays = 0;
-    let halfDays = 0;
-    let specialDays = 0;
-    let specialPayTotal = 0;
-    // Calendar days actually employed within this period (clipped by
-    // hireDate/resignDate) — normalized below into the FIXED/ROTATING basePay
-    // numerator. Counts every day regardless of WORKING/OFF status, since rest
-    // days are paid.
-    let paidCalendarDays = 0;
-    let rangeCalendarDays = 0;
-    for (const d of monthDates) {
-      if (d < rangeStart || d > rangeEnd) continue;
-      rangeCalendarDays++;
-      if (!withinEmployment(d, s.hireDate, s.resignDate)) continue;
-      paidCalendarDays++;
-      const override = overrideByKey.get(`${s.id}:${dateKey(d)}`) ?? null;
-      const actual = resolveForDate(d, weekly, override);
-      if (actual.status === "WORKING") {
-        rangeWorkDays++;
-        if (s.employeeType === "PART_TIME" && override?.specialRateAmount != null) {
-          specialDays++;
-          specialPayTotal += Number(override.specialRateAmount);
-        } else if (s.employeeType === "PART_TIME" && actual.shiftLength === "HALF_DAY") {
-          halfDays++;
-        }
-      } else if (actual.status === "OFF") {
-        rangeOffDays++;
-      }
-    }
-
-    // A full half-period is always worth exactly 15/30 and a full month 30/30,
-    // regardless of the real calendar length (16-31 Aug, 16-28 Feb) — see
-    // standardRangeDays. Partial employment prorates within the range.
-    const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
-
     const salary = s.salary;
-    let basePay: number;
-    if (s.employeeType === "PART_TIME") {
-      // salary field = full-day rate; half-day shifts pay a flat rate instead;
-      // special-rate days (urgent ad hoc call-ins) pay whatever amount the
-      // manager typed for that day, replacing both entirely.
-      const fullDays = rangeWorkDays - halfDays - specialDays;
-      basePay = salary * fullDays + HALF_DAY_RATE * halfDays + specialPayTotal;
-    } else if (s.isDailyRate) {
-      // Permanent (ROTATING/FIXED) staff paid per day actually worked instead
-      // of the flat salary/30 proration — rest/off days are NOT paid, unlike
-      // the normal FIXED/ROTATING model. Rate is manually typed, never derived.
-      basePay = (s.dailyRateAmount ?? 0) * rangeWorkDays;
-    } else {
-      basePay = salary * (paidStandardDays / STANDARD_MONTH_DAYS);
-    }
+    const { basePay, rangeWorkDays, rangeOffDays, halfDays, specialDays, paidStandardDays } = branchBasePayForRange(
+      s, weekly, overrideByKey, monthDates, rangeStart, rangeEnd
+    );
     // OT/holiday/transport/other-income/absence/leave/late are all
     // manager-recorded adjustments (see the dedicated "OT/ขาด/ลา/เบิก" page) —
     // always additive/subtractive on top of basePay, never affecting the
@@ -566,12 +656,36 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
 
     // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
-    const { socialSecurityDeduction, withholdingTax: computedWithholding } = computeStatutoryDeductions(
+    const statutory = computeStatutoryDeductions(
       netBeforeWithholding,
       s,
       applyUtilityDeduction,
       socialSecurityAlreadyThisMonth(applyUtilityDeduction, s, socialSecurityPeriod1ById)
     );
+    const computedWithholding = statutory.withholdingTax;
+    let socialSecurityDeduction = statutory.socialSecurityDeduction;
+    let socialSecurityWage: number | null = null;
+    if (auto) {
+      // Period 2 adds Period 1's pay to reach the whole month's wage — frozen
+      // when Period 1 is closed (what was really paid), else re-priced the same way.
+      const isPeriod2 = rangeStart.getUTCDate() === 16;
+      const [p1Start, p1End] = period1Range(monthDates);
+      const earlier = isPeriod2
+        ? (auto.period1BasePayById.get(s.id) ?? branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).basePay)
+        : 0;
+      const result = autoSocialSecurity({
+        enabled: !!s.socialSecurityEnabled,
+        isMonthEndPeriod: applyUtilityDeduction,
+        resignDate: s.resignDate,
+        rangeEnd,
+        basePayThisPeriod: basePay,
+        earlierBasePayThisMonth: earlier,
+        monthUnpaidLeave: auto.monthUnpaidLeaveById.get(s.id) ?? 0,
+        alreadyThisMonth: isPeriod2 ? (socialSecurityPeriod1ById?.get(s.id) ?? 0) : 0,
+      });
+      socialSecurityDeduction = result.deduction;
+      socialSecurityWage = result.wage;
+    }
     const withholdingTax = withholdingWithOverride(
       computedWithholding,
       taxOverrideById?.get(s.id),
@@ -605,6 +719,7 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
+      socialSecurityWage,
       withholdingTax,
       totalPay: roundMoney(totalPay),
       paymentChannel: s.paymentChannel ?? "OWN_ACCOUNT",
@@ -718,6 +833,7 @@ export interface FactoryPayrollRow {
   utilityDeduction: number;
   utilityBillEntered: boolean;
   socialSecurityDeduction: number;
+  socialSecurityWage: number | null; // automatic months only — see BranchPayrollRow
   withholdingTax: number;
   totalPay: number;
   paymentChannel: PaymentChannel;
@@ -765,6 +881,22 @@ export interface ComputeFactoryPayrollParams {
   // ภาษีที่ตั้งเองทั้งเดือน + ภาษีที่งวด 1 หักไปจริง — ดู withholdingWithOverride.
   taxOverrideById?: Map<string, number>;
   withholdingPeriod1ById?: Map<string, number>;
+  // เดือนที่ใช้ประกันสังคมอัตโนมัติ — ดู ComputeBranchPayrollParams.autoSocialSecurity
+  autoSocialSecurity?: AutoSocialSecurityInput;
+}
+
+/** Factory basePay over a range: salary prorated by standard days employed. */
+function factoryBasePayForRange(e: FactoryEmployeeInput, monthDates: Date[], rangeStart: Date, rangeEnd: Date) {
+  let paidCalendarDays = 0;
+  let rangeCalendarDays = 0;
+  for (const d of monthDates) {
+    if (d < rangeStart || d > rangeEnd) continue;
+    rangeCalendarDays++;
+    if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
+    paidCalendarDays++;
+  }
+  const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
+  return { basePay: e.salary * (paidStandardDays / STANDARD_MONTH_DAYS), paidStandardDays };
 }
 
 /** Factory's equivalent of computeBranchPayrollRows — same statutory-deduction
@@ -814,18 +946,8 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     // standard-days employed in this range over a flat 30-day month, same as
     // branch payroll: a full half-period is always exactly 15/30 regardless of
     // real calendar length (see standardRangeDays).
-    let paidCalendarDays = 0;
-    let rangeCalendarDays = 0;
-    for (const d of monthDates) {
-      if (d < rangeStart || d > rangeEnd) continue;
-      rangeCalendarDays++;
-      if (!withinEmployment(d, e.hireDate, e.resignDate)) continue;
-      paidCalendarDays++;
-    }
-    const paidStandardDays = standardPaidDays(paidCalendarDays, rangeCalendarDays, standardRangeDays(monthDates, rangeStart, rangeEnd));
-
     const salary = e.salary;
-    const basePay = salary * (paidStandardDays / STANDARD_MONTH_DAYS);
+    const { basePay, paidStandardDays } = factoryBasePayForRange(e, monthDates, rangeStart, rangeEnd);
 
     let utilityDeduction = 0;
     let utilityBillEntered = true;
@@ -839,7 +961,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
 
     // otherIncomeAmount excluded — it's advance reimbursement, not taxable income (see computeStatutoryDeductions doc comment).
     const netBeforeWithholding = basePay + otPay + holidayPay + transportPay - adjustmentDeduction;
-    const { socialSecurityDeduction, withholdingTax: computedWithholding } = computeStatutoryDeductions(
+    const statutory = computeStatutoryDeductions(
       netBeforeWithholding,
       {
         socialSecurityEnabled: e.socialSecurityEnabled,
@@ -850,6 +972,27 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       isSecondHalf,
       socialSecurityAlreadyThisMonth(isSecondHalf, e, params.socialSecurityPeriod1ById)
     );
+    const computedWithholding = statutory.withholdingTax;
+    let socialSecurityDeduction = statutory.socialSecurityDeduction;
+    let socialSecurityWage: number | null = null;
+    const auto = params.autoSocialSecurity;
+    if (auto) {
+      const isPeriod2 = rangeStart.getUTCDate() === 16;
+      const [p1Start, p1End] = period1Range(monthDates);
+      const earlier = isPeriod2 ? (auto.period1BasePayById.get(e.id) ?? factoryBasePayForRange(e, monthDates, p1Start, p1End).basePay) : 0;
+      const result = autoSocialSecurity({
+        enabled: e.socialSecurityEnabled,
+        isMonthEndPeriod: isSecondHalf,
+        resignDate: e.resignDate,
+        rangeEnd,
+        basePayThisPeriod: basePay,
+        earlierBasePayThisMonth: earlier,
+        monthUnpaidLeave: auto.monthUnpaidLeaveById.get(e.id) ?? 0,
+        alreadyThisMonth: isPeriod2 ? (params.socialSecurityPeriod1ById?.get(e.id) ?? 0) : 0,
+      });
+      socialSecurityDeduction = result.deduction;
+      socialSecurityWage = result.wage;
+    }
     const withholdingTax = withholdingWithOverride(
       computedWithholding,
       params.taxOverrideById?.get(e.id),
@@ -882,6 +1025,7 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
       utilityDeduction: roundMoney(utilityDeduction),
       utilityBillEntered,
       socialSecurityDeduction,
+      socialSecurityWage,
       withholdingTax,
       totalPay: roundMoney(totalPay),
       paymentChannel: e.paymentChannel ?? "OWN_ACCOUNT",
@@ -905,6 +1049,7 @@ export interface OfficePayrollRow {
   advanceAmount: number; // เงินเดือนล่วงหน้า — ADVANCE alone (also included in adjustmentDeduction above)
   tiktokCommission: number; // sum of this employee's APPROVED TikTok commissions dated within the month
   socialSecurityDeduction: number;
+  socialSecurityWage: number | null; // automatic months only — the month's wage the deduction was computed from
   withholdingTax: number;
   totalPay: number;
 }
@@ -935,6 +1080,8 @@ export interface ComputeOfficePayrollParams {
   tiktokCommissionByEmployee: Map<string, number>;
   // ภาษีที่ตั้งเองทั้งเดือนจากหน้าภงด.1 — ออฟฟิสมีรอบเดียวต่อเดือน จึงหักทั้งก้อนในรอบนี้เลย.
   taxOverrideById?: Map<string, number>;
+  // เดือนที่ใช้ประกันสังคมอัตโนมัติ — ออฟฟิสมีรอบเดียว ใช้แค่ ขาด/ลา/สาย ใน adjustments ของเดือนนี้
+  autoSocialSecurity?: boolean;
 }
 
 /** OFFICE has no period split and no shift schedule — basePay is calendar-day
@@ -969,7 +1116,21 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
     // new ledger types would change real freelance withholding amounts, which
     // nobody asked for here.
     const withholdingTax = withholdingWithOverride(e.isFreelance ? (basePay + otPay) * 0.03 : 0, params.taxOverrideById?.get(e.id), true, 0);
-    const socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(Math.min(e.socialSecurityAmount ?? 0, SOCIAL_SECURITY_MONTHLY_CAP)) : 0;
+    let socialSecurityDeduction = e.socialSecurityEnabled ? roundMoney(Math.min(e.socialSecurityAmount ?? 0, SOCIAL_SECURITY_MONTHLY_CAP)) : 0;
+    let socialSecurityWage: number | null = null;
+    if (params.autoSocialSecurity) {
+      const result = autoSocialSecurity({
+        enabled: e.socialSecurityEnabled,
+        isMonthEndPeriod: true,
+        rangeEnd: monthDates[monthDates.length - 1],
+        basePayThisPeriod: basePay,
+        earlierBasePayThisMonth: 0,
+        monthUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
+        alreadyThisMonth: 0,
+      });
+      socialSecurityDeduction = result.deduction;
+      socialSecurityWage = result.wage;
+    }
     const otherIncomeAmount = roundMoney((e.otherIncomeAmount ?? 0) + (adj?.otherIncomeAmount ?? 0));
     const tiktokCommission = roundMoney(tiktokCommissionByEmployee.get(e.id) ?? 0);
     const totalPay =
@@ -991,6 +1152,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
       advanceAmount: roundMoney(advanceAmount),
       tiktokCommission,
       socialSecurityDeduction,
+      socialSecurityWage,
       withholdingTax: roundMoney(withholdingTax),
       totalPay: roundMoney(totalPay),
     };

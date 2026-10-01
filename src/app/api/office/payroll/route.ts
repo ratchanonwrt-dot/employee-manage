@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, nextMonthStr, computeOfficePayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay, usesAutoSocialSecurity } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadTaxOverrides } from "@/lib/monthlyTaxOverride";
 
@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
       advanceAmount: Number(l.advanceAmount),
       tiktokCommission: Number(l.tiktokCommission),
       socialSecurityDeduction: Number(l.socialSecurityDeduction),
+      socialSecurityWage: l.socialSecurityWage != null ? Number(l.socialSecurityWage) : null,
       withholdingTax: Number(l.withholdingTax),
       totalPay: Number(l.totalPay),
     }));
@@ -112,6 +113,7 @@ export async function GET(req: NextRequest) {
     adjustments,
     tiktokCommissionByEmployee,
     taxOverrideById: await loadTaxOverrides("office", month),
+    autoSocialSecurity: usesAutoSocialSecurity(month),
   });
 
   const resignDateById = new Map(employees.map((e) => [e.id, e.resignDate]));

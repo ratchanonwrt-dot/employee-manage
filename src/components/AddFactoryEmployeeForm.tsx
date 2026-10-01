@@ -155,14 +155,17 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
       <input placeholder="ชื่อบัญชี (ถ้าต่างจากชื่อพนักงาน)" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2" />
       <label className="flex items-center gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
-        หักประกันสังคม
+        <span>
+          หักประกันสังคม (ผู้ประกันตน)
+          <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875 — หักครั้งเดียวรอบสิ้นเดือน</span>
+        </span>
       </label>
       {socialSecurityEnabled && (
         <input
           type="number"
           min={0}
           step="0.01"
-          placeholder="ยอดหักประกันสังคม งวด 1 (บาท)"
+          placeholder="ยอดงวด 1 (ใช้ถึง ก.ย. 69)"
           value={socialSecurityAmountPeriod1}
           onChange={(e) => setSocialSecurityAmountPeriod1(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -173,7 +176,7 @@ export default function AddFactoryEmployeeForm({ rooms, teams }: { rooms: RoomOp
           type="number"
           min={0}
           step="0.01"
-          placeholder="ยอดหักประกันสังคม งวด 2 (บาท)"
+          placeholder="ยอดงวด 2 (ใช้ถึง ก.ย. 69)"
           value={socialSecurityAmountPeriod2}
           onChange={(e) => setSocialSecurityAmountPeriod2(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"

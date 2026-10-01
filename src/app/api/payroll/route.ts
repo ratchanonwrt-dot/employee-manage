@@ -14,7 +14,7 @@ import {
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
-import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
+import { loadPeriod1SocialSecurity, loadAutoSocialSecurity } from "@/lib/socialSecurityPeriod1";
 import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
@@ -104,6 +104,7 @@ export async function GET(req: NextRequest) {
         utilityDeduction: Number(l.utilityDeduction),
         utilityBillEntered: true,
         socialSecurityDeduction: Number(l.socialSecurityDeduction),
+        socialSecurityWage: l.socialSecurityWage != null ? Number(l.socialSecurityWage) : null,
         withholdingTax: Number(l.withholdingTax),
         totalPay: Number(l.totalPay),
         paymentChannel: l.employee.paymentChannel,
@@ -219,6 +220,7 @@ export async function GET(req: NextRequest) {
     socialSecurityPeriod1ById: applyUtilityDeduction ? await loadPeriod1SocialSecurity("branch", month) : undefined,
     taxOverrideById: await loadTaxOverrides("branch", month),
     withholdingPeriod1ById: applyUtilityDeduction ? await loadPeriod1Withholding("branch", month) : undefined,
+    autoSocialSecurity: await loadAutoSocialSecurity("branch", month, adjustmentRows),
   });
   const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 

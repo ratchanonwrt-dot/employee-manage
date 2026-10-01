@@ -91,14 +91,17 @@ export default function AddOfficeEmployeeForm() {
       </label>
       <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
         <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
-        หักประกันสังคม
+        <span>
+          หักประกันสังคม (ผู้ประกันตน)
+          <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875 — หักครั้งเดียวรอบสิ้นเดือน</span>
+        </span>
       </label>
       {socialSecurityEnabled && (
         <input
           type="number"
           min={0}
           step="0.01"
-          placeholder="ยอดหักประกันสังคม/เดือน (บาท)"
+          placeholder="ยอด/เดือน (ใช้ถึง ก.ย. 69)"
           value={socialSecurityAmount}
           onChange={(e) => setSocialSecurityAmount(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"

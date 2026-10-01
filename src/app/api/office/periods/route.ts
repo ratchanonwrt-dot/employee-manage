@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfMonth, dateKey } from "@/lib/shiftCoverage";
-import { buildAdjustmentMap, computeOfficePayrollRows, derivePeriodDates, fieldValueAsOfRangeEnd } from "@/lib/payrollCalc";
+import { buildAdjustmentMap, computeOfficePayrollRows, derivePeriodDates, fieldValueAsOfRangeEnd, usesAutoSocialSecurity } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadTaxOverrides } from "@/lib/monthlyTaxOverride";
 
@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
     adjustments,
     tiktokCommissionByEmployee,
     taxOverrideById: await loadTaxOverrides("office", month),
+    autoSocialSecurity: usesAutoSocialSecurity(month),
   });
 
   try {
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest) {
           leaveCount: r.leaveDays,
           basePay: r.basePay,
           socialSecurityDeduction: r.socialSecurityDeduction,
+          socialSecurityWage: r.socialSecurityWage,
           withholdingTax: r.withholdingTax,
           totalPay: r.totalPay,
         })),

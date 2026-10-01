@@ -54,6 +54,12 @@ function addRun(
   map.set(key, cur);
 }
 
+// ฐานค่าจ้างประกันสังคม: เดือนที่คิดอัตโนมัติใช้ค่าจ้างที่บันทึกไว้ตอนปิดรอบ (ตรงกับยอดที่หักจริง —
+// งวด 1 = 0, งวดสิ้นเดือน = ค่าจ้างทั้งเดือนหลังหักขาด/ลา/สาย); เดือนเก่าใช้ basePay รวมทุกงวดแบบเดิม.
+function ssBaseOf(l: { basePay: unknown; socialSecurityWage: unknown }): number {
+  return l.socialSecurityWage != null ? Number(l.socialSecurityWage) : Number(l.basePay);
+}
+
 async function computeYear(year: number) {
   const yearStart = new Date(Date.UTC(year, 0, 1));
   const yearEnd = new Date(Date.UTC(year, 11, 31));
@@ -71,19 +77,19 @@ async function computeYear(year: number) {
       for (const l of run.lines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportTotal) + Number(l.otherIncomeAmount);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
       }
     } else if (category === "factory") {
       for (const l of run.factoryLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
       }
     } else {
       for (const l of run.officeLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportPay) + Number(l.otherIncomeAmount) + Number(l.tiktokCommission);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), basePay, Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
       }
     }
   }

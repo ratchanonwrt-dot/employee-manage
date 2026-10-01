@@ -1,4 +1,6 @@
+import type { PayrollAdjustmentType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { usesAutoSocialSecurity, unpaidLeaveByEmployee, type AutoSocialSecurityInput } from "@/lib/payrollCalc";
 
 /** Per-employee social security actually deducted in a month's Period 1, read
  * off the frozen closed run so Period 2 is capped against what was really
@@ -24,4 +26,35 @@ export async function loadPeriod1SocialSecurity(kind: "branch" | "factory", mont
     for (const l of run?.factoryLines ?? []) map.set(l.employeeId, Number(l.socialSecurityDeduction));
   }
   return map;
+}
+
+/** Inputs for automatic social security (see usesAutoSocialSecurity), or
+ * undefined for a month that still uses HR-typed amounts. `monthAdjustmentRows`
+ * must be the WHOLE month's ledger — every payroll route already loads that. */
+export async function loadAutoSocialSecurity(
+  kind: "branch" | "factory",
+  month: string,
+  monthAdjustmentRows: { employeeId: string; type: PayrollAdjustmentType; amount: unknown }[]
+): Promise<AutoSocialSecurityInput | undefined> {
+  if (!usesAutoSocialSecurity(month)) return undefined;
+  const [y, m] = month.split("-").map(Number);
+  const periodStart = new Date(Date.UTC(y, m - 1, 1));
+  const period1BasePayById = new Map<string, number>();
+  if (kind === "branch") {
+    const run = await prisma.payrollRun.findUnique({
+      where: { periodType_periodStart: { periodType: "BRANCH_PERIOD_1", periodStart } },
+      select: { lines: { select: { employeeId: true, basePay: true } } },
+    });
+    for (const l of run?.lines ?? []) period1BasePayById.set(l.employeeId, Number(l.basePay));
+  } else {
+    const run = await prisma.payrollRun.findUnique({
+      where: { periodType_periodStart: { periodType: "FACTORY_PERIOD_1", periodStart } },
+      select: { factoryLines: { select: { employeeId: true, basePay: true } } },
+    });
+    for (const l of run?.factoryLines ?? []) period1BasePayById.set(l.employeeId, Number(l.basePay));
+  }
+  return {
+    period1BasePayById,
+    monthUnpaidLeaveById: unpaidLeaveByEmployee(monthAdjustmentRows.map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))),
+  };
 }

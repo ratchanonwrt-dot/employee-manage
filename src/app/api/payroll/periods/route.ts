@@ -16,7 +16,7 @@ import {
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
-import { loadPeriod1SocialSecurity } from "@/lib/socialSecurityPeriod1";
+import { loadPeriod1SocialSecurity, loadAutoSocialSecurity } from "@/lib/socialSecurityPeriod1";
 import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
 
@@ -140,6 +140,7 @@ export async function POST(req: NextRequest) {
     transportTotal: number;
     utilityDeduction: number;
     socialSecurityDeduction: number;
+    socialSecurityWage?: number | null;
     withholdingTax: number;
     totalPay: number;
   }[];
@@ -312,6 +313,7 @@ export async function POST(req: NextRequest) {
       socialSecurityPeriod1ById: periodType === "BRANCH_PERIOD_2" ? await loadPeriod1SocialSecurity("branch", month!) : undefined,
       taxOverrideById: await loadTaxOverrides("branch", month!),
       withholdingPeriod1ById: periodType === "BRANCH_PERIOD_2" ? await loadPeriod1Withholding("branch", month!) : undefined,
+      autoSocialSecurity: await loadAutoSocialSecurity("branch", month!, adjustmentRows),
     });
     lines = rows.map((r) => ({
       employeeId: r.id,
@@ -333,6 +335,7 @@ export async function POST(req: NextRequest) {
       transportTotal: r.transportPay,
       utilityDeduction: r.utilityDeduction,
       socialSecurityDeduction: r.socialSecurityDeduction,
+      socialSecurityWage: r.socialSecurityWage,
       withholdingTax: r.withholdingTax,
       totalPay: r.totalPay,
     }));
