@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { PAYMENT_CHANNEL_LABEL, PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME } from "@/lib/paymentChannel";
 import type { PaymentChannel } from "@prisma/client";
+import { bankLabel } from "@/lib/bankDirectory";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -92,10 +93,10 @@ export async function GET(req: NextRequest) {
   const individualSheet = workbook.addWorksheet("โอนรายคน");
   individualSheet.columns = [
     { header: "ชื่อ", key: "name", width: 26 },
-    { header: "หมวด", key: "category", width: 10 },
-    { header: "ธนาคาร", key: "bankName", width: 16 },
+    { header: "ธนาคาร", key: "bankName", width: 24 },
     { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
     { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
+    { header: "หมวด", key: "category", width: 10 },
     { header: "ยอดโอน", key: "totalPay", width: 14 },
   ];
   individualSheet.getRow(1).font = { bold: true };
@@ -104,7 +105,7 @@ export async function GET(req: NextRequest) {
     individualSheet.addRow({
       name: e.name,
       category: e.category,
-      bankName: e.bankName ?? "",
+      bankName: bankLabel(e.bankName),
       bankAccountNumber: e.bankAccountNumber ?? "⚠ ยังไม่มีเลขบัญชี",
       bankAccountName: e.bankAccountName ?? "",
       totalPay: Number(e.totalPay.toFixed(2)),
@@ -114,7 +115,8 @@ export async function GET(req: NextRequest) {
   // กันไว้อีกชั้น เผื่อ Excel ยังพยายามตีความเป็นตัวเลขตอนเปิดไฟล์ (ดูของเดิมที่
   // /api/payroll/periods/[id]/export)
   for (let i = 2; i <= individualSheet.rowCount; i++) {
-    individualSheet.getCell(`D${i}`).value = String(individualSheet.getCell(`D${i}`).value ?? "");
+    const cell = individualSheet.getRow(i).getCell("bankAccountNumber");
+    cell.value = String(cell.value ?? "");
   }
 
   // Sheet 2: shared channels (CASH + the named coworker accounts) — one row
@@ -150,7 +152,7 @@ export async function GET(req: NextRequest) {
       : null;
     channelSheet.addRow({
       channel: PAYMENT_CHANNEL_LABEL[channel],
-      bankName: holder?.bankName?.trim() ?? "",
+      bankName: bankLabel(holder?.bankName),
       bankAccountNumber: holder?.bankAccountNumber ?? (holderName ? "⚠ ยังไม่มีเลขบัญชี" : ""),
       bankAccountName: holder?.bankAccountName?.trim() || (holderName ?? ""),
       count: g.names.length,

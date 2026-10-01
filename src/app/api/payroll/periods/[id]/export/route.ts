@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
 import { dateKey } from "@/lib/shiftCoverage";
-import { loadPayToDirectory, accountCellText } from "@/lib/bankDirectory";
+import { loadPayToDirectory, accountCellText, bankLabel } from "@/lib/bankDirectory";
 
 /** ไฟล์รายชื่อโอนเงินของรอบที่ปิดแล้ว — ใช้ได้ทุกหมวด (สาขา/PT ใช้ lines, โรงงาน factoryLines,
  * ออฟฟิส officeLines). บัญชีที่แสดงคือบัญชีที่ต้องโอนเข้าจริง (บัญชีรวมตามช่องทางรับเงินถ้ามี)
@@ -41,9 +41,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   // แปลงเป็นเลขทางวิทยาศาสตร์ (1.23E+12) หรือตัดเลข 0 นำหน้าออก ดูเหมือนตัวอักษรแปลกๆ
   // ให้กำหนด numFmt เป็น "@" (ข้อความ) ตรงๆ ในไฟล์ ป้องกันปัญหานี้ทั้งหมด
   sheet.columns = [
+    // ธนาคาร + เลขบัญชี ติดกันหลังชื่อ — คนโอนอ่านคู่กันได้ทันทีโดยไม่ต้องไล่หาคอลัมน์
     { header: "ชื่อ", key: "name", width: 26 },
+    { header: "ธนาคาร", key: "bankName", width: 24 },
     { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
-    { header: "ธนาคาร", key: "bankName", width: 16 },
     { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
     { header: "ช่องทางรับเงิน", key: "channel", width: 26 },
     { header: "เลขบัตรประชาชน", key: "nationalId", width: 18, style: { numFmt: "@" } },
@@ -57,7 +58,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     sheet.addRow({
       name: l.name,
       bankAccountNumber: accountCellText(p),
-      bankName: p?.bankName ?? "",
+      bankName: bankLabel(p?.bankName),
       bankAccountName: p?.bankAccountName ?? "",
       channel: p?.channelLabel ?? "บัญชีตัวเอง",
       nationalId: l.nationalId,
@@ -65,11 +66,13 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       totalPay: Number(l.totalPay.toFixed(2)),
     });
   }
-  // ล็อกชนิดข้อมูลของคอลัมน์เลขบัญชี (B) และเลขบัตร (F) ให้เป็นข้อความจริงๆ (ไม่ใช่แค่รูปแบบการแสดงผล)
+  // ล็อกชนิดข้อมูลของคอลัมน์เลขบัญชีและเลขบัตรให้เป็นข้อความจริงๆ (ไม่ใช่แค่รูปแบบการแสดงผล)
   // กันไว้อีกชั้นเผื่อ Excel ยังพยายามตีความเป็นตัวเลขตอนเปิดไฟล์
   for (let i = 2; i <= sheet.rowCount; i++) {
-    sheet.getCell(`B${i}`).value = String(sheet.getCell(`B${i}`).value ?? "");
-    sheet.getCell(`F${i}`).value = String(sheet.getCell(`F${i}`).value ?? "");
+    for (const key of ["bankAccountNumber", "nationalId"]) {
+      const cell = sheet.getRow(i).getCell(key);
+      cell.value = String(cell.value ?? "");
+    }
   }
   const totalRow = sheet.addRow({ name: "รวม", totalPay: Number(payable.reduce((s, l) => s + l.totalPay, 0).toFixed(2)) });
   totalRow.font = { bold: true };
