@@ -25,7 +25,9 @@ export async function GET() {
       orderBy: [{ employeeType: "asc" }, { name: "asc" }],
     }),
     prisma.branch.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
-    prisma.weeklyShiftAssignment.findMany(),
+    // A resigned employee keeps their weekly rows (history), but they're not
+    // working anywhere — counting them showed a branch as "เกิน" with a ghost.
+    prisma.weeklyShiftAssignment.findMany({ where: { employee: { isActive: true } } }),
   ]);
 
   // A branch that hasn't opened yet would otherwise show as short every day.

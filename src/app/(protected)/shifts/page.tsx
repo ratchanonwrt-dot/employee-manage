@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
 type ShiftStatus = "WORKING" | "OFF" | "AVAILABLE" | "NOT_SCHEDULED";
@@ -78,6 +78,8 @@ export default function ShiftsPage() {
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Coverage cell tapped open: shows who's actually behind "2/1 เกิน 1".
+  const [openCell, setOpenCell] = useState<{ branchId: string; day: Weekday } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/shifts");
@@ -146,6 +148,23 @@ export default function ShiftsPage() {
     // FIXED and PART_TIME: home branch + whichever branches they're explicitly allowed at.
     return branches.filter((b) => b.id === s.branchId || s.allowedBranchIds.includes(b.id));
   }
+
+  // Who works where, per day — built from the same grid the counts come from,
+  // so the names under a coverage cell always add up to its number.
+  const workingAt = useMemo(() => {
+    const m = new Map<string, { staff: StaffItem; halfDay: boolean }[]>();
+    for (const s of staff) {
+      for (const d of WEEKDAYS) {
+        const a = byStaffDay.get(`${s.id}:${d}`);
+        if (a?.status !== "WORKING" || !a.branchId) continue;
+        const key = `${a.branchId}:${d}`;
+        const list = m.get(key) ?? [];
+        list.push({ staff: s, halfDay: a.shiftLength === "HALF_DAY" });
+        m.set(key, list);
+      }
+    }
+    return m;
+  }, [staff, byStaffDay]);
 
   const totalShortage = useMemo(() => {
     if (!coverage) return 0;
@@ -229,7 +248,7 @@ export default function ShiftsPage() {
         <>
           <h2 className="mb-1 mt-8 text-lg font-bold text-gray-800">สถานะประจำสัปดาห์ (คำนวณสด)</h2>
           <p className="mb-3 text-sm text-gray-600">
-            จำนวนช่องที่ขาดคนทั้งสัปดาห์:{" "}
+            กดที่ช่องตัวเลขเพื่อดูว่าใครลงเวรที่สาขานั้นวันนั้น · จำนวนช่องที่ขาดคนทั้งสัปดาห์:{" "}
             <span className={`rounded-full px-3 py-0.5 text-sm font-extrabold ${totalShortage > 0 ? "bg-orange-500 text-white" : "bg-green-500 text-white"}`}>
               {totalShortage}
             </span>
@@ -246,31 +265,68 @@ export default function ShiftsPage() {
               </thead>
               <tbody>
                 {coverage.MON.map((_, idx) => {
-                  const branchName = coverage.MON[idx].branchName;
+                  const { branchName, branchId } = coverage.MON[idx];
+                  const open = openCell?.branchId === branchId ? openCell : null;
+                  const people = open ? (workingAt.get(`${branchId}:${open.day}`) ?? []) : [];
+                  const openCov = open ? coverage[open.day][idx] : null;
                   return (
-                    <tr key={branchName} className="border-t border-gray-100">
-                      <td className="whitespace-nowrap px-3 py-1 font-bold text-gray-800">{branchName}</td>
-                      {WEEKDAYS.map((d) => {
-                        const c = coverage[d][idx];
-                        const zeroRequired = c.required === 0 && c.actual === 0;
-                        return (
-                          <td
-                            key={d}
-                            className={`px-2 py-1 text-center text-xs font-bold ${
-                              zeroRequired
-                                ? "text-gray-300"
-                                : c.shortage > 0
-                                  ? "bg-orange-500 text-white"
-                                  : c.actual > c.required
-                                    ? "bg-blue-100 text-blue-700"
-                                    : "bg-green-50 text-green-700"
-                            }`}
-                          >
-                            {zeroRequired ? "-" : `${c.actual}/${c.required} ${c.status}`}
+                    <Fragment key={branchId}>
+                      <tr className="border-t border-gray-100">
+                        <td className="whitespace-nowrap px-3 py-1 font-bold text-gray-800">{branchName}</td>
+                        {WEEKDAYS.map((d) => {
+                          const c = coverage[d][idx];
+                          const zeroRequired = c.required === 0 && c.actual === 0;
+                          const selected = open?.day === d;
+                          return (
+                            <td key={d} className="p-0.5 text-center">
+                              <button
+                                type="button"
+                                disabled={zeroRequired}
+                                aria-expanded={selected}
+                                onClick={() => setOpenCell(selected ? null : { branchId, day: d })}
+                                className={`min-h-9 w-full rounded-md px-2 py-1 text-xs font-bold transition ${
+                                  zeroRequired
+                                    ? "cursor-default text-gray-300"
+                                    : c.shortage > 0
+                                      ? "bg-orange-500 text-white hover:bg-orange-600"
+                                      : c.actual > c.required
+                                        ? "bg-blue-100 text-blue-700 hover:bg-blue-200"
+                                        : "bg-green-50 text-green-700 hover:bg-green-100"
+                                } ${selected ? "ring-2 ring-brand-600 ring-offset-1" : ""}`}
+                              >
+                                {zeroRequired ? "-" : `${c.actual}/${c.required} ${c.status}`}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                      {open && openCov && (
+                        <tr className="bg-brand-50/50">
+                          <td colSpan={WEEKDAYS.length + 1} className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-2 text-sm">
+                              <span className="font-extrabold text-gray-800">
+                                {branchName} · วัน{dayLabel[open.day]} — ลงเวร {openCov.actual} คน (ต้องการ {openCov.required})
+                              </span>
+                              {people.length === 0 ? (
+                                <span className="text-gray-500">ยังไม่มีใครลงเวร</span>
+                              ) : (
+                                people.map(({ staff: s, halfDay }) => (
+                                  <span key={s.id} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2 py-1 ring-1 ring-gray-200">
+                                    <span className="rounded bg-gray-100 px-1.5 text-[11px] font-bold text-gray-600">{typeShort[s.employeeType]}</span>
+                                    {s.name}
+                                    {s.branchId === branchId && <span className="text-[11px] font-bold text-brand-600">ประจำ</span>}
+                                    {halfDay && <span className="text-[11px] font-bold text-teal-700">ครึ่งวัน</span>}
+                                  </span>
+                                ))
+                              )}
+                              <button type="button" onClick={() => setOpenCell(null)} className="ml-auto rounded-lg px-2 py-1 text-xs font-bold text-gray-500 hover:bg-white">
+                                ปิด ✕
+                              </button>
+                            </div>
                           </td>
-                        );
-                      })}
-                    </tr>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>
