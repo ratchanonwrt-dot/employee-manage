@@ -107,6 +107,10 @@ enum PaymentChannel {
   YU // บัญชี YU (YU YU NWAL — branch)
   NAY // บัญชี NAY (NAY LA — factory)
   CHO // บัญชี Cho (CHO CHO WIN)
+  // ตัวแทนรับเงินโอนที่ HR เพิ่มเองในระบบ — ดู paymentAgentId / model PaymentAgent.
+  // FLOY..CHO above are the original hard-coded agents, now also rows in
+  // PaymentAgent; a non-null paymentAgentId always wins over these values.
+  AGENT
 }
 
 // ---------- Models ----------
@@ -252,6 +256,30 @@ model RolePermission {
 
 // A real employee — pure schedule/payroll data, no login. This is what HR fills
 // in to use for scheduling and payroll; front-line staff never sign into this app.
+/// ตัวแทนรับเงินโอน — พนักงานคนหนึ่งที่ให้เพื่อนร่วมงานโอนเงินเดือนเข้าบัญชีตัวเอง (บัญชีรวม
+/// สำหรับคนที่ไม่มีบัญชี). HR เพิ่มเองได้จากหน้า "ตัวแทนรับเงินโอน" — เดิม hard-code เป็น enum.
+/// บัญชีปลายทางอ่านสดจากข้อมูลพนักงานของผู้ถือบัญชี (holder) จึงไม่มีเลขบัญชีซ้ำสองที่.
+model PaymentAgent {
+  id       String @id @default(cuid())
+  nickname String // ชื่อสั้นที่โชว์ เช่น "Floy" → "บัญชี Floy (WIN PYE PHYO)"
+  // Exactly one of these is set — the holder may be branch or factory staff.
+  holderEmployeeId        String?          @unique
+  holderEmployee          Employee?        @relation("PaymentAgentHolder", fields: [holderEmployeeId], references: [id])
+  holderFactoryEmployeeId String?          @unique
+  holderFactoryEmployee   FactoryEmployee? @relation("PaymentAgentHolder", fields: [holderFactoryEmployeeId], references: [id])
+  // Legacy enum value this row replaced (FLOY…CHO) — lets old rows still
+  // pointing at the enum resolve to the right agent. Null for HR-added agents.
+  legacyChannel PaymentChannel? @unique
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  members        Employee[]        @relation("PaymentAgentMembers")
+  factoryMembers FactoryEmployee[] @relation("PaymentAgentMembers")
+
+  @@map("payment_agents")
+}
+
 model Employee {
   id         String  @id @default(cuid())
   name       String
@@ -307,6 +335,10 @@ model Employee {
   // PaymentChannel. Purely informational for the payroll summary; never
   // affects bankAccountNumber/totalPay.
   paymentChannel    PaymentChannel @default(OWN_ACCOUNT)
+  // Set = this person's pay goes to that agent's account (wins over paymentChannel).
+  paymentAgentId String?
+  paymentAgent   PaymentAgent? @relation("PaymentAgentMembers", fields: [paymentAgentId], references: [id])
+  paymentAgentHolderOf PaymentAgent? @relation("PaymentAgentHolder")
 
   // Statutory deductions — see src/lib/payrollCalc.ts computeStatutoryDeductions.
   // Social security is two independent manager-typed baht figures (no formula,
@@ -542,6 +574,10 @@ model FactoryEmployee {
   // rare case someone without their own account (or bank details on file) gets
   // paid through a colleague instead. See PaymentChannel.
   paymentChannel PaymentChannel @default(OWN_ACCOUNT)
+  // Set = this person's pay goes to that agent's account (wins over paymentChannel).
+  paymentAgentId String?
+  paymentAgent   PaymentAgent? @relation("PaymentAgentMembers", fields: [paymentAgentId], references: [id])
+  paymentAgentHolderOf PaymentAgent? @relation("PaymentAgentHolder")
 
   // Statutory deductions — see Employee.socialSecurityEnabled/withholdingTaxEnabled.
   socialSecurityEnabled        Boolean  @default(false)
@@ -728,6 +764,9 @@ model PayrollRunLine {
   holidayPay       Decimal @default(0) @db.Decimal(10, 2) // sum of HOLIDAY adjustment amounts in range — additive, paid in whichever period it's dated (unlike OT)
   otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2) // sum of OTHER_INCOME adjustment amounts in range
   adjustmentDeduction Decimal @default(0) @db.Decimal(10, 2) // sum of ABSENCE + LEAVE + LATE + OTHER_DEDUCTION adjustment amounts in range
+  // ADVANCE (เบิกเงินล่วงหน้า) slice of adjustmentDeduction, shown as its own payslip/Excel
+  // column. Null on lines closed before this existed — those read the ledger instead.
+  advanceAmount Decimal? @db.Decimal(10, 2)
   transportTotal   Decimal @db.Decimal(10, 2) // sum of TRANSPORT_ADVANCE + TRANSPORT_REPAY adjustment amounts in range (manual ledger entries, not auto-calculated)
   utilityDeduction Decimal @db.Decimal(10, 2) // BRANCH_PERIOD_2 only; else 0
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2) // manager-typed flat amount; once-a-month, same gate as utilityDeduction
@@ -969,6 +1008,9 @@ model FactoryPayrollRunLine {
   otPay                Decimal @db.Decimal(10, 2)
   holidayPay           Decimal @default(0) @db.Decimal(10, 2)
   adjustmentDeduction  Decimal @default(0) @db.Decimal(10, 2)
+  // ADVANCE (เบิกเงินล่วงหน้า) slice of adjustmentDeduction, shown as its own payslip/Excel
+  // column. Null on lines closed before this existed — those read the ledger instead.
+  advanceAmount Decimal? @db.Decimal(10, 2)
   utilityDeduction     Decimal @db.Decimal(10, 2)
   socialSecurityDeduction Decimal @default(0) @db.Decimal(10, 2)
   // Automatic social security months (Oct 2026+): the month's wage the deduction was

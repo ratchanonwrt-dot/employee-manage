@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { requirePermission } from "@/lib/rolePermissions";
-import { buildPayslipData, loadPayrollRunForPayslips, PERIOD_LABEL } from "@/lib/payslipData";
+import { buildPayslipData, loadPayrollRunForPayslips, loadRunAdvances } from "@/lib/payslipData";
 import { dateKey } from "@/lib/shiftCoverage";
 import { loadPayToDirectory, accountCellText, bankLabel } from "@/lib/bankDirectory";
 
@@ -16,8 +16,10 @@ const ITEM_COLUMNS = [
   "ค่ารถ",
   "เงินได้อื่นๆ",
   "ค่าคอม TikTok",
-  "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ",
-  "หัก ลา/ขาด/เบิกล่วงหน้า/อื่นๆ",
+  // เบิกเงินล่วงหน้าแยกคอลัมน์ของตัวเอง — รายหักที่เหลือ (ขาด/ลา/สาย/อื่นๆ) อยู่อีกคอลัมน์
+  "เบิกเงินล่วงหน้า",
+  "หัก ขาด/ลา/สาย/อื่นๆ",
+  "หัก ลา/ขาด/อื่นๆ",
   "ค่าน้ำค่าไฟ",
   "ประกันสังคม",
   // ไม่ระบุ 3% เพราะยอดอาจมาจากภาษีที่ HR ตั้งเองในหน้าภงด.1 — ต้องตรงกับ label ใน payslipData.ts
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const run = await loadPayrollRunForPayslips(params.id);
   if (!run) return NextResponse.json({ error: "ไม่พบรอบจ่ายเงินเดือน" }, { status: 404 });
 
-  let slips = buildPayslipData(run);
+  let slips = buildPayslipData(run, await loadRunAdvances(run));
   const only = req.nextUrl.searchParams.get("only");
   if (only) slips = slips.filter((s) => s.employeeId === only);
   if (slips.length === 0) return NextResponse.json({ error: "ไม่พบพนักงานในรอบนี้" }, { status: 404 });

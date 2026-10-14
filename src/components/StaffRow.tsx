@@ -6,7 +6,7 @@ import Link from "next/link";
 import { hasPermission } from "@/lib/permissions";
 import EffectiveFromSelect from "@/components/EffectiveFromSelect";
 import { currentPayPeriodStart, payPeriodLabel } from "@/lib/payPeriods";
-import { PAYMENT_CHANNEL_OPTIONS, PAYMENT_CHANNEL_LABEL } from "@/lib/paymentChannel";
+import { PAYMENT_CHANNEL_LABEL, OWN_ACCOUNT_LABEL, CASH_LABEL, channelSelectValue, parseChannelSelectValue, type PaymentAgentOption } from "@/lib/paymentChannel";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 interface BranchOption {
@@ -54,6 +54,7 @@ interface Staff {
   bankAccountNumber: string | null;
   bankAccountName: string | null;
   paymentChannel: string;
+  paymentAgentId: string | null;
 }
 
 interface TransferLogEntry {
@@ -100,6 +101,7 @@ const changeFieldLabel: Record<string, string> = {
   bankAccountNumber: "เลขบัญชี",
   bankAccountName: "ชื่อบัญชี",
   paymentChannel: "ช่องทางการรับเงิน",
+  paymentAgentId: "ตัวแทนรับเงินโอน",
 };
 
 const actionLabel: Record<ChangeLogEntry["action"], string> = {
@@ -158,6 +160,7 @@ export default function StaffRow({
   permissions,
   canViewDetail,
   showResigned,
+  paymentAgents,
 }: {
   staff: Staff;
   branches: BranchOption[];
@@ -165,6 +168,7 @@ export default function StaffRow({
   permissions: Record<string, boolean>;
   canViewDetail: boolean;
   showResigned: boolean;
+  paymentAgents: PaymentAgentOption[];
 }) {
   const router = useRouter();
   const canEdit = (field: string) => hasPermission(permissions, FIELD_PERMISSION[field]);
@@ -198,7 +202,8 @@ export default function StaffRow({
   const [bankName, setBankName] = useState(staff.bankName ?? "");
   const [bankAccountNumber, setBankAccountNumber] = useState(staff.bankAccountNumber ?? "");
   const [bankAccountName, setBankAccountName] = useState(staff.bankAccountName ?? "");
-  const [paymentChannel, setPaymentChannel] = useState(staff.paymentChannel);
+  // "AGENT:<id>" for someone paid through a transfer agent, else OWN_ACCOUNT/CASH.
+  const [paymentChannel, setPaymentChannel] = useState(channelSelectValue(staff, paymentAgents));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -220,6 +225,7 @@ export default function StaffRow({
     if (field === "roomId") return rooms.find((r) => r.id === value)?.roomNumber ?? String(value);
     if (field === "employeeType") return typeLabel[value as Staff["employeeType"]] ?? String(value);
     if (field === "paymentChannel") return PAYMENT_CHANNEL_LABEL[value as keyof typeof PAYMENT_CHANNEL_LABEL] ?? String(value);
+    if (field === "paymentAgentId") return paymentAgents.find((a) => a.id === value)?.label ?? String(value);
     if (field === "allowedBranchIds" && Array.isArray(value)) {
       return value.length ? value.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ") : "(ไม่มี)";
     }
@@ -257,7 +263,7 @@ export default function StaffRow({
     if (canEdit("bankName")) body.bankName = bankName || null;
     if (canEdit("bankAccountNumber")) body.bankAccountNumber = bankAccountNumber || null;
     if (canEdit("bankAccountName")) body.bankAccountName = bankAccountName || null;
-    if (canEdit("paymentChannel")) body.paymentChannel = paymentChannel;
+    if (canEdit("paymentChannel")) Object.assign(body, parseChannelSelectValue(paymentChannel));
 
     const res = await fetch(`/api/staff/${staff.id}`, {
       method: "PATCH",
@@ -595,11 +601,17 @@ export default function StaffRow({
               )}
               {canEdit("paymentChannel") && (
                 <select value={paymentChannel} onChange={(e) => setPaymentChannel(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-                  {PAYMENT_CHANNEL_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      ช่องทางรับเงิน: {o.label}
-                    </option>
-                  ))}
+                  <option value="OWN_ACCOUNT">ช่องทางรับเงิน: {OWN_ACCOUNT_LABEL}</option>
+                  <option value="CASH">ช่องทางรับเงิน: {CASH_LABEL}</option>
+                  {/* ตัวแทนที่ปิดใช้งานแล้วยังโชว์เฉพาะถ้าคนนี้ผูกอยู่ ไม่งั้นค่าที่บันทึกไว้จะหายจาก dropdown */}
+                  {paymentAgents
+                    .filter((a) => a.isActive || paymentChannel === `AGENT:${a.id}`)
+                    .map((a) => (
+                      <option key={a.id} value={`AGENT:${a.id}`}>
+                        ช่องทางรับเงิน: {a.label}
+                        {a.isActive ? "" : " (ปิดใช้งาน)"}
+                      </option>
+                    ))}
                 </select>
               )}
               {canEdit("roomId") && employeeType === "ROTATING" && (

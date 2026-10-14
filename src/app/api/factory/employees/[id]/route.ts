@@ -31,6 +31,8 @@ const schema = z.object({
   teamId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   paymentChannel: z.nativeEnum(PaymentChannel).optional(),
+  // Required (and only kept) when paymentChannel is AGENT — see PaymentAgent.
+  paymentAgentId: z.string().nullable().optional(),
   bankName: z.string().nullable().optional(),
   bankAccountNumber: z.string().nullable().optional(),
   bankAccountName: z.string().nullable().optional(),
@@ -77,7 +79,23 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (parsed.data.roomId !== undefined && canEdit("roomId")) data.roomId = parsed.data.roomId;
   if (parsed.data.teamId !== undefined && canEdit("teamId")) data.teamId = parsed.data.teamId;
   if (parsed.data.notes !== undefined && canEdit("notes")) data.notes = parsed.data.notes;
-  if (parsed.data.paymentChannel !== undefined && canEdit("paymentChannel")) data.paymentChannel = parsed.data.paymentChannel;
+  if (parsed.data.paymentChannel !== undefined && canEdit("paymentChannel")) {
+    data.paymentChannel = parsed.data.paymentChannel;
+    // The agent link only means something for AGENT; any other channel clears it,
+    // so a stale link can never silently redirect someone's pay.
+    if (parsed.data.paymentChannel === "AGENT") {
+      const agent = parsed.data.paymentAgentId
+        ? await prisma.paymentAgent.findUnique({ where: { id: parsed.data.paymentAgentId }, select: { id: true, isActive: true } })
+        : null;
+      if (!agent) return NextResponse.json({ error: "กรุณาเลือกตัวแทนรับเงินโอน" }, { status: 400 });
+      if (!agent.isActive && agent.id !== target.paymentAgentId) {
+        return NextResponse.json({ error: "ตัวแทนรับเงินโอนนี้ปิดใช้งานแล้ว" }, { status: 400 });
+      }
+      data.paymentAgentId = agent.id;
+    } else {
+      data.paymentAgentId = null;
+    }
+  }
   if (parsed.data.bankName !== undefined && canEdit("bankName")) data.bankName = parsed.data.bankName;
   if (parsed.data.bankAccountNumber !== undefined && canEdit("bankAccountNumber")) data.bankAccountNumber = parsed.data.bankAccountNumber;
   if (parsed.data.bankAccountName !== undefined && canEdit("bankAccountName")) data.bankAccountName = parsed.data.bankAccountName;

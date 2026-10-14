@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rolePermissions";
-import { PAYMENT_CHANNEL_LABEL, PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME } from "@/lib/paymentChannel";
-import type { PaymentChannel } from "@prisma/client";
-import { bankLabel } from "@/lib/bankDirectory";
+import { bankLabel, loadPayToDirectory, type PayTo } from "@/lib/bankDirectory";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -12,10 +10,9 @@ interface TransferEntry {
   name: string;
   category: "สาขา" | "โรงงาน";
   totalPay: number;
-  paymentChannel: PaymentChannel;
-  bankName: string | null;
-  bankAccountNumber: string | null;
-  bankAccountName: string | null;
+  // Where the money goes — own account, cash, or a transfer agent (bank details
+  // already resolved to the agent's account). See loadPayToDirectory.
+  payTo: PayTo | undefined;
 }
 
 /** Combined branch+factory bank-transfer file for one pay period — the two
@@ -43,11 +40,11 @@ export async function GET(req: NextRequest) {
   const [branchRun, factoryRun] = await Promise.all([
     prisma.payrollRun.findUnique({
       where: { periodType_periodStart: { periodType: branchPeriodType, periodStart } },
-      include: { lines: { include: { employee: { select: { bankName: true, bankAccountNumber: true, bankAccountName: true, paymentChannel: true } } } } },
+      include: { lines: true },
     }),
     prisma.payrollRun.findUnique({
       where: { periodType_periodStart: { periodType: factoryPeriodType, periodStart } },
-      include: { factoryLines: { include: { employee: { select: { bankName: true, bankAccountNumber: true, bankAccountName: true, paymentChannel: true } } } } },
+      include: { factoryLines: true },
     }),
   ]);
 
@@ -61,6 +58,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const payTo = await loadPayToDirectory();
   const entries: TransferEntry[] = [
     ...branchRun!.lines
       .filter((l) => Number(l.totalPay) > 0)
@@ -68,10 +66,7 @@ export async function GET(req: NextRequest) {
         name: l.employeeName,
         category: "สาขา",
         totalPay: Number(l.totalPay),
-        paymentChannel: l.employee.paymentChannel,
-        bankName: l.employee.bankName,
-        bankAccountNumber: l.employee.bankAccountNumber,
-        bankAccountName: l.employee.bankAccountName,
+        payTo: payTo.get(l.employeeId),
       })),
     ...factoryRun!.factoryLines
       .filter((l) => Number(l.totalPay) > 0)
@@ -79,10 +74,7 @@ export async function GET(req: NextRequest) {
         name: l.employeeName,
         category: "โรงงาน",
         totalPay: Number(l.totalPay),
-        paymentChannel: l.employee.paymentChannel,
-        bankName: l.employee.bankName,
-        bankAccountNumber: l.employee.bankAccountNumber,
-        bankAccountName: l.employee.bankAccountName,
+        payTo: payTo.get(l.employeeId),
       })),
   ];
 
@@ -100,14 +92,14 @@ export async function GET(req: NextRequest) {
     { header: "ยอดโอน", key: "totalPay", width: 14 },
   ];
   individualSheet.getRow(1).font = { bold: true };
-  const individuals = entries.filter((e) => e.paymentChannel === "OWN_ACCOUNT").sort((a, b) => a.name.localeCompare(b.name, "th"));
+  const individuals = entries.filter((e) => !e.payTo || e.payTo.channelLabel == null).sort((a, b) => a.name.localeCompare(b.name, "th"));
   for (const e of individuals) {
     individualSheet.addRow({
       name: e.name,
       category: e.category,
-      bankName: bankLabel(e.bankName),
-      bankAccountNumber: e.bankAccountNumber ?? "⚠ ยังไม่มีเลขบัญชี",
-      bankAccountName: e.bankAccountName ?? "",
+      bankName: bankLabel(e.payTo?.bankName),
+      bankAccountNumber: e.payTo?.bankAccountNumber || "⚠ ยังไม่มีเลขบัญชี",
+      bankAccountName: e.payTo?.bankAccountName ?? "",
       totalPay: Number(e.totalPay.toFixed(2)),
     });
   }
@@ -119,16 +111,16 @@ export async function GET(req: NextRequest) {
     cell.value = String(cell.value ?? "");
   }
 
-  // Sheet 2: shared channels (CASH + the named coworker accounts) — one row
-  // per channel with the branch+factory total already combined, matching the
-  // on-screen "สรุปยอดโอนตามช่องทางรับเงิน" table on /payroll/summary. Each
-  // named channel's actual bank account is looked up live from that person's
-  // own employee record (they're real people with OWN_ACCOUNT bank details on
-  // file) so whoever transfers doesn't have to go find the number separately.
+  // Sheet 2: shared channels (CASH + every transfer agent, including ones HR
+  // added) — one row per channel with the branch+factory total already
+  // combined, matching the on-screen "สรุปยอดโอนตามช่องทางรับเงิน" table on
+  // /payroll/summary. The agent's account comes from the pay-to directory
+  // (read live from the holder's own record), so whoever transfers doesn't
+  // have to go find the number separately.
   const channelSheet = workbook.addWorksheet("โอนรวมตามช่องทาง");
   channelSheet.columns = [
     { header: "ช่องทาง", key: "channel", width: 32 },
-    { header: "ธนาคาร", key: "bankName", width: 16 },
+    { header: "ธนาคาร", key: "bankName", width: 24 },
     { header: "เลขบัญชี", key: "bankAccountNumber", width: 18, style: { numFmt: "@" } },
     { header: "ชื่อบัญชี", key: "bankAccountName", width: 26 },
     { header: "จำนวนคน", key: "count", width: 10 },
@@ -136,32 +128,29 @@ export async function GET(req: NextRequest) {
     { header: "ยอดรวมที่ต้องเตรียม", key: "total", width: 18 },
   ];
   channelSheet.getRow(1).font = { bold: true };
-  const groups = new Map<PaymentChannel, { names: string[]; total: number }>();
+  const groups = new Map<string, { payTo: PayTo; names: string[]; total: number }>();
   for (const e of entries) {
-    if (e.paymentChannel === "OWN_ACCOUNT") continue;
-    const g = groups.get(e.paymentChannel) ?? { names: [], total: 0 };
+    if (!e.payTo || e.payTo.channelLabel == null) continue;
+    const g = groups.get(e.payTo.channelLabel) ?? { payTo: e.payTo, names: [], total: 0 };
     g.names.push(`${e.name} (${e.category})`);
     g.total += e.totalPay;
-    groups.set(e.paymentChannel, g);
+    groups.set(e.payTo.channelLabel, g);
   }
-  for (const [channel, g] of groups) {
-    const holderName = PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME[channel];
-    const holder = holderName
-      ? (await prisma.employee.findFirst({ where: { name: { contains: holderName } }, select: { bankName: true, bankAccountNumber: true, bankAccountName: true } })) ??
-        (await prisma.factoryEmployee.findFirst({ where: { name: { contains: holderName } }, select: { bankName: true, bankAccountNumber: true, bankAccountName: true } }))
-      : null;
+  for (const [channel, g] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "th"))) {
+    const isCash = !g.payTo.bankAccountNumber && !g.payTo.missing;
     channelSheet.addRow({
-      channel: PAYMENT_CHANNEL_LABEL[channel],
-      bankName: bankLabel(holder?.bankName),
-      bankAccountNumber: holder?.bankAccountNumber ?? (holderName ? "⚠ ยังไม่มีเลขบัญชี" : ""),
-      bankAccountName: holder?.bankAccountName?.trim() || (holderName ?? ""),
+      channel,
+      bankName: bankLabel(g.payTo.bankName),
+      bankAccountNumber: isCash ? "" : g.payTo.bankAccountNumber || "⚠ ยังไม่มีเลขบัญชี",
+      bankAccountName: g.payTo.bankAccountName,
       count: g.names.length,
       names: g.names.join(", "),
       total: Number(g.total.toFixed(2)),
     });
   }
   for (let i = 2; i <= channelSheet.rowCount; i++) {
-    channelSheet.getCell(`C${i}`).value = String(channelSheet.getCell(`C${i}`).value ?? "");
+    const cell = channelSheet.getRow(i).getCell("bankAccountNumber");
+    cell.value = String(cell.value ?? "");
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

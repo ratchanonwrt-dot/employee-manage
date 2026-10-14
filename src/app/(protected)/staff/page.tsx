@@ -8,6 +8,7 @@ import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { compareValues, type SortDir } from "@/lib/sort";
 import { chipBase, chipOn, chipOff, countBadge } from "@/lib/chipStyles";
+import { loadPaymentAgents, agentOptions } from "@/lib/paymentAgents";
 
 const typeFilters = [
   { value: "ROTATING", label: "1 หอ/สลับได้" },
@@ -95,6 +96,8 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
     });
   }
 
+  const paymentAgents = agentOptions(await loadPaymentAgents());
+
   return (
     <div>
       <h1 className="mb-2 text-2xl font-extrabold text-gray-800">{showResigned ? "พนักงานที่ลาออกแล้ว" : "จัดการพนักงาน"}</h1>
@@ -158,6 +161,7 @@ export default async function StaffPage({ searchParams }: { searchParams: { resi
                   permissions={permissions}
                   canViewDetail={hasPermission(permissions, "report.staffDetail.view")}
                   showResigned={showResigned}
+                  paymentAgents={paymentAgents}
                 />
               ))
             )}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
-import { PAYMENT_CHANNEL_OPTIONS } from "@/lib/paymentChannel";
+import { PAYMENT_CHANNEL_LABEL, OWN_ACCOUNT_LABEL } from "@/lib/paymentChannel";
 import type { PaymentChannel } from "@prisma/client";
 
 interface Row {
@@ -151,19 +151,25 @@ function BankCells({ payTo }: { payTo: PayTo | undefined }) {
  * everyone paid to their own account. OWN_ACCOUNT is still shown for a
  * complete headcount/total, but it's not "one transfer" the way the others
  * are — each of those people is still paid individually via the bank file. */
-function PaymentChannelSummary({ rows, loading }: { rows: Row[]; loading: boolean }) {
+function PaymentChannelSummary({ rows, loading, accounts }: { rows: Row[]; loading: boolean; accounts: Accounts | null }) {
   if (loading || rows.length === 0) return null;
 
-  const groups = new Map<PaymentChannel, { names: string[]; total: number }>();
+  // Group by where the money actually goes (the pay-to directory's label, which
+  // knows every HR-added agent); without account access fall back to the raw channel.
+  const groups = new Map<string, { names: string[]; total: number }>();
   for (const r of rows) {
-    const channel = r.paymentChannel ?? "OWN_ACCOUNT";
-    const g = groups.get(channel) ?? { names: [], total: 0 };
+    const payTo = accounts?.[r.id];
+    const label = payTo ? (payTo.channelLabel ?? OWN_ACCOUNT_LABEL) : PAYMENT_CHANNEL_LABEL[r.paymentChannel ?? "OWN_ACCOUNT"];
+    const g = groups.get(label) ?? { names: [], total: 0 };
     g.names.push(r.name);
     g.total += r.totalPay;
-    groups.set(channel, g);
+    groups.set(label, g);
   }
 
-  const entries = PAYMENT_CHANNEL_OPTIONS.map((o) => ({ ...o, ...(groups.get(o.value) ?? { names: [], total: 0 }) })).filter((g) => g.names.length > 0);
+  // Own-account first (it's the headcount baseline), then each shared account by name.
+  const entries = [...groups.entries()]
+    .map(([label, g]) => ({ value: label, label, ...g }))
+    .sort((a, b) => (a.label === OWN_ACCOUNT_LABEL ? -1 : b.label === OWN_ACCOUNT_LABEL ? 1 : a.label.localeCompare(b.label, "th")));
   if (entries.length === 0) return null;
 
   return (
@@ -180,10 +186,10 @@ function PaymentChannelSummary({ rows, loading }: { rows: Row[]; loading: boolea
         </thead>
         <tbody>
           {entries.map((g) => (
-            <tr key={g.value} className={clsx("border-t border-gray-100", g.value === "OWN_ACCOUNT" && "bg-gray-50/60")}>
+            <tr key={g.value} className={clsx("border-t border-gray-100", g.value === OWN_ACCOUNT_LABEL && "bg-gray-50/60")}>
               <td className="px-4 py-2 font-bold text-gray-800">{g.label}</td>
               <td className="px-3 py-2 text-center text-gray-600">{g.names.length}</td>
-              <td className="px-3 py-2 text-xs text-gray-500">{g.value === "OWN_ACCOUNT" ? "(โอนแยกรายคนตามปกติ)" : g.names.join(", ")}</td>
+              <td className="px-3 py-2 text-xs text-gray-500">{g.value === OWN_ACCOUNT_LABEL ? "(โอนแยกรายคนตามปกติ)" : g.names.join(", ")}</td>
               <td className="px-3 py-2 text-right font-extrabold text-indigo-700">{g.total.toLocaleString()} ฿</td>
             </tr>
           ))}
@@ -377,7 +383,7 @@ export default function PayrollSummaryClient({
             {canViewFactory && <StatCard label={`ยอดรวมโรงงาน (งวดที่เลือก)`} value={sumRows(factoryRows)} />}
           </div>
 
-          <PaymentChannelSummary rows={[...branchRows, ...factoryRows]} loading={loading} />
+          <PaymentChannelSummary rows={[...branchRows, ...factoryRows]} loading={loading} accounts={accounts} />
 
           {canExportTransferSummary && !loading && (
             <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">

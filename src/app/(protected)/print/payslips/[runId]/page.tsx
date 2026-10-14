@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import PrintButton from "@/components/PrintButton";
-import { buildPayslipData, loadPayrollRunForPayslips, PERIOD_LABEL, type SlipData } from "@/lib/payslipData";
+import { buildPayslipData, loadPayrollRunForPayslips, loadRunAdvances, PERIOD_LABEL, type SlipData } from "@/lib/payslipData";
 import { formatDate } from "@/lib/dateFormat";
 
 function NotFound({ message }: { message: string }) {
@@ -105,7 +105,7 @@ export default async function PayslipsPrintPage({ params, searchParams }: { para
   const periodLabel = PERIOD_LABEL[run.periodType] ?? run.periodType;
   const payDateLabel = formatDate(run.payDate);
 
-  let slips = buildPayslipData(run);
+  let slips = buildPayslipData(run, await loadRunAdvances(run));
   // ?only=<employeeId> — a per-employee download link opens this same page scoped
   // to one slip, so "print → save as PDF" produces a single-page PDF for just them.
   if (searchParams.only) slips = slips.filter((s) => s.employeeId === searchParams.only);

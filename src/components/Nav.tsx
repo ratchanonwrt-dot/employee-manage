@@ -243,6 +243,10 @@ export default function Nav({
       ? [{ href: "/payroll/summary", label: "สรุปรวม + สลิป + ไฟล์โอนเงิน", icon: "🧮" }]
       : []),
     ...(permissions["report.accountingMonthly.view"] ? [{ href: "/reports/accounting-monthly", label: "ภงด.1 + ประกันสังคมรายเดือน", icon: "📋" }] : []),
+    // Same gate as changing someone's ช่องทางรับเงิน (see canManagePaymentAgents).
+    ...(permissions["employee.edit.paymentChannel"] || permissions["factory.employee.edit.paymentChannel"]
+      ? [{ href: "/payroll/agents", label: "ตัวแทนรับเงินโอน", icon: "🤝" }]
+      : []),
   ];
   const adminLinks = [
     ...(isMaster ? [{ href: "/accounts", label: "บัญชีผู้ใช้", icon: "🔑" }] : []),

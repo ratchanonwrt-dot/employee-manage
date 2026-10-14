@@ -45,10 +45,48 @@ export async function loadPayrollRunForPayslips(runId: string) {
 
 type PayrollRunForPayslips = NonNullable<Awaited<ReturnType<typeof loadPayrollRunForPayslips>>>;
 
+/** employeeId -> เบิกเงินล่วงหน้า deducted in this run. Office and newer branch/factory
+ * lines carry it frozen; lines closed before advanceAmount existed fall back to
+ * the ADVANCE ledger entries dated inside the run's range — the same entries the
+ * period deducted (non-OT ledger rows always count in the period they're dated in). */
+export async function loadRunAdvances(run: PayrollRunForPayslips): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  for (const l of run.officeLines) map.set(l.employeeId, Number(l.advanceAmount));
+  const branchLines = run.lines;
+  const factoryLines = run.factoryLines;
+  for (const l of branchLines) if (l.advanceAmount != null) map.set(l.employeeId, Number(l.advanceAmount));
+  for (const l of factoryLines) if (l.advanceAmount != null) map.set(l.employeeId, Number(l.advanceAmount));
+
+  const range = { gte: run.periodStart, lte: run.periodEnd };
+  const missingBranch = branchLines.filter((l) => l.advanceAmount == null).map((l) => l.employeeId);
+  const missingFactory = factoryLines.filter((l) => l.advanceAmount == null).map((l) => l.employeeId);
+  const [b, f] = await Promise.all([
+    missingBranch.length
+      ? prisma.branchPayrollAdjustment.groupBy({ by: ["employeeId"], where: { type: "ADVANCE", date: range, employeeId: { in: missingBranch } }, _sum: { amount: true } })
+      : [],
+    missingFactory.length
+      ? prisma.factoryPayrollAdjustment.groupBy({ by: ["employeeId"], where: { type: "ADVANCE", date: range, employeeId: { in: missingFactory } }, _sum: { amount: true } })
+      : [],
+  ]);
+  for (const g of [...b, ...f]) map.set(g.employeeId, Number(g._sum.amount ?? 0));
+  return map;
+}
+
+/** Pushes the deduction ledger total as two items: เบิกเงินล่วงหน้า on its own, and
+ * whatever's left (ขาด/ลา/สาย/อื่นๆ). Never lets the advance exceed the total. */
+function pushDeductions(items: LineItem[], adjustmentDeduction: number, advance: number, otherLabel: string) {
+  const adv = Math.min(Math.max(0, advance), Math.max(0, adjustmentDeduction));
+  const rest = adjustmentDeduction - adv;
+  if (adv !== 0) items.push({ label: ADVANCE_LABEL, amount: adv, sign: "-" });
+  if (rest !== 0) items.push({ label: otherLabel, amount: rest, sign: "-" });
+}
+
+export const ADVANCE_LABEL = "เบิกเงินล่วงหน้า";
+
 /** Normalizes a closed PayrollRun's frozen per-category lines (branch/PT, factory,
  * office) into one shared slip shape — each category has a different column set, so
  * fields the underlying model doesn't have are simply absent from that slip. */
-export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
+export function buildPayslipData(run: PayrollRunForPayslips, advances: Map<string, number> = new Map()): SlipData[] {
   if (run.periodType === "BRANCH_PERIOD_1" || run.periodType === "BRANCH_PERIOD_2" || run.periodType === "PART_TIME_WEEKLY") {
     return run.lines.map((l) => {
       const items: LineItem[] = [];
@@ -66,7 +104,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
       if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
       if (otherIncome !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncome, sign: "+" });
-      if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
+      pushDeductions(items, adjustmentDeduction, advances.get(l.employeeId) ?? 0, "หัก ขาด/ลา/สาย/อื่นๆ");
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
       if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
@@ -96,7 +134,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
       if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
       if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
       if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
-      if (adjustmentDeduction !== 0) items.push({ label: "หัก ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
+      pushDeductions(items, adjustmentDeduction, advances.get(l.employeeId) ?? 0, "หัก ขาด/ลา/สาย/อื่นๆ");
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
       if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
@@ -131,7 +169,7 @@ export function buildPayslipData(run: PayrollRunForPayslips): SlipData[] {
     if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
     if (otherIncomeAmount !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncomeAmount, sign: "+" });
     if (tiktokCommission !== 0) items.push({ label: "ค่าคอม TikTok", amount: tiktokCommission, sign: "+" });
-    if (adjustmentDeduction !== 0) items.push({ label: "หัก ลา/ขาด/เบิกล่วงหน้า/อื่นๆ", amount: adjustmentDeduction, sign: "-" });
+    pushDeductions(items, adjustmentDeduction, advances.get(l.employeeId) ?? 0, "หัก ลา/ขาด/อื่นๆ");
     if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
     if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
     return {

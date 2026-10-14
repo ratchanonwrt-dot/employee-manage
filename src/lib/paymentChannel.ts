@@ -1,33 +1,61 @@
 import type { PaymentChannel } from "@prisma/client";
 
-// Shared between the branch and factory employee edit forms and the payroll
-// summary's per-channel breakdown — one place to keep the label wording (and
-// the real name behind each of the five shared accounts) in sync.
-export const PAYMENT_CHANNEL_OPTIONS: { value: PaymentChannel; label: string }[] = [
-  { value: "OWN_ACCOUNT", label: "บัญชีตัวเอง" },
-  { value: "CASH", label: "เงินสด" },
-  { value: "FLOY", label: "บัญชี Floy (WIN PYE PHYO)" },
-  { value: "DAR", label: "บัญชี Dar (SANDAR MYINT)" },
-  { value: "WAY", label: "บัญชี WAY (TUN WIN HLAING)" },
-  { value: "YU", label: "บัญชี YU (YU YU NWAL)" },
-  { value: "NAY", label: "บัญชี NAY (NAY LA)" },
-  { value: "CHO", label: "บัญชี Cho (CHO CHO WIN)" },
-];
+// Client-safe (no prisma): labels shared by the employee edit forms, the
+// payroll summary and the exports. The shared-account agents themselves live in
+// the PaymentAgent table (HR adds them on /payroll/agents) — load them with
+// loadPaymentAgents() in src/lib/paymentAgents.ts.
 
-export const PAYMENT_CHANNEL_LABEL: Record<PaymentChannel, string> = Object.fromEntries(
-  PAYMENT_CHANNEL_OPTIONS.map((o) => [o.value, o.label])
-) as Record<PaymentChannel, string>;
+/** A transfer agent as the forms need it. `legacyChannel` = the old enum value
+ * the agent replaced, so a member still stored as e.g. FLOY shows as that agent. */
+export interface PaymentAgentOption {
+  id: string;
+  label: string;
+  legacyChannel: PaymentChannel | null;
+  isActive: boolean;
+}
 
-// The real employee behind each shared account — CASH and OWN_ACCOUNT have no
-// single holder, so they're absent here on purpose. Used to look up that
-// person's own bank details (across BOTH Employee and FactoryEmployee, since
-// they may be on either side) for the transfer-summary export, so whoever
-// runs the transfer sees the actual account number, not just a channel name.
-export const PAYMENT_CHANNEL_ACCOUNT_HOLDER_NAME: Partial<Record<PaymentChannel, string>> = {
-  FLOY: "WIN PYE PHYO",
-  DAR: "SANDAR MYINT",
-  WAY: "TUN WIN HLAING",
-  YU: "YU YU NWAL",
-  NAY: "NAY LA",
-  CHO: "CHO CHO WIN",
+export const OWN_ACCOUNT_LABEL = "บัญชีตัวเอง";
+export const CASH_LABEL = "เงินสด";
+
+// Kept for labels of old values in change history (and anything not yet
+// re-saved) — new agents never get an enum value, they're PaymentAgent rows.
+export const PAYMENT_CHANNEL_LABEL: Record<PaymentChannel, string> = {
+  OWN_ACCOUNT: OWN_ACCOUNT_LABEL,
+  CASH: CASH_LABEL,
+  FLOY: "บัญชี Floy (WIN PYE PHYO)",
+  DAR: "บัญชี Dar (SANDAR MYINT)",
+  WAY: "บัญชี WAY (TUN WIN HLAING)",
+  YU: "บัญชี YU (YU YU NWAL)",
+  NAY: "บัญชี NAY (NAY LA)",
+  CHO: "บัญชี Cho (CHO CHO WIN)",
+  AGENT: "ตัวแทนรับเงินโอน",
 };
+
+/** "ENT KYAW HTOO (Kyaw)" → "ENT KYAW HTOO" — the nickname already leads the label. */
+export function plainName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, "").trim();
+}
+
+/** "บัญชี Kyaw (ENT KYAW HTOO)" — same shape as the original hard-coded labels. */
+export function agentLabel(nickname: string, holderName: string): string {
+  return `บัญชี ${nickname.trim()} (${plainName(holderName)})`;
+}
+
+/** The <select> value an employee form starts from: "AGENT:<id>" when the
+ * person pays through an agent (directly, or via an old enum value the agent
+ * replaced), otherwise their OWN_ACCOUNT/CASH channel. */
+export function channelSelectValue(
+  e: { paymentChannel: string; paymentAgentId?: string | null },
+  agents: PaymentAgentOption[]
+): string {
+  if (e.paymentAgentId) return `AGENT:${e.paymentAgentId}`;
+  const legacy = agents.find((a) => a.legacyChannel === e.paymentChannel);
+  if (legacy) return `AGENT:${legacy.id}`;
+  return e.paymentChannel;
+}
+
+/** Inverse of channelSelectValue — what the PATCH body sends. */
+export function parseChannelSelectValue(value: string): { paymentChannel: PaymentChannel; paymentAgentId: string | null } {
+  if (value.startsWith("AGENT:")) return { paymentChannel: "AGENT", paymentAgentId: value.slice(6) };
+  return { paymentChannel: value as PaymentChannel, paymentAgentId: null };
+}

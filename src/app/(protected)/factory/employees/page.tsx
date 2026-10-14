@@ -8,6 +8,7 @@ import FactoryEmployeeRow from "@/components/FactoryEmployeeRow";
 import SortableHeader from "@/components/SortableHeader";
 import { getPermissionMap, hasPermission } from "@/lib/rolePermissions";
 import { compareValues, type SortDir } from "@/lib/sort";
+import { loadPaymentAgents, agentOptions } from "@/lib/paymentAgents";
 
 export default async function FactoryEmployeesPage({ searchParams }: { searchParams: { resigned?: string; sort?: string; dir?: string } }) {
   const session = await getServerSession(authOptions);
@@ -65,6 +66,8 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
     recipe: employees.filter((e) => e.position === "RECIPE").length,
     officer: employees.filter((e) => e.position === "OFFICER").length,
   };
+
+  const paymentAgents = agentOptions(await loadPaymentAgents());
 
   return (
     <div>
@@ -126,6 +129,7 @@ export default async function FactoryEmployeesPage({ searchParams }: { searchPar
                   teams={teams}
                   permissions={permissions}
                   showResigned={showResigned}
+                  paymentAgents={paymentAgents}
                 />
               ))
             )}
