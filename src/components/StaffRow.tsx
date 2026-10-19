@@ -512,7 +512,7 @@ export default function StaffRow({
                   <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
                   <span>
                     หักประกันสังคม (ผู้ประกันตน)
-                    <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875 — หักครั้งเดียวรอบสิ้นเดือน</span>
+                    <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875/เดือน — แบ่งหัก 2 งวด</span>
                   </span>
                 </label>
               )}

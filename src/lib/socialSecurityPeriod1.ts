@@ -34,7 +34,7 @@ export async function loadPeriod1SocialSecurity(kind: "branch" | "factory", mont
 export async function loadAutoSocialSecurity(
   kind: "branch" | "factory",
   month: string,
-  monthAdjustmentRows: { employeeId: string; type: PayrollAdjustmentType; amount: unknown }[]
+  monthAdjustmentRows: { employeeId: string; type: PayrollAdjustmentType; amount: unknown; date: Date }[]
 ): Promise<AutoSocialSecurityInput | undefined> {
   if (!usesAutoSocialSecurity(month)) return undefined;
   const [y, m] = month.split("-").map(Number);
@@ -56,5 +56,8 @@ export async function loadAutoSocialSecurity(
   return {
     period1BasePayById,
     monthUnpaidLeaveById: unpaidLeaveByEmployee(monthAdjustmentRows.map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))),
+    period1UnpaidLeaveById: unpaidLeaveByEmployee(
+      monthAdjustmentRows.filter((r) => r.date.getUTCDate() <= 15).map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))
+    ),
   };
 }

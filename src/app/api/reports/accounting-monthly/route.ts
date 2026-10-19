@@ -43,21 +43,25 @@ function addRun(
   pndOne: number,
   withholdingTax: number,
   basePay: number,
-  socialSecurityContribution: number
+  socialSecurityContribution: number,
+  socialSecurityWage: number | null
 ) {
   const key = entryKeyOf(category, employeeId, month);
   const cur = map.get(key) ?? { pndOneAmount: 0, withholdingTaxAmount: 0, socialSecurityBase: 0, socialSecurityContribution: 0, name };
   cur.pndOneAmount += pndOne;
   cur.withholdingTaxAmount += withholdingTax;
-  cur.socialSecurityBase += basePay;
+  // Automatic months: งวด 1 stores its own half-month wage, the month-end line the
+  // whole month's wage — so the month's base is the largest one, never their sum.
+  if (socialSecurityWage != null) cur.socialSecurityBase = Math.max(cur.socialSecurityBase, socialSecurityWage);
+  else cur.socialSecurityBase += basePay;
   cur.socialSecurityContribution += socialSecurityContribution;
   map.set(key, cur);
 }
 
-// ฐานค่าจ้างประกันสังคม: เดือนที่คิดอัตโนมัติใช้ค่าจ้างที่บันทึกไว้ตอนปิดรอบ (ตรงกับยอดที่หักจริง —
-// งวด 1 = 0, งวดสิ้นเดือน = ค่าจ้างทั้งเดือนหลังหักขาด/ลา/สาย); เดือนเก่าใช้ basePay รวมทุกงวดแบบเดิม.
-function ssBaseOf(l: { basePay: unknown; socialSecurityWage: unknown }): number {
-  return l.socialSecurityWage != null ? Number(l.socialSecurityWage) : Number(l.basePay);
+// ฐานค่าจ้างประกันสังคม: เดือนที่คิดอัตโนมัติใช้ค่าจ้างที่บันทึกไว้ตอนปิดรอบ (ตรงกับยอดที่หักจริง);
+// เดือนเก่า (null) ใช้ basePay รวมทุกงวดแบบเดิม — ดู addRun.
+function ssWageOf(l: { socialSecurityWage: unknown }): number | null {
+  return l.socialSecurityWage != null ? Number(l.socialSecurityWage) : null;
 }
 
 async function computeYear(year: number) {
@@ -77,19 +81,19 @@ async function computeYear(year: number) {
       for (const l of run.lines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportTotal) + Number(l.otherIncomeAmount);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), Number(l.basePay), Number(l.socialSecurityDeduction), ssWageOf(l));
       }
     } else if (category === "factory") {
       for (const l of run.factoryLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), Number(l.basePay), Number(l.socialSecurityDeduction), ssWageOf(l));
       }
     } else {
       for (const l of run.officeLines) {
         const basePay = Number(l.basePay);
         const pndOne = basePay + Number(l.otPay) + Number(l.holidayPay) + Number(l.transportPay) + Number(l.otherIncomeAmount) + Number(l.tiktokCommission);
-        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), ssBaseOf(l), Number(l.socialSecurityDeduction));
+        addRun(computed, category, l.employeeId, month, l.employeeName, pndOne, Number(l.withholdingTax), Number(l.basePay), Number(l.socialSecurityDeduction), ssWageOf(l));
       }
     }
   }

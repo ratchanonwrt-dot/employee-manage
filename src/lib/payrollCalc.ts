@@ -20,9 +20,10 @@ export const STANDARD_MONTH_DAYS = 30;
 // left. PT (one deduction a month) and Office (monthly) are capped directly.
 export const SOCIAL_SECURITY_MONTHLY_CAP = 875;
 
-// ประกันสังคมอัตโนมัติ — ตั้งแต่เดือนนี้เป็นต้นไป ระบบคิดเงินสมทบเองเดือนละครั้งในรอบสิ้นเดือน
-// (งวด 2 / รอบเดือนของออฟฟิส) จาก "ค่าจ้างที่ได้รับจริงในเดือน" แทนตัวเลขที่ HR พิมพ์เองต่องวด:
-// 5% ของค่าจ้าง โดยฐานไม่เกินเพดาน 17,500 (= 875) และไม่ต่ำกว่าฐานขั้นต่ำ 1,650 ตามประกาศ สปส.
+// ประกันสังคมอัตโนมัติ — ตั้งแต่เดือนนี้เป็นต้นไป ระบบคิดเงินสมทบเองจาก "ค่าจ้างที่ได้รับจริง"
+// แทนตัวเลขที่ HR พิมพ์เองต่องวด. สาขา/โรงงานแบ่งหัก 2 งวด: งวด 1 หัก 5% ของค่าจ้างงวด 1
+// (เพดานครึ่งหนึ่ง 8,750 → สูงสุด 438), งวด 2 หักส่วนที่เหลือให้ทั้งเดือนรวมเป็น 5% ของค่าจ้างทั้งเดือน
+// (ออฟฟิสมีรอบเดียว หักทั้งก้อน). ฐานทั้งเดือนไม่เกินเพดาน 17,500 (= 875) และไม่ต่ำกว่า 1,650 ตามประกาศ สปส.
 // ลาโดยไม่รับค่าจ้างจนค่าจ้างต่ำกว่าเพดาน → คิด 5% จากยอดที่ได้รับจริง; ยังเกินเพดาน → 875 เท่าเดิม.
 // เดือนก่อนหน้านี้ (ก.ย. 2569 ลงไป) ยังใช้ตัวเลขที่ HR ตั้งไว้เหมือนเดิม ไม่ย้อนแก้รอบที่ปิดไปแล้ว.
 export const AUTO_SOCIAL_SECURITY_FROM_MONTH = "2026-10";
@@ -56,16 +57,26 @@ export function unpaidLeaveByEmployee(rows: { employeeId: string; type: PayrollA
   return map;
 }
 
+/** งวด 1 (ครึ่งเดือนแรก): 5% ของค่าจ้างงวดนี้ โดยฐานไม่เกินครึ่งเพดาน — งวด 2 จะเติมส่วนที่เหลือ
+ * ให้ทั้งเดือนตรงกับ socialSecurityForWage(ค่าจ้างทั้งเดือน). */
+export function firstHalfSocialSecurity(wage: number): number {
+  if (wage <= 0) return 0;
+  return roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP / 2) * SOCIAL_SECURITY_RATE);
+}
+
 /** ส่งให้ตัวคำนวณสาขา/โรงงานเมื่อเดือนนั้นใช้ประกันสังคมอัตโนมัติ. */
 export interface AutoSocialSecurityInput {
   monthUnpaidLeaveById: Map<string, number>;
+  // ขาด/ลา/สาย ที่ลงวันที่ 1–15 — ใช้ประมาณยอดงวด 1 ตอนดูงวด 2 ก่อนงวด 1 ปิดรอบ
+  period1UnpaidLeaveById: Map<string, number>;
   // ค่าจ้างพื้นฐานงวด 1 ที่จ่ายไปจริง (จากรอบที่ปิดแล้ว) — ไม่มี = คำนวณงวด 1 ใหม่ด้วยสูตรเดียวกัน
   period1BasePayById: Map<string, number>;
 }
 
-/** ประกันสังคมอัตโนมัติของ 1 คน ในรอบที่กำลังคิด. หักเฉพาะรอบสุดท้ายของเดือนของคนนั้น —
- * ปกติคือรอบสิ้นเดือน แต่คนที่ลาออกภายในงวด 1 ไม่มีงวด 2 ให้หัก จึงหักในงวด 1 แทน.
- * คืน wage = ฐานค่าจ้างที่ใช้คิด (เก็บลงบรรทัดที่ปิดรอบไว้ให้รายงาน สปส. ใช้ตัวเลขเดียวกัน). */
+/** ประกันสังคมอัตโนมัติของ 1 คน ในรอบที่กำลังคิด. งวด 1 หักส่วนครึ่งเดือน (firstHalfSocialSecurity);
+ * รอบสุดท้ายของเดือน (งวด 2 / ออฟฟิส — หรืองวด 1 ของคนที่ลาออกภายในงวด 1 เพราะไม่มีงวด 2 ให้หัก)
+ * หักยอดทั้งเดือนลบที่หักไปแล้ว. คืน wage = ฐานค่าจ้างที่ใช้คิดในรอบนั้น (งวด 1 = ค่าจ้างงวด 1,
+ * รอบสุดท้าย = ค่าจ้างทั้งเดือน) เก็บลงบรรทัดที่ปิดรอบไว้ให้รายงาน สปส. ใช้ตัวเลขเดียวกัน. */
 export function autoSocialSecurity(opts: {
   enabled: boolean;
   isMonthEndPeriod: boolean;
@@ -74,10 +85,15 @@ export function autoSocialSecurity(opts: {
   basePayThisPeriod: number;
   earlierBasePayThisMonth: number;
   monthUnpaidLeave: number;
+  periodUnpaidLeave: number; // ขาด/ลา/สาย dated in THIS period — the first-half base
   alreadyThisMonth: number;
 }): { deduction: number; wage: number } {
+  if (!opts.enabled) return { deduction: 0, wage: 0 };
   const isFinalForEmployee = opts.isMonthEndPeriod || (opts.resignDate != null && opts.resignDate.getTime() <= opts.rangeEnd.getTime());
-  if (!opts.enabled || !isFinalForEmployee) return { deduction: 0, wage: 0 };
+  if (!isFinalForEmployee) {
+    const wage = roundMoney(Math.max(0, opts.basePayThisPeriod - opts.periodUnpaidLeave));
+    return { deduction: firstHalfSocialSecurity(wage), wage };
+  }
   const wage = roundMoney(Math.max(0, opts.earlierBasePayThisMonth + opts.basePayThisPeriod - opts.monthUnpaidLeave));
   return { deduction: Math.max(0, socialSecurityForWage(wage) - opts.alreadyThisMonth), wage };
 }
@@ -590,6 +606,21 @@ function branchBasePayForRange(
   return { basePay, rangeWorkDays, rangeOffDays, halfDays, specialDays, paidStandardDays };
 }
 
+/** What Period 1 takes (or took) for one person — frozen figure when Period 1 is
+ * closed, else the same rule Period 1 applies, so a Period 2 preview before
+ * Period 1 closes already shows the right remainder. */
+function period1SocialSecurity(opts: {
+  enabled: boolean;
+  frozen: number | undefined;
+  period1Wage: number;
+  resignedInPeriod1: boolean;
+}): number {
+  if (opts.frozen != null) return opts.frozen;
+  if (!opts.enabled) return 0;
+  const wage = Math.max(0, opts.period1Wage);
+  return opts.resignedInPeriod1 ? socialSecurityForWage(wage) : firstHalfSocialSecurity(wage);
+}
+
 /** Day 1–15 of the month — Period 1's range, for pricing it from Period 2. */
 function period1Range(monthDates: Date[]): [Date, Date] {
   return [monthDates[0], monthDates[Math.min(14, monthDates.length - 1)]];
@@ -681,7 +712,15 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
         basePayThisPeriod: basePay,
         earlierBasePayThisMonth: earlier,
         monthUnpaidLeave: auto.monthUnpaidLeaveById.get(s.id) ?? 0,
-        alreadyThisMonth: isPeriod2 ? (socialSecurityPeriod1ById?.get(s.id) ?? 0) : 0,
+        periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
+        alreadyThisMonth: isPeriod2
+          ? period1SocialSecurity({
+              enabled: !!s.socialSecurityEnabled,
+              frozen: socialSecurityPeriod1ById?.get(s.id),
+              period1Wage: earlier - (auto.period1UnpaidLeaveById.get(s.id) ?? 0),
+              resignedInPeriod1: s.resignDate != null && s.resignDate.getTime() <= p1End.getTime(),
+            })
+          : 0,
       });
       socialSecurityDeduction = result.deduction;
       socialSecurityWage = result.wage;
@@ -988,7 +1027,15 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
         basePayThisPeriod: basePay,
         earlierBasePayThisMonth: earlier,
         monthUnpaidLeave: auto.monthUnpaidLeaveById.get(e.id) ?? 0,
-        alreadyThisMonth: isPeriod2 ? (params.socialSecurityPeriod1ById?.get(e.id) ?? 0) : 0,
+        periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
+        alreadyThisMonth: isPeriod2
+          ? period1SocialSecurity({
+              enabled: e.socialSecurityEnabled,
+              frozen: params.socialSecurityPeriod1ById?.get(e.id),
+              period1Wage: earlier - (auto.period1UnpaidLeaveById.get(e.id) ?? 0),
+              resignedInPeriod1: e.resignDate != null && e.resignDate.getTime() <= p1End.getTime(),
+            })
+          : 0,
       });
       socialSecurityDeduction = result.deduction;
       socialSecurityWage = result.wage;
@@ -1126,6 +1173,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
         basePayThisPeriod: basePay,
         earlierBasePayThisMonth: 0,
         monthUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
+        periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
         alreadyThisMonth: 0,
       });
       socialSecurityDeduction = result.deduction;
