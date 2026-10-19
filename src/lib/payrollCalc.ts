@@ -69,6 +69,10 @@ export interface AutoSocialSecurityInput {
   monthUnpaidLeaveById: Map<string, number>;
   // ขาด/ลา/สาย ที่ลงวันที่ 1–15 — ใช้ประมาณยอดงวด 1 ตอนดูงวด 2 ก่อนงวด 1 ปิดรอบ
   period1UnpaidLeaveById: Map<string, number>;
+  // คนที่คิดจากวันทำงานจริง: วันที่ได้ค่าทำงานวันหยุดในงวด 1 (นับรายการ HOLIDAY ที่ลงวันที่ 1–15)
+  period1HolidayDaysById: Map<string, number>;
+  // …และวันทำงานจริงของงวด 1 ที่ปิดรอบแล้ว (rangeWorkDays − holidayDays ของบรรทัดที่ล็อกไว้)
+  period1WorkedDaysById: Map<string, number>;
   // ค่าจ้างพื้นฐานงวด 1 ที่จ่ายไปจริง (จากรอบที่ปิดแล้ว) — ไม่มี = คำนวณงวด 1 ใหม่ด้วยสูตรเดียวกัน
   period1BasePayById: Map<string, number>;
 }
@@ -339,6 +343,8 @@ export interface PayrollStaffInput {
   socialSecurityEnabled?: boolean;
   socialSecurityAmountPeriod1?: number | null;
   socialSecurityAmountPeriod2?: number | null;
+  // Automatic months: base = worked days × daily rate — see Employee.socialSecurityByWorkedDays.
+  socialSecurityByWorkedDays?: boolean;
   withholdingTaxEnabled?: boolean;
   // Who actually receives this pay — informational passthrough only, never
   // affects any amount here. See the PaymentChannel enum.
@@ -621,6 +627,27 @@ function period1SocialSecurity(opts: {
   return opts.resignedInPeriod1 ? socialSecurityForWage(wage) : firstHalfSocialSecurity(wage);
 }
 
+/** Social security for someone whose base is worked days × daily rate
+ * (Employee.socialSecurityByWorkedDays). Period 1: 5% of its own wage (no
+ * half-cap); the final period of the month: the month's 5% (cap 875) minus
+ * what Period 1 took. Unpaid leave isn't subtracted — days not worked are
+ * already missing from the day count. */
+export function workedDaysSocialSecurity(opts: {
+  enabled: boolean;
+  isFinalForEmployee: boolean;
+  wageThisPeriod: number;
+  earlierWageThisMonth: number;
+  alreadyThisMonth: number;
+}): { deduction: number; wage: number } {
+  if (!opts.enabled) return { deduction: 0, wage: 0 };
+  if (!opts.isFinalForEmployee) {
+    const wage = roundMoney(Math.max(0, opts.wageThisPeriod));
+    return { deduction: wage <= 0 ? 0 : roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE), wage };
+  }
+  const wage = roundMoney(Math.max(0, opts.earlierWageThisMonth + opts.wageThisPeriod));
+  return { deduction: Math.max(0, socialSecurityForWage(wage) - opts.alreadyThisMonth), wage };
+}
+
 /** Day 1–15 of the month — Period 1's range, for pricing it from Period 2. */
 function period1Range(monthDates: Date[]): [Date, Date] {
   return [monthDates[0], monthDates[Math.min(14, monthDates.length - 1)]];
@@ -704,7 +731,27 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       const earlier = isPeriod2
         ? (auto.period1BasePayById.get(s.id) ?? branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).basePay)
         : 0;
-      const result = autoSocialSecurity({
+      const result = s.socialSecurityByWorkedDays
+        ? (() => {
+            // วันทำงานจริง (ไม่รวมวันที่ได้ค่าทำงานวันหยุด) × ค่าแรงรายวัน
+            const dailyRate = s.isDailyRate ? (s.dailyRateAmount ?? 0) : salary / STANDARD_MONTH_DAYS;
+            const p1Days = isPeriod2
+              ? (auto.period1WorkedDaysById.get(s.id) ??
+                branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).rangeWorkDays - (auto.period1HolidayDaysById.get(s.id) ?? 0))
+              : 0;
+            const earlierWage = Math.max(0, p1Days) * dailyRate;
+            const p1Taken = socialSecurityPeriod1ById?.get(s.id);
+            return workedDaysSocialSecurity({
+              enabled: !!s.socialSecurityEnabled,
+              isFinalForEmployee: applyUtilityDeduction || (s.resignDate != null && s.resignDate.getTime() <= rangeEnd.getTime()),
+              wageThisPeriod: Math.max(0, rangeWorkDays - holidayDays) * dailyRate,
+              earlierWageThisMonth: earlierWage,
+              alreadyThisMonth: isPeriod2
+                ? (p1Taken ?? (earlierWage > 0 ? roundMoney(Math.min(earlierWage, SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE) : 0))
+                : 0,
+            });
+          })()
+        : autoSocialSecurity({
         enabled: !!s.socialSecurityEnabled,
         isMonthEndPeriod: applyUtilityDeduction,
         resignDate: s.resignDate,

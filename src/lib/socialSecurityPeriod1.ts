@@ -40,12 +40,16 @@ export async function loadAutoSocialSecurity(
   const [y, m] = month.split("-").map(Number);
   const periodStart = new Date(Date.UTC(y, m - 1, 1));
   const period1BasePayById = new Map<string, number>();
+  const period1WorkedDaysById = new Map<string, number>();
   if (kind === "branch") {
     const run = await prisma.payrollRun.findUnique({
       where: { periodType_periodStart: { periodType: "BRANCH_PERIOD_1", periodStart } },
-      select: { lines: { select: { employeeId: true, basePay: true } } },
+      select: { lines: { select: { employeeId: true, basePay: true, rangeWorkDays: true, holidayDays: true } } },
     });
-    for (const l of run?.lines ?? []) period1BasePayById.set(l.employeeId, Number(l.basePay));
+    for (const l of run?.lines ?? []) {
+      period1BasePayById.set(l.employeeId, Number(l.basePay));
+      period1WorkedDaysById.set(l.employeeId, l.rangeWorkDays - l.holidayDays);
+    }
   } else {
     const run = await prisma.payrollRun.findUnique({
       where: { periodType_periodStart: { periodType: "FACTORY_PERIOD_1", periodStart } },
@@ -55,6 +59,10 @@ export async function loadAutoSocialSecurity(
   }
   return {
     period1BasePayById,
+    period1WorkedDaysById,
+    period1HolidayDaysById: monthAdjustmentRows
+      .filter((r) => r.type === "HOLIDAY" && r.date.getUTCDate() <= 15)
+      .reduce((m, r) => m.set(r.employeeId, (m.get(r.employeeId) ?? 0) + 1), new Map<string, number>()),
     monthUnpaidLeaveById: unpaidLeaveByEmployee(monthAdjustmentRows.map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))),
     period1UnpaidLeaveById: unpaidLeaveByEmployee(
       monthAdjustmentRows.filter((r) => r.date.getUTCDate() <= 15).map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))

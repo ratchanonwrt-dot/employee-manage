@@ -38,6 +38,7 @@ interface Staff {
   isDailyRate: boolean;
   dailyRateAmount: number | null;
   socialSecurityEnabled: boolean;
+  socialSecurityByWorkedDays: boolean;
   socialSecurityAmountPeriod1: number | null;
   socialSecurityAmountPeriod2: number | null;
   withholdingTaxEnabled: boolean;
@@ -87,6 +88,7 @@ const changeFieldLabel: Record<string, string> = {
   isDailyRate: "รับเงินเป็นวัน (Daily Rate)",
   dailyRateAmount: "ค่าแรง/วัน (Daily Rate)",
   socialSecurityEnabled: "หักประกันสังคม",
+  socialSecurityByWorkedDays: "ประกันสังคมคิดจากวันทำงานจริง",
   socialSecurityAmountPeriod1: "ยอดหักประกันสังคม (งวด 1)",
   socialSecurityAmountPeriod2: "ยอดหักประกันสังคม (งวด 2)",
   withholdingTaxEnabled: "หัก ณ ที่จ่าย 3%",
@@ -190,6 +192,7 @@ export default function StaffRow({
   const [isDailyRate, setIsDailyRate] = useState(staff.isDailyRate);
   const [dailyRateAmount, setDailyRateAmount] = useState(staff.dailyRateAmount != null ? String(staff.dailyRateAmount) : "");
   const [socialSecurityEnabled, setSocialSecurityEnabled] = useState(staff.socialSecurityEnabled);
+  const [socialSecurityByWorkedDays, setSocialSecurityByWorkedDays] = useState(staff.socialSecurityByWorkedDays);
   const [socialSecurityAmountPeriod1, setSocialSecurityAmountPeriod1] = useState(staff.socialSecurityAmountPeriod1 != null ? String(staff.socialSecurityAmountPeriod1) : "");
   const [socialSecurityAmountPeriod2, setSocialSecurityAmountPeriod2] = useState(staff.socialSecurityAmountPeriod2 != null ? String(staff.socialSecurityAmountPeriod2) : "");
   const [withholdingTaxEnabled, setWithholdingTaxEnabled] = useState(staff.withholdingTaxEnabled);
@@ -251,6 +254,7 @@ export default function StaffRow({
     if (canEdit("isDailyRate")) body.isDailyRate = isDailyRate;
     if (canEdit("isDailyRate")) body.dailyRateAmount = isDailyRate && dailyRateAmount ? Number(dailyRateAmount) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityEnabled = socialSecurityEnabled;
+    if (canEdit("socialSecurityEnabled")) body.socialSecurityByWorkedDays = socialSecurityByWorkedDays;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod1 = socialSecurityEnabled && socialSecurityAmountPeriod1 ? Number(socialSecurityAmountPeriod1) : null;
     if (canEdit("socialSecurityEnabled")) body.socialSecurityAmountPeriod2 = socialSecurityEnabled && socialSecurityAmountPeriod2 ? Number(socialSecurityAmountPeriod2) : null;
     if (canEdit("withholdingTaxEnabled")) body.withholdingTaxEnabled = withholdingTaxEnabled;
@@ -513,6 +517,17 @@ export default function StaffRow({
                   <span>
                     หักประกันสังคม (ผู้ประกันตน)
                     <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875/เดือน — แบ่งหัก 2 งวด</span>
+                  </span>
+                </label>
+              )}
+              {canEdit("socialSecurityEnabled") && socialSecurityEnabled && (
+                <label className="col-span-full flex items-center gap-2 text-sm text-gray-600">
+                  <input type="checkbox" checked={socialSecurityByWorkedDays} onChange={(e) => setSocialSecurityByWorkedDays(e.target.checked)} />
+                  <span>
+                    คิดประกันสังคมจากวันทำงานจริง × ค่าแรงรายวัน (เฉพาะคนนี้)
+                    <span className="block text-[11px] font-normal text-gray-500">
+                      ไม่รวมวันที่ได้ค่าทำงานวันหยุด (2 แรง) / OT / เงินได้อื่นๆ — งวด 1 หัก 5% ของงวดนั้น, งวด 2 หักส่วนที่เหลือไม่เกิน 875
+                    </span>
                   </span>
                 </label>
               )}
