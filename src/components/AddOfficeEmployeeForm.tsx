@@ -93,7 +93,7 @@ export default function AddOfficeEmployeeForm() {
         <input type="checkbox" checked={socialSecurityEnabled} onChange={(e) => setSocialSecurityEnabled(e.target.checked)} />
         <span>
           หักประกันสังคม (ผู้ประกันตน)
-          <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (เงินเดือน + ค่าทำงานวันหยุด − ขาด/ลา/สาย) สูงสุด 875/เดือน</span>
+          <span className="block text-[11px] font-normal text-emerald-700">ตั้งแต่ ต.ค. 69: ระบบคิดให้อัตโนมัติ 5% ของค่าจ้างที่ได้รับจริง (หักขาด/ลา/สายแล้ว) สูงสุด 875/เดือน</span>
         </span>
       </label>
       {socialSecurityEnabled && (

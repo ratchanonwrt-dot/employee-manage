@@ -21,10 +21,9 @@ export const STANDARD_MONTH_DAYS = 30;
 export const SOCIAL_SECURITY_MONTHLY_CAP = 875;
 
 // ประกันสังคมอัตโนมัติ — ตั้งแต่เดือนนี้เป็นต้นไป ระบบคิดเงินสมทบเองจาก "ค่าจ้างที่ได้รับจริง"
-// แทนตัวเลขที่ HR พิมพ์เองต่องวด. ค่าจ้าง = เงินเดือนพื้นฐาน + ค่าทำงานวันหยุด − ขาด/ลา/สาย
-// (ตรงกับที่ HR คิดมือ: ค่าทำงานวันหยุดเป็นค่าจ้าง; OT/เงินได้อื่นๆ/ค่ารถไม่นับ).
-// สาขา/โรงงานแบ่งหัก 2 งวด: งวด 1 หัก 5% ของค่าจ้างงวด 1, งวด 2 หักส่วนที่เหลือให้ทั้งเดือนรวมเป็น
-// 5% ของค่าจ้างทั้งเดือน (ออฟฟิสมีรอบเดียว หักทั้งก้อน). ฐานทั้งเดือนไม่เกินเพดาน 17,500 (= 875) และไม่ต่ำกว่า 1,650 ตามประกาศ สปส.
+// แทนตัวเลขที่ HR พิมพ์เองต่องวด. สาขา/โรงงานแบ่งหัก 2 งวด: งวด 1 หัก 5% ของค่าจ้างงวด 1
+// (เพดานครึ่งหนึ่ง 8,750 → สูงสุด 438), งวด 2 หักส่วนที่เหลือให้ทั้งเดือนรวมเป็น 5% ของค่าจ้างทั้งเดือน
+// (ออฟฟิสมีรอบเดียว หักทั้งก้อน). ฐานทั้งเดือนไม่เกินเพดาน 17,500 (= 875) และไม่ต่ำกว่า 1,650 ตามประกาศ สปส.
 // ลาโดยไม่รับค่าจ้างจนค่าจ้างต่ำกว่าเพดาน → คิด 5% จากยอดที่ได้รับจริง; ยังเกินเพดาน → 875 เท่าเดิม.
 // เดือนก่อนหน้านี้ (ก.ย. 2569 ลงไป) ยังใช้ตัวเลขที่ HR ตั้งไว้เหมือนเดิม ไม่ย้อนแก้รอบที่ปิดไปแล้ว.
 export const AUTO_SOCIAL_SECURITY_FROM_MONTH = "2026-10";
@@ -58,11 +57,11 @@ export function unpaidLeaveByEmployee(rows: { employeeId: string; type: PayrollA
   return map;
 }
 
-/** งวด 1 (ครึ่งเดือนแรก): 5% ของค่าจ้างที่จ่ายจริงในงวดนี้ (ไม่เกินเพดานเดือน) — ไม่ตัดครึ่งเพดาน
- * เพราะ HR หักตามที่จ่ายจริงในงวด; งวด 2 เติมส่วนที่เหลือให้ทั้งเดือนตรงกับ socialSecurityForWage. */
+/** งวด 1 (ครึ่งเดือนแรก): 5% ของค่าจ้างงวดนี้ โดยฐานไม่เกินครึ่งเพดาน — งวด 2 จะเติมส่วนที่เหลือ
+ * ให้ทั้งเดือนตรงกับ socialSecurityForWage(ค่าจ้างทั้งเดือน). */
 export function firstHalfSocialSecurity(wage: number): number {
   if (wage <= 0) return 0;
-  return roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE);
+  return roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP / 2) * SOCIAL_SECURITY_RATE);
 }
 
 /** ส่งให้ตัวคำนวณสาขา/โรงงานเมื่อเดือนนั้นใช้ประกันสังคมอัตโนมัติ. */
@@ -70,8 +69,6 @@ export interface AutoSocialSecurityInput {
   monthUnpaidLeaveById: Map<string, number>;
   // ขาด/ลา/สาย ที่ลงวันที่ 1–15 — ใช้ประมาณยอดงวด 1 ตอนดูงวด 2 ก่อนงวด 1 ปิดรอบ
   period1UnpaidLeaveById: Map<string, number>;
-  // ค่าทำงานวันหยุดที่ลงวันที่ 1–15 — ส่วนหนึ่งของค่าจ้างงวด 1 (จ่ายในงวดที่ลงวันที่ ไม่รอสิ้นเดือน)
-  period1HolidayPayById: Map<string, number>;
   // ค่าจ้างพื้นฐานงวด 1 ที่จ่ายไปจริง (จากรอบที่ปิดแล้ว) — ไม่มี = คำนวณงวด 1 ใหม่ด้วยสูตรเดียวกัน
   period1BasePayById: Map<string, number>;
 }
@@ -705,15 +702,14 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
       const isPeriod2 = rangeStart.getUTCDate() === 16;
       const [p1Start, p1End] = period1Range(monthDates);
       const earlier = isPeriod2
-        ? (auto.period1BasePayById.get(s.id) ?? branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).basePay) +
-          (auto.period1HolidayPayById.get(s.id) ?? 0)
+        ? (auto.period1BasePayById.get(s.id) ?? branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).basePay)
         : 0;
       const result = autoSocialSecurity({
         enabled: !!s.socialSecurityEnabled,
         isMonthEndPeriod: applyUtilityDeduction,
         resignDate: s.resignDate,
         rangeEnd,
-        basePayThisPeriod: basePay + holidayPay,
+        basePayThisPeriod: basePay,
         earlierBasePayThisMonth: earlier,
         monthUnpaidLeave: auto.monthUnpaidLeaveById.get(s.id) ?? 0,
         periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
@@ -1022,15 +1018,13 @@ export function computeFactoryPayrollRows(params: ComputeFactoryPayrollParams): 
     if (auto) {
       const isPeriod2 = rangeStart.getUTCDate() === 16;
       const [p1Start, p1End] = period1Range(monthDates);
-      const earlier = isPeriod2
-        ? (auto.period1BasePayById.get(e.id) ?? factoryBasePayForRange(e, monthDates, p1Start, p1End).basePay) + (auto.period1HolidayPayById.get(e.id) ?? 0)
-        : 0;
+      const earlier = isPeriod2 ? (auto.period1BasePayById.get(e.id) ?? factoryBasePayForRange(e, monthDates, p1Start, p1End).basePay) : 0;
       const result = autoSocialSecurity({
         enabled: e.socialSecurityEnabled,
         isMonthEndPeriod: isSecondHalf,
         resignDate: e.resignDate,
         rangeEnd,
-        basePayThisPeriod: basePay + holidayPay,
+        basePayThisPeriod: basePay,
         earlierBasePayThisMonth: earlier,
         monthUnpaidLeave: auto.monthUnpaidLeaveById.get(e.id) ?? 0,
         periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
@@ -1176,7 +1170,7 @@ export function computeOfficePayrollRows(params: ComputeOfficePayrollParams): Of
         enabled: e.socialSecurityEnabled,
         isMonthEndPeriod: true,
         rangeEnd: monthDates[monthDates.length - 1],
-        basePayThisPeriod: basePay + holidayPay,
+        basePayThisPeriod: basePay,
         earlierBasePayThisMonth: 0,
         monthUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
         periodUnpaidLeave: adj?.unpaidLeaveAmount ?? 0,
