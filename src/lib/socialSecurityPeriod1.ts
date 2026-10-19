@@ -59,5 +59,8 @@ export async function loadAutoSocialSecurity(
     period1UnpaidLeaveById: unpaidLeaveByEmployee(
       monthAdjustmentRows.filter((r) => r.date.getUTCDate() <= 15).map((r) => ({ employeeId: r.employeeId, type: r.type, amount: Number(r.amount) }))
     ),
+    period1HolidayPayById: monthAdjustmentRows
+      .filter((r) => r.type === "HOLIDAY" && r.date.getUTCDate() <= 15)
+      .reduce((m, r) => m.set(r.employeeId, (m.get(r.employeeId) ?? 0) + Number(r.amount)), new Map<string, number>()),
   };
 }
