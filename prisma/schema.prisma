@@ -351,7 +351,7 @@ model Employee {
   socialSecurityAmountPeriod2  Decimal? @db.Decimal(10, 2)
   // Per-person social security base (automatic months): days actually worked
   // (scheduled WORKING days minus days paid as holiday work — "ไม่รวม 2 แรง")
-  // × the daily rate (salary/30), instead of salary − unpaid leave. Period 1
+  // × the daily rate (salary/30), minus ขาด/ลา/สาย ledger amounts. Period 1
   // takes 5% of its own figure (no half-cap); period 2 tops up to the month's
   // 5% (max 875). HR asked for this for specific people only (e.g. Fon).
   socialSecurityByWorkedDays   Boolean  @default(false)

@@ -630,8 +630,8 @@ function period1SocialSecurity(opts: {
 /** Social security for someone whose base is worked days × daily rate
  * (Employee.socialSecurityByWorkedDays). Period 1: 5% of its own wage (no
  * half-cap); the final period of the month: the month's 5% (cap 875) minus
- * what Period 1 took. Unpaid leave isn't subtracted — days not worked are
- * already missing from the day count. */
+ * what Period 1 took. Callers pass wages net of ขาด/ลา/สาย: leave lives only in
+ * the ledger — the schedule still says WORKING on those days. */
 export function workedDaysSocialSecurity(opts: {
   enabled: boolean;
   isFinalForEmployee: boolean;
@@ -739,12 +739,14 @@ export function computeBranchPayrollRows(params: ComputeBranchPayrollParams): Br
               ? (auto.period1WorkedDaysById.get(s.id) ??
                 branchBasePayForRange(s, weekly, overrideByKey, monthDates, p1Start, p1End).rangeWorkDays - (auto.period1HolidayDaysById.get(s.id) ?? 0))
               : 0;
-            const earlierWage = Math.max(0, p1Days) * dailyRate;
+            // Leave is subtracted by amount, not by counting rows: a row can be a half
+            // day, or 0 for paid leave. The schedule stays WORKING on leave days.
+            const earlierWage = Math.max(0, Math.max(0, p1Days) * dailyRate - (auto.period1UnpaidLeaveById.get(s.id) ?? 0));
             const p1Taken = socialSecurityPeriod1ById?.get(s.id);
             return workedDaysSocialSecurity({
               enabled: !!s.socialSecurityEnabled,
               isFinalForEmployee: applyUtilityDeduction || (s.resignDate != null && s.resignDate.getTime() <= rangeEnd.getTime()),
-              wageThisPeriod: Math.max(0, rangeWorkDays - holidayDays) * dailyRate,
+              wageThisPeriod: Math.max(0, Math.max(0, rangeWorkDays - holidayDays) * dailyRate - (adj?.unpaidLeaveAmount ?? 0)),
               earlierWageThisMonth: earlierWage,
               alreadyThisMonth: isPeriod2
                 ? (p1Taken ?? (earlierWage > 0 ? roundMoney(Math.min(earlierWage, SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE) : 0))
