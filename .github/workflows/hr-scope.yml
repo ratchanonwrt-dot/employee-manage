@@ -1,0 +1,52 @@
+# ด่านตรวจ PR ของพนักงานเว็บ HR: แก้โค้ดได้ แต่ไฟล์ฐานข้อมูล/dependency/การ deploy/CI ต้องให้เจ้าของทำ
+#
+# ใช้ pull_request_target เพราะ GitHub รันไฟล์นี้จาก master ไม่ใช่จาก PR — PR จึงแก้ด่านเพื่อหลบไม่ได้
+# ห้ามเพิ่มขั้นตอน checkout/รันโค้ดของ PR ในไฟล์นี้ เพราะโหมดนี้รันด้วยสิทธิ์ของ repo หลัก
+name: hr-scope
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scope:
+    name: hr-scope
+    runs-on: ubuntu-latest
+    steps:
+      - name: ตรวจไฟล์ใน PR ตามสิทธิ์ของบัญชี
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          set -euo pipefail
+
+          FULL_ACCESS=' ratchanonwrt-dot '
+
+          # รายการเดียวกับคำสั่งที่ให้ Codex ของพนักงาน HR — แก้ที่หนึ่งต้องแก้อีกที่ให้ตรงกัน
+          PROTECTED='^(\.github/|prisma/schema\.prisma$|prisma/migrations/|package\.json$|package-lock\.json$|vercel\.json$|(.*/)?\.env)'
+
+          # ตรวจคน push ล่าสุดด้วย ไม่งั้นพนักงานจะ push ลง branch ของ PR ที่เจ้าของเปิดไว้เพื่อหลบด่านได้
+          if [[ "$FULL_ACCESS" == *" $AUTHOR "* && "$FULL_ACCESS" == *" $SENDER "* ]]; then
+            echo "ผ่าน: $AUTHOR / $SENDER มีสิทธิ์เต็ม"
+            exit 0
+          fi
+
+          # รวมชื่อเดิมของไฟล์ที่ถูกย้าย เพราะการย้ายไฟล์ออกจากส่วนต้องห้ามก็คือการแก้ส่วนนั้น
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          echo "ไฟล์ที่เปลี่ยน:"; cat changed.txt
+
+          if grep -E "$PROTECTED" changed.txt > outside.txt; then
+            echo "::error::ไฟล์เหล่านี้ต้องให้เจ้าของ repo แก้เอง:"
+            cat outside.txt
+            exit 1
+          fi
+          echo "ผ่าน: ไม่แตะไฟล์ที่สงวนไว้"
