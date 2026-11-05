@@ -1,7 +1,10 @@
 {
   "regions": ["sin1"],
   "git": {
-    "deploymentEnabled": false
+    "deploymentEnabled": {
+      "hr/*": false,
+      "attendance-checkin": false
+    }
   },
   "crons": [
     {
