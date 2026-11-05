@@ -1,0 +1,29 @@
+# ตรวจ type ก่อน merge เพราะ merge เข้า master แล้วขึ้น production ทันที
+# แยกจาก hr-scope เพราะต้อง checkout และรันโค้ดของ PR จึงต้องใช้ pull_request ที่ไม่มีสิทธิ์ของ repo หลัก
+name: hr-check
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  tsc:
+    name: hr-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # postinstall ของ repo นี้รัน prisma generate ให้แล้ว
+      - name: ติดตั้ง dependencies
+        run: npm ci
+
+      - name: tsc ต้องผ่าน
+        run: npx tsc --noEmit
