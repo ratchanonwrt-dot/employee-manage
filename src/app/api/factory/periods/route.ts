@@ -173,6 +173,8 @@ export async function POST(req: NextRequest) {
           otHours: r.otHours,
           otPay: r.otPay,
           holidayPay: r.holidayPay,
+          transportPay: r.transportPay,
+          otherIncomeAmount: r.otherIncomeAmount,
           adjustmentDeduction: r.adjustmentDeduction,
           advanceAmount: r.advanceAmount,
           utilityDeduction: r.utilityDeduction,

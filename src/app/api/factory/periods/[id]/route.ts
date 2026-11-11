@@ -40,6 +40,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       basePay: Number(l.basePay),
       otPay: Number(l.otPay),
       holidayPay: Number(l.holidayPay),
+      transportPay: Number(l.transportPay),
+      otherIncomeAmount: Number(l.otherIncomeAmount),
       adjustmentDeduction: Number(l.adjustmentDeduction),
       utilityDeduction: Number(l.utilityDeduction),
       socialSecurityDeduction: Number(l.socialSecurityDeduction),

@@ -127,6 +127,8 @@ export function buildPayslipData(run: PayrollRunForPayslips, advances: Map<strin
       const basePay = Number(l.basePay);
       const otPay = Number(l.otPay);
       const holidayPay = Number(l.holidayPay);
+      const transportPay = Number(l.transportPay);
+      const otherIncome = Number(l.otherIncomeAmount);
       const adjustmentDeduction = Number(l.adjustmentDeduction);
       const utilityDeduction = Number(l.utilityDeduction);
       const ss = Number(l.socialSecurityDeduction);
@@ -134,6 +136,8 @@ export function buildPayslipData(run: PayrollRunForPayslips, advances: Map<strin
       if (basePay !== 0) items.push({ label: "เงินเดือนพื้นฐาน", amount: basePay, sign: "+" });
       if (otPay !== 0) items.push({ label: "ค่า OT", amount: otPay, sign: "+" });
       if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
+      if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
+      if (otherIncome !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncome, sign: "+" });
       pushDeductions(items, adjustmentDeduction, advances.get(l.employeeId) ?? 0, "หัก ขาด/ลา/สาย/อื่นๆ");
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });

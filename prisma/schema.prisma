@@ -1013,6 +1013,11 @@ model FactoryPayrollRunLine {
   otHours              Decimal @db.Decimal(4, 1) // informational
   otPay                Decimal @db.Decimal(10, 2)
   holidayPay           Decimal @default(0) @db.Decimal(10, 2)
+  // ค่ารถเบิกล่วงหน้า/เบิกคืน and เงินได้อื่นๆ (OTHER_INCOME/REWARD/BACK_PAY/BONUS) — already
+  // part of totalPay since factory got these ledger types, but weren't stored, so
+  // payslips and the itemized Excel couldn't show them (items didn't add up to the total).
+  transportPay      Decimal @default(0) @db.Decimal(10, 2)
+  otherIncomeAmount Decimal @default(0) @db.Decimal(10, 2)
   adjustmentDeduction  Decimal @default(0) @db.Decimal(10, 2)
   // ADVANCE (เบิกเงินล่วงหน้า) slice of adjustmentDeduction, shown as its own payslip/Excel
   // column. Null on lines closed before this existed — those read the ledger instead.
