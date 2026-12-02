@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { splitPayrollDeductions } from "@/lib/payrollDeductionDisplay";
 
 export interface LineItem {
   label: string;
@@ -49,11 +51,20 @@ type PayrollRunForPayslips = NonNullable<Awaited<ReturnType<typeof loadPayrollRu
  * lines carry it frozen; lines closed before advanceAmount existed fall back to
  * the ADVANCE ledger entries dated inside the run's range — the same entries the
  * period deducted (non-OT ledger rows always count in the period they're dated in). */
-export async function loadRunAdvances(run: PayrollRunForPayslips): Promise<Map<string, number>> {
+type FrozenAdvanceLine = { employeeId: string; advanceAmount?: Prisma.Decimal | number | null };
+
+// รับเฉพาะข้อมูลที่ใช้แยกยอด เพื่อให้หน้าเงินเดือนอ่านยอดเดียวกับสลิปโดยไม่ต้องโหลดข้อมูลส่วนตัวเพิ่ม
+export async function loadRunAdvances(run: {
+  periodStart: Date;
+  periodEnd: Date;
+  officeLines?: FrozenAdvanceLine[];
+  lines?: FrozenAdvanceLine[];
+  factoryLines?: FrozenAdvanceLine[];
+}): Promise<Map<string, number>> {
   const map = new Map<string, number>();
-  for (const l of run.officeLines) map.set(l.employeeId, Number(l.advanceAmount));
-  const branchLines = run.lines;
-  const factoryLines = run.factoryLines;
+  for (const l of run.officeLines ?? []) map.set(l.employeeId, Number(l.advanceAmount ?? 0));
+  const branchLines = run.lines ?? [];
+  const factoryLines = run.factoryLines ?? [];
   for (const l of branchLines) if (l.advanceAmount != null) map.set(l.employeeId, Number(l.advanceAmount));
   for (const l of factoryLines) if (l.advanceAmount != null) map.set(l.employeeId, Number(l.advanceAmount));
 
@@ -74,11 +85,10 @@ export async function loadRunAdvances(run: PayrollRunForPayslips): Promise<Map<s
 
 /** Pushes the deduction ledger total as two items: เบิกเงินล่วงหน้า on its own, and
  * whatever's left (ขาด/ลา/สาย/อื่นๆ). Never lets the advance exceed the total. */
-function pushDeductions(items: LineItem[], adjustmentDeduction: number, advance: number, otherLabel: string) {
-  const adv = Math.min(Math.max(0, advance), Math.max(0, adjustmentDeduction));
-  const rest = adjustmentDeduction - adv;
-  if (adv !== 0) items.push({ label: ADVANCE_LABEL, amount: adv, sign: "-" });
-  if (rest !== 0) items.push({ label: otherLabel, amount: rest, sign: "-" });
+function pushDeductions(items: LineItem[], adjustmentDeduction: number, advance: number, otherLabel: string, showAdvance = false) {
+  const { advanceAmount, otherDeduction } = splitPayrollDeductions(adjustmentDeduction, advance);
+  if (advanceAmount !== 0 || showAdvance) items.push({ label: ADVANCE_LABEL, amount: advanceAmount, sign: "-" });
+  if (otherDeduction !== 0) items.push({ label: otherLabel, amount: otherDeduction, sign: "-" });
 }
 
 export const ADVANCE_LABEL = "เบิกเงินล่วงหน้า";
@@ -138,7 +148,9 @@ export function buildPayslipData(run: PayrollRunForPayslips, advances: Map<strin
       if (holidayPay !== 0) items.push({ label: "ค่าทำงานวันหยุด", amount: holidayPay, sign: "+" });
       if (transportPay !== 0) items.push({ label: "ค่ารถ", amount: transportPay, sign: "+" });
       if (otherIncome !== 0) items.push({ label: "เงินได้อื่นๆ", amount: otherIncome, sign: "+" });
-      pushDeductions(items, adjustmentDeduction, advances.get(l.employeeId) ?? 0, "หัก ขาด/ลา/สาย/อื่นๆ");
+      // รอบที่ปิดแล้วใช้ยอดที่ตรึงไว้ก่อน เพื่อไม่ให้การแก้รายการภายหลังเปลี่ยนรายละเอียดของสลิปเดิม
+      const advance = l.advanceAmount != null ? Number(l.advanceAmount) : advances.get(l.employeeId) ?? 0;
+      pushDeductions(items, adjustmentDeduction, advance, "หัก ขาด/ลา/สาย/อื่นๆ", true);
       if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
       if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
