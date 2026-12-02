@@ -76,6 +76,21 @@ async function main() {
   const zeroSlip = buildPayslipData(zero, new Map([[employeeId, 1100]]))[0];
   assert.equal(zeroSlip.items.find((item) => item.label === "เบิกเงินล่วงหน้า")?.amount, 0);
   assert.equal(zeroSlip.items.find((item) => item.label === "หัก ขาด/ลา/สาย/อื่นๆ")?.amount, 1200);
+  assert.equal(zeroSlip.items.find((item) => item.label === "ค่าน้ำค่าไฟ")?.amount, 0);
+
+  const advanceOnlySlip = buildPayslipData(factoryRun(900, 900))[0];
+  assert.equal(advanceOnlySlip.items.find((item) => item.label === "หัก ขาด/ลา/สาย/อื่นๆ")?.amount, 0);
+
+  const withUtilities = factoryRun(900);
+  withUtilities.factoryLines[0].utilityDeduction = 700;
+  withUtilities.factoryLines[0].totalPay = 29300;
+  const utilitySlip = buildPayslipData(withUtilities)[0];
+  assert.equal(utilitySlip.items.find((item) => item.label === "เบิกเงินล่วงหน้า")?.amount, 900);
+  assert.equal(utilitySlip.items.find((item) => item.label === "หัก ขาด/ลา/สาย/อื่นๆ")?.amount, 300);
+  assert.equal(utilitySlip.items.find((item) => item.label === "ค่าน้ำค่าไฟ")?.amount, 700);
+  assert.equal(utilitySlip.items.filter((item) => item.label === "ค่าน้ำค่าไฟ").length, 1);
+  assert.equal(utilitySlip.totalPay, 29300);
+  assert.equal(utilitySlip.items.reduce((sum, item) => sum + (item.sign === "+" ? item.amount : -item.amount), 0), utilitySlip.totalPay);
 
   legacyFactoryRows = [{ employeeId, _sum: { amount: 900 } }];
   const legacy = factoryRun(null);
@@ -92,7 +107,7 @@ async function main() {
   assert.equal(legacySlip.items.find((item) => item.label === "เบิกเงินล่วงหน้า")?.amount, 900);
   assert.equal(legacySlip.items.find((item) => item.label === "หัก ขาด/ลา/สาย/อื่นๆ")?.amount, 300);
   assert.equal(legacySlip.totalPay, 30000);
-  console.log("PASS: separate factory advances and deductions; frozen/legacy slips; unchanged totals; no database connection");
+  console.log("PASS: separate advances, other deductions and utilities; zero amounts; frozen/legacy slips; unchanged totals; no database connection");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

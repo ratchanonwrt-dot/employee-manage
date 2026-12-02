@@ -85,10 +85,10 @@ export async function loadRunAdvances(run: {
 
 /** Pushes the deduction ledger total as two items: เบิกเงินล่วงหน้า on its own, and
  * whatever's left (ขาด/ลา/สาย/อื่นๆ). Never lets the advance exceed the total. */
-function pushDeductions(items: LineItem[], adjustmentDeduction: number, advance: number, otherLabel: string, showAdvance = false) {
+function pushDeductions(items: LineItem[], adjustmentDeduction: number, advance: number, otherLabel: string, showBreakdown = false) {
   const { advanceAmount, otherDeduction } = splitPayrollDeductions(adjustmentDeduction, advance);
-  if (advanceAmount !== 0 || showAdvance) items.push({ label: ADVANCE_LABEL, amount: advanceAmount, sign: "-" });
-  if (otherDeduction !== 0) items.push({ label: otherLabel, amount: otherDeduction, sign: "-" });
+  if (advanceAmount !== 0 || showBreakdown) items.push({ label: ADVANCE_LABEL, amount: advanceAmount, sign: "-" });
+  if (otherDeduction !== 0 || showBreakdown) items.push({ label: otherLabel, amount: otherDeduction, sign: "-" });
 }
 
 export const ADVANCE_LABEL = "เบิกเงินล่วงหน้า";
@@ -151,7 +151,8 @@ export function buildPayslipData(run: PayrollRunForPayslips, advances: Map<strin
       // รอบที่ปิดแล้วใช้ยอดที่ตรึงไว้ก่อน เพื่อไม่ให้การแก้รายการภายหลังเปลี่ยนรายละเอียดของสลิปเดิม
       const advance = l.advanceAmount != null ? Number(l.advanceAmount) : advances.get(l.employeeId) ?? 0;
       pushDeductions(items, adjustmentDeduction, advance, "หัก ขาด/ลา/สาย/อื่นๆ", true);
-      if (utilityDeduction !== 0) items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
+      // แสดงช่องค่าน้ำค่าไฟไว้เสมอ เพื่อให้แยกจากรายหักอื่นได้แม้งวดนี้ไม่มีการหัก
+      items.push({ label: "ค่าน้ำค่าไฟ", amount: utilityDeduction, sign: "-" });
       if (ss !== 0) items.push({ label: "ประกันสังคม", amount: ss, sign: "-" });
       if (wht !== 0) items.push({ label: "ภาษีหัก ณ ที่จ่าย", amount: wht, sign: "-" });
       return {

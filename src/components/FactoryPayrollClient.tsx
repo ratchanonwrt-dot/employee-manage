@@ -356,7 +356,7 @@ export default function FactoryPayrollClient({
                       />
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
-                      {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">0 ฿</span>}
                       {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
