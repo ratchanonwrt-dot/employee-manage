@@ -14,6 +14,7 @@ import {
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
 import { loadPeriod1SocialSecurity, loadAutoSocialSecurity } from "@/lib/socialSecurityPeriod1";
 import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
+import { loadRunAdvances } from "@/lib/payslipData";
 
 function parseDate(s: string) {
   return new Date(`${s}T00:00:00.000Z`);
@@ -79,6 +80,7 @@ export async function GET(req: NextRequest) {
       },
     });
     if (existingRun) {
+      const advances = await loadRunAdvances(existingRun);
       const closedRows = existingRun.factoryLines.map((l) => ({
         id: l.employeeId,
         name: l.employeeName,
@@ -98,6 +100,7 @@ export async function GET(req: NextRequest) {
         transportPay: Number(l.transportPay),
         otherIncomeAmount: Number(l.otherIncomeAmount),
         adjustmentDeduction: Number(l.adjustmentDeduction),
+        advanceAmount: advances.get(l.employeeId) ?? 0,
         utilityDeduction: Number(l.utilityDeduction),
         utilityBillEntered: true,
         socialSecurityDeduction: Number(l.socialSecurityDeduction),

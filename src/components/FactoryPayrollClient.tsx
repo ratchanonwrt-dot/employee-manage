@@ -7,6 +7,7 @@ import ClosePeriodButton from "@/components/ClosePeriodButton";
 import ReopenPeriodButton from "@/components/ReopenPeriodButton";
 import AdvanceCell from "@/components/AdvanceCell";
 import { formatDateTime } from "@/lib/dateFormat";
+import { splitPayrollDeductions } from "@/lib/payrollDeductionDisplay";
 
 type Position = "PACKING" | "MACHINE" | "STOCK" | "RECIPE" | "OFFICER";
 
@@ -81,7 +82,7 @@ function sortValue(r: PayrollRow, key: SortKey): number | string {
     case "otherIncome":
       return r.otherIncomeAmount;
     case "deduction":
-      return r.adjustmentDeduction;
+      return splitPayrollDeductions(r.adjustmentDeduction, r.advanceAmount ?? 0).otherDeduction;
     case "utility":
       return r.utilityDeduction;
     case "socialSecurity":
@@ -182,7 +183,7 @@ export default function FactoryPayrollClient({
       <h1 className="mb-1 text-2xl font-extrabold text-gray-800">เงินเดือนพนักงานโรงงาน</h1>
       <p className="mb-4 text-sm text-gray-500">
         ทุกคนคิดว่าทำงานเต็มเดือนเป็นค่าเริ่มต้น หารเต็มเดือน 30 วันเสมอ — ถ้ามีใครลาออก/พึ่งเข้างานไม่เต็มเดือน ให้ไปกรอกที่หน้า &quot;เริ่มงาน/ลาออกไม่เต็มเดือน&quot;
-        ถ้าหยุดเกินวันหยุดปกติ/เบิกเงินล่วงหน้า ให้บันทึกที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; ระบบจะหักให้อัตโนมัติในงวดที่ตรงกับวันที่บันทึก (งวด 1-15 จ่าย 20 นี้เลย)
+        ขาด/ลา/สายและรายหักอื่นบันทึกที่หน้า &quot;OT/ขาด/ลา/เบิก&quot; ส่วนเบิกเงินล่วงหน้ากรอกในคอลัมน์ &quot;เบิกเงินล่วงหน้า&quot; แยกจากรายหักอื่น ระบบหักตามงวดที่ตรงกับวันที่บันทึก
         <br />
         <span className="text-brand-600">OT และค่าน้ำค่าไฟห้อง (เฉพาะห้องนอกโรงงาน) จ่าย/หักรวมครั้งเดียวเฉพาะงวดที่ 2 (16-สิ้นเดือน) เท่านั้น</span> — ประกันสังคมตั้งแต่ ต.ค. 69 คิดอัตโนมัติ แบ่งหัก 2 งวด: งวด 1 หัก 5% ของค่าจ้างงวด 1 (สูงสุด 438), งวด 2 หักส่วนที่เหลือให้ครบ 5% ของค่าจ้างทั้งเดือน (หักขาด/ลา/สายแล้ว) สูงสุด 875 — งวดที่ 1 (1-15) จะไม่มียอด OT/ค่าน้ำค่าไฟ
         <br />
@@ -291,8 +292,8 @@ export default function FactoryPayrollClient({
                 <SortableHeader label="ค่าวันหยุด" sortKeyFor="holidayPay" className="px-3 py-3 text-right" />
                 <SortableHeader label="ค่ารถ" sortKeyFor="transport" className="px-3 py-3 text-right" />
                 <SortableHeader label="อื่นๆ" sortKeyFor="otherIncome" className="px-3 py-3 text-right" />
-                <SortableHeader label="หัก (ขาด/ลา/สาย/เบิกล่วงหน้า/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />
-                <th className="px-3 py-3 text-right">เงินเดือนล่วงหน้า</th>
+                <SortableHeader label="หัก (ขาด/ลา/สาย/อื่นๆ)" sortKeyFor="deduction" className="px-3 py-3 text-right" />
+                <th className="px-3 py-3 text-right">เบิกเงินล่วงหน้า</th>
                 <SortableHeader label="ค่าน้ำค่าไฟ" sortKeyFor="utility" className="px-3 py-3 text-right" />
                 <SortableHeader label="ประกันสังคม" sortKeyFor="socialSecurity" className="px-3 py-3 text-right" />
                 <SortableHeader label="หัก 3%" sortKeyFor="withholdingTax" className="px-3 py-3 text-right" />
@@ -307,7 +308,9 @@ export default function FactoryPayrollClient({
                   </td>
                 </tr>
               ) : (
-                sortedRows.map((r) => (
+                sortedRows.map((r) => {
+                  const { advanceAmount, otherDeduction } = splitPayrollDeductions(r.adjustmentDeduction, r.advanceAmount ?? 0);
+                  return (
                   <tr key={r.id} className="border-t border-gray-100">
                     <td className="px-4 py-2 font-bold text-gray-800">{r.name}</td>
                     <td className="px-3 py-2">
@@ -340,20 +343,20 @@ export default function FactoryPayrollClient({
                     <td className="px-3 py-2 text-right font-medium text-emerald-700">{r.transportPay > 0 ? `${r.transportPay.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium text-emerald-700">{r.otherIncomeAmount > 0 ? `${r.otherIncomeAmount.toLocaleString()} ฿` : "-"}</td>
                     <td className="px-3 py-2 text-right font-medium">
-                      {r.adjustmentDeduction > 0 ? <span className="text-red-600">-{r.adjustmentDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      {otherDeduction > 0 ? <span className="text-red-600">-{otherDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
                       <AdvanceCell
                         category="factory"
                         employeeId={r.id}
                         rangeEnd={rangeEnd}
-                        amount={r.advanceAmount ?? 0}
+                        amount={advanceAmount}
                         editable={canEditAdvance && !closed}
                         onSaved={load}
                       />
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
-                      {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">-</span>}
+                      {r.utilityDeduction > 0 ? <span className="text-red-600">-{r.utilityDeduction.toLocaleString()} ฿</span> : <span className="text-gray-400">0 ฿</span>}
                       {!r.utilityBillEntered && <span className="ml-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">ยังไม่กรอกบิล</span>}
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
@@ -364,7 +367,8 @@ export default function FactoryPayrollClient({
                     </td>
                     <td className="bg-brand-50 px-3 py-2 text-right font-extrabold text-brand-700">{r.totalPay.toLocaleString()} ฿</td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
             {rows.length > 0 && (
