@@ -111,6 +111,7 @@ export default function FactoryPayrollClient({
   const [month, setMonth] = useState(searchParams.get("month") || currentMonth());
   const [period, setPeriod] = useState<Period>(initialPeriod === "2" ? "period2" : "period1");
   const [rows, setRows] = useState<PayrollRow[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
   const [closed, setClosed] = useState(false);
   const [payrollRunId, setPayrollRunId] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
@@ -148,9 +149,12 @@ export default function FactoryPayrollClient({
     load();
   }, [load]);
 
-  const grandTotal = rows.reduce((sum, r) => sum + r.totalPay, 0);
+  // กรองด้วย id เพื่อไม่ให้คนชื่อซ้ำปะปนกัน และไม่เปลี่ยนข้อมูลทั้งงวดที่ใช้ปิดรอบ
+  const visibleRows = selectedEmployeeId ? rows.filter((r) => r.id === selectedEmployeeId) : rows;
+  const employeeOptions = [...rows].sort((a, b) => a.name.localeCompare(b.name, "th"));
+  const grandTotal = visibleRows.reduce((sum, r) => sum + r.totalPay, 0);
 
-  const sortedRows = [...rows].sort((a, b) => {
+  const sortedRows = [...visibleRows].sort((a, b) => {
     const va = sortValue(a, sortKey);
     const vb = sortValue(b, sortKey);
     const cmp = typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb, "th") : (va as number) - (vb as number);
@@ -273,6 +277,32 @@ export default function FactoryPayrollClient({
         )}
       </div>
 
+      <div className="mb-4 rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="factory-payroll-employee" className="text-sm font-bold text-gray-700">ดูรายบุคคล</label>
+          <select
+            id="factory-payroll-employee"
+            value={selectedEmployeeId}
+            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            disabled={loading}
+            className="w-full min-w-0 rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800 focus:border-brand-500 focus:outline-none disabled:opacity-50 sm:w-auto sm:min-w-64"
+          >
+            <option value="">พนักงานทั้งหมด</option>
+            {selectedEmployeeId && !rows.some((r) => r.id === selectedEmployeeId) && (
+              <option value={selectedEmployeeId}>พนักงานที่เลือกไม่มีรายการในงวดนี้</option>
+            )}
+            {employeeOptions.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}{r.position ? ` · ${positionLabel[r.position]}` : ""}</option>
+            ))}
+          </select>
+          <button type="button" onClick={() => setSelectedEmployeeId("")} disabled={!selectedEmployeeId || loading} className="rounded-full bg-gray-100 px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-200 disabled:opacity-50">
+            แสดงทั้งหมด
+          </button>
+          {!loading && <span className="text-xs text-gray-500" aria-live="polite">แสดง {visibleRows.length} จาก {rows.length} คน</span>}
+        </div>
+        <p className="mt-2 text-xs text-gray-500">ตัวกรองใช้กับตารางด้านล่างเท่านั้น การปิดรอบและไฟล์ส่งออกยังเป็นข้อมูลทั้งงวด</p>
+      </div>
+
       {error && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{error}</p>}
 
       {loading ? (
@@ -300,10 +330,10 @@ export default function FactoryPayrollClient({
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={15} className="px-4 py-6 text-center text-gray-400">
-                    ไม่พบพนักงานโรงงาน
+                    {selectedEmployeeId ? "ไม่พบพนักงานที่เลือกในงวดนี้" : "ไม่พบพนักงานโรงงาน"}
                   </td>
                 </tr>
               ) : (
@@ -367,11 +397,11 @@ export default function FactoryPayrollClient({
                 ))
               )}
             </tbody>
-            {rows.length > 0 && (
+            {visibleRows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
                   <td colSpan={14} className="px-4 py-3 text-right font-bold text-gray-700">
-                    รวมทั้งหมด
+                    {selectedEmployeeId ? "รวมเฉพาะพนักงานที่เลือก" : "รวมทั้งหมด"}
                   </td>
                   <td className="bg-brand-100 px-3 py-3 text-right text-lg font-extrabold text-brand-800">{grandTotal.toLocaleString()} ฿</td>
                 </tr>
