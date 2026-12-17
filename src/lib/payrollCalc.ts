@@ -58,11 +58,10 @@ export function unpaidLeaveByEmployee(rows: { employeeId: string; type: PayrollA
 }
 
 /** งวด 1 (ครึ่งเดือนแรก): 5% ของค่าจ้างงวดนี้ โดยฐานไม่เกินครึ่งเพดาน — งวด 2 จะเติมส่วนที่เหลือ
- * ให้ทั้งเดือนตรงกับ socialSecurityForWage(ค่าจ้างทั้งเดือน). ฐานไม่ต่ำกว่า 1,650 (= 83) เหมือนทั้งเดือน
- * เพราะเงินสมทบขั้นต่ำคือ 83 — คนเริ่มงานปลายงวด 1 (เช่นทำวันเดียว 520 บาท) ต้องหัก 83 ไม่ใช่ 26. */
+ * ให้ทั้งเดือนตรงกับ socialSecurityForWage(ค่าจ้างทั้งเดือน). */
 export function firstHalfSocialSecurity(wage: number): number {
   if (wage <= 0) return 0;
-  return roundMoney(Math.min(Math.max(wage, SOCIAL_SECURITY_WAGE_FLOOR), SOCIAL_SECURITY_WAGE_CAP / 2) * SOCIAL_SECURITY_RATE);
+  return roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP / 2) * SOCIAL_SECURITY_RATE);
 }
 
 /** ส่งให้ตัวคำนวณสาขา/โรงงานเมื่อเดือนนั้นใช้ประกันสังคมอัตโนมัติ. */
@@ -643,7 +642,7 @@ export function workedDaysSocialSecurity(opts: {
   if (!opts.enabled) return { deduction: 0, wage: 0 };
   if (!opts.isFinalForEmployee) {
     const wage = roundMoney(Math.max(0, opts.wageThisPeriod));
-    return { deduction: wage <= 0 ? 0 : roundMoney(Math.min(Math.max(wage, SOCIAL_SECURITY_WAGE_FLOOR), SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE), wage };
+    return { deduction: wage <= 0 ? 0 : roundMoney(Math.min(wage, SOCIAL_SECURITY_WAGE_CAP) * SOCIAL_SECURITY_RATE), wage };
   }
   const wage = roundMoney(Math.max(0, opts.earlierWageThisMonth + opts.wageThisPeriod));
   return { deduction: Math.max(0, socialSecurityForWage(wage) - opts.alreadyThisMonth), wage };
