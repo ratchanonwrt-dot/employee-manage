@@ -16,6 +16,7 @@ import {
   type AdjustmentMap,
 } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPtSocialSecurityAlreadyThisMonth } from "@/lib/ptSocialSecurity";
 import { loadPeriod1SocialSecurity, loadAutoSocialSecurity } from "@/lib/socialSecurityPeriod1";
 import { loadTaxOverrides, loadPeriod1Withholding } from "@/lib/monthlyTaxOverride";
 import type { Weekday, ShiftStatus, ShiftLength, PayrollPeriodType } from "@prisma/client";
@@ -199,7 +200,8 @@ export async function POST(req: NextRequest) {
       socialSecurityAmountPeriod2: s.socialSecurityAmountPeriod2 != null ? Number(s.socialSecurityAmountPeriod2) : null,
       withholdingTaxEnabled: s.withholdingTaxEnabled,
     }));
-    const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
+    const socialSecurityAlreadyThisMonthById = await loadPtSocialSecurityAlreadyThisMonth(weekDates);
+    const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey, socialSecurityAlreadyThisMonthById });
     lines = rows.map((r) => ({
       employeeId: r.id,
       employeeName: r.name,

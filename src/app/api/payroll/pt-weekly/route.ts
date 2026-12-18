@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/rolePermissions";
 import { datesOfWeek, getWeekday, dateKey } from "@/lib/shiftCoverage";
 import { computePtWeeklyPayrollRows, fieldValueAsOfRangeEnd, hideResignedZeroPay, type WeeklyPatternMap, type OverrideMap } from "@/lib/payrollCalc";
 import { loadPostRangeChangeLogs } from "@/lib/salaryAsOf";
+import { loadPtSocialSecurityAlreadyThisMonth } from "@/lib/ptSocialSecurity";
 import type { Weekday, ShiftStatus, ShiftLength } from "@prisma/client";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -101,7 +102,8 @@ export async function GET(req: NextRequest) {
     withholdingTaxEnabled: s.withholdingTaxEnabled,
   }));
 
-  const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey });
+  const socialSecurityAlreadyThisMonthById = await loadPtSocialSecurityAlreadyThisMonth(weekDates);
+  const rows = computePtWeeklyPayrollRows({ weekDates, staffList: staffInputs, weeklyByStaff, overrideByKey, socialSecurityAlreadyThisMonthById });
   const resignDateById = new Map(staffInputs.map((s) => [s.id, s.resignDate]));
 
   return NextResponse.json({ weekStart: weekStartStr, weekEnd: weekEndStr, closed: false, rows: hideResignedZeroPay(rows, resignDateById) });
