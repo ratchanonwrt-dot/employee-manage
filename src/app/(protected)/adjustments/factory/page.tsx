@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import DateInput from "@/components/DateInput";
+import FactoryOtBreakdown from "@/components/FactoryOtBreakdown";
 import { formatDate } from "@/lib/dateFormat";
 
 type AdjustmentType =
@@ -76,6 +77,7 @@ export default function FactoryAdjustmentsPage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [employeeId, setEmployeeId] = useState("");
   const [date, setDate] = useState(todayStr());
@@ -85,21 +87,32 @@ export default function FactoryAdjustmentsPage() {
   const [noDeduct, setNoDeduct] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
-    const res = await fetch(`/api/adjustments/factory?start=${start}&end=${end}`);
-    const data = await res.json();
-    if (res.ok) {
+    setLoadError(null);
+    try {
+      if (!start || !end || start > end) throw new Error("กรุณาเลือกช่วงวันที่เริ่มต้นและสิ้นสุดให้ถูกต้อง");
+      const res = await fetch(`/api/adjustments/factory?start=${start}&end=${end}`, { signal });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "โหลดรายการไม่สำเร็จ");
+      if (signal.aborted) return;
       setEmployees(data.employees);
       setEntries(data.entries);
-      if (!employeeId && data.employees.length > 0) setEmployeeId(data.employees[0].id);
+      setEmployeeId((current) => current || data.employees[0]?.id || "");
+    } catch (loadFailure) {
+      if (signal.aborted) return;
+      setEntries([]);
+      setLoadError(loadFailure instanceof Error ? loadFailure.message : "โหลดรายการไม่สำเร็จ");
+    } finally {
+      if (!signal.aborted) setLoading(false);
     }
-    setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, end]);
 
   useEffect(() => {
-    load();
+    // ยกเลิกคำขอช่วงเก่า เพื่อไม่ให้ผลลัพธ์ที่มาช้าแสดงเป็นยอดของช่วงใหม่.
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   async function save() {
@@ -240,9 +253,12 @@ export default function FactoryAdjustmentsPage() {
         <DateInput value={end} onChange={(v) => setEnd(v)} className="rounded-lg border-2 border-brand-200 px-3 py-2 text-sm font-bold text-gray-800" />
       </div>
 
+      {loadError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-600">{loadError}</p>}
+      {!loading && !loadError && <FactoryOtBreakdown entries={entries} start={start} end={end} />}
+
       {loading ? (
         <p className="text-gray-400">กำลังโหลด...</p>
-      ) : (
+      ) : loadError ? null : (
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs font-bold uppercase tracking-wide text-gray-500">
